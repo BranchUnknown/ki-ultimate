@@ -1,0 +1,939 @@
+{
+ "signed": {
+  "schema": 1,
+  "product": "ki-ultimate",
+  "channel": "stable",
+  "version": "1.0.2-beta",
+  "build": "20261212.753f6bc7",
+  "releaseDate": "2026-12-12",
+  "expires": "2027-12-12",
+  "minUpdaterVersion": "1.0.0",
+  "minDirectUpgradeFrom": "0.0.0",
+  "online": {
+   "protocol": 1,
+   "minProtocol": 1,
+   "gameplayHash": "753f6bc747878e05"
+  },
+  "modApi": 1,
+  "changelog": {
+   "en": "KI Ultimate 1.0.2 is here!\n\nNew\n- Replays: every Local VS, Tournament, Ultimate Ladder and Sparring match is recorded. Find them in The Vault: watch with pause, frame-by-frame and speed controls, save your favourites, and share .kireplay files with friends.\n- CPU vs CPU: set both players to CPU in Local Versus and just watch.\n- Bug reports: hold X, Y, A, B, LB, LT, RB and RT together (or press Ctrl + Shift + B) to make a report you can paste on the KI Ultimate site. It includes a Restart game button for when things get stuck.\n- Menu VFX option (Options › Display › Graphics): turn off the menu flames and effects if the menus run slow on your PC.\n\nFixes and polish\n- Setup no longer fails with \"The extracted data is incomplete\" when a merged MAME kinst.zip or kinst2.zip contains extra board revisions. Setup ignores those extra ROM files (the 1.0.1 hotfix, included here too).\n- KI2 Fulgore's eye laser now actually comes from his eyes.\n- If a match fails to load, the game now says so out loud, tells you how to send a bug report, and lets you back out to the main menu.\n- The online text box (invite link, name, address) no longer stays on screen after you back out.\n- The cheat menu is translated into all 9 languages, hints included.\n- A new look for a certain vault keypad. You'll know it when you see it.\n- Setup now finds and repairs missing KI2 fight textures (\"Could not preload … fight textures\").\n- The game window has its own KI Ultimate icon.\n\nHeads up: online matches need both players on 1.0.2.\n",
+   "de": "KI Ultimate 1.0.2 ist da!\n\nNeu\n- Wiederholungen: Jeder Kampf in lokalem VS, Turnier, Ultimate-Leiter und Sparring wird aufgezeichnet. Du findest sie im Tresor: mit Pause, Einzelbild und Tempo ansehen, Favoriten speichern und .kireplay-Dateien mit Freunden teilen.\n- CPU gegen CPU: Stell im lokalen Versus beide Spieler auf CPU und schau einfach zu.\n- Fehlerberichte: Halte X, Y, A, B, LB, LT, RB und RT zusammen (oder drück Strg + Umschalt + B), um einen Bericht zu erstellen, den du auf der KI-Ultimate-Seite einfügen kannst. Mit dabei: ein Knopf „Spiel neu starten“, falls etwas hängt.\n- Option Menüeffekte (Optionen › Anzeige › Grafik): Schalte Flammen und Effekte im Menü ab, wenn die Menüs auf deinem PC ruckeln.\n\nKorrekturen und Feinschliff\n- Das Setup meldet nicht mehr „Die extrahierten Daten sind unvollständig“, wenn ein zusammengeführtes MAME-Archiv (kinst.zip oder kinst2.zip) zusätzliche Platinenrevisionen enthält. Diese zusätzlichen ROM-Dateien werden ignoriert (der Hotfix aus 1.0.1, auch hier enthalten).\n- Der Augenlaser von KI2-Fulgore kommt jetzt wirklich aus seinen Augen.\n- Wenn ein Kampf nicht lädt, sagt das Spiel das jetzt laut, erklärt, wie du einen Fehlerbericht schickst, und lässt dich zurück ins Hauptmenü.\n- Das Online-Textfeld (Einladungslink, Name, Adresse) bleibt nach dem Zurückgehen nicht mehr auf dem Bildschirm.\n- Das Cheat-Menü ist in alle 9 Sprachen übersetzt, Hinweise inklusive.\n- Ein gewisses Tresor-Tastenfeld hat einen neuen Look. Du erkennst es, wenn du es siehst.\n- Die Installation findet und repariert jetzt fehlende KI2-Kampftexturen („Could not preload … fight textures“).\n- Das Spielfenster hat sein eigenes KI-Ultimate-Symbol.\n\nAchtung: Für Online-Kämpfe brauchen beide Spieler die 1.0.2.\n",
+   "es": "¡Ya llegó KI Ultimate 1.0.2!\n\nNovedades\n- Repeticiones: se graban todos los combates de VS local, Torneo, Escalera Ultimate y Sparring. Están en La cámara: míralos con pausa, fotograma a fotograma y control de velocidad, guarda tus favoritos y comparte archivos .kireplay con tus amigos.\n- CPU contra CPU: pon a los dos jugadores como CPU en Versus local y solo mira.\n- Informes de error: mantén pulsados X, Y, A, B, LB, LT, RB y RT a la vez (o pulsa Ctrl + Mayús + B) para crear un informe que puedes pegar en la web de KI Ultimate. Incluye un botón Reiniciar el juego por si algo se queda atascado.\n- Opción Efectos del menú (Opciones › Pantalla › Gráficos): desactiva las llamas y efectos del menú si los menús van lentos en tu PC.\n\nCorrecciones y mejoras\n- El instalador ya no muestra el error «Los datos extraídos están incompletos» cuando un archivo combinado de MAME kinst.zip o kinst2.zip incluye versiones adicionales de la placa. El instalador ignora esos archivos ROM adicionales (la corrección de la 1.0.1, incluida también aquí).\n- El láser ocular de Fulgore de KI2 ahora sí sale de sus ojos.\n- Si un combate no carga, el juego ahora lo dice en voz alta, te explica cómo enviar un informe de error y te deja volver al menú principal.\n- El cuadro de texto en línea (enlace de invitación, nombre, dirección) ya no se queda en pantalla al salir.\n- El menú de trucos está traducido a los 9 idiomas, pistas incluidas.\n- Un teclado de cierta bóveda tiene nuevo aspecto. Lo reconocerás cuando lo veas.\n- La instalación ahora detecta y repara las texturas de combate de KI2 que falten («Could not preload … fight textures»).\n- La ventana del juego tiene su propio icono de KI Ultimate.\n\nAtención: para jugar en línea, ambos jugadores necesitan la 1.0.2.\n",
+   "fr": "KI Ultimate 1.0.2 est arrivé !\n\nNouveautés\n- Replays : chaque combat en VS local, Tournoi, Échelle Ultimate et Sparring est enregistré. Retrouvez-les dans le Coffre : regardez-les avec pause, image par image et réglage de la vitesse, gardez vos favoris et partagez des fichiers .kireplay avec vos amis.\n- CPU contre CPU : mettez les deux joueurs en CPU dans Duel local et regardez simplement.\n- Rapports de bug : maintenez X, Y, A, B, LB, LT, RB et RT ensemble (ou appuyez sur Ctrl + Maj + B) pour créer un rapport à coller sur le site de KI Ultimate. Il comprend un bouton Redémarrer le jeu pour quand quelque chose bloque.\n- Option Effets du menu (Options › Affichage › Graphismes) : coupez les flammes et effets du menu si les menus rament sur votre PC.\n\nCorrections et finitions\n- Le programme d’installation n’affiche plus l’erreur « Les données extraites sont incomplètes » lorsqu’une archive MAME fusionnée (kinst.zip ou kinst2.zip) contient des révisions supplémentaires de la carte. Ces fichiers ROM supplémentaires sont ignorés (le correctif de la 1.0.1, inclus ici aussi).\n- Le laser oculaire de Fulgore dans KI2 sort enfin de ses yeux.\n- Si un combat ne se charge pas, le jeu le dit à voix haute, explique comment envoyer un rapport de bug et vous laisse revenir au menu principal.\n- La zone de texte en ligne (lien d'invitation, nom, adresse) ne reste plus à l'écran après être revenu en arrière.\n- Le menu des codes est traduit dans les 9 langues, indices compris.\n- Un certain clavier de coffre fait peau neuve. Vous le reconnaîtrez en le voyant.\n- L'installation détecte et répare désormais les textures de combat KI2 manquantes (« Could not preload … fight textures »).\n- La fenêtre du jeu a sa propre icône KI Ultimate.\n\nAttention : pour jouer en ligne, les deux joueurs doivent être en 1.0.2.\n",
+   "it": "KI Ultimate 1.0.2 è arrivato!\n\nNovità\n- Replay: ogni incontro di VS locale, Torneo, Scala Ultimate e Sparring viene registrato. Li trovi nell'Archivio: guardali con pausa, fotogramma per fotogramma e controllo della velocità, salva i preferiti e condividi i file .kireplay con gli amici.\n- CPU contro CPU: imposta entrambi i giocatori su CPU in Sfida locale e goditi lo spettacolo.\n- Segnalazioni bug: tieni premuti insieme X, Y, A, B, LB, LT, RB e RT (o premi Ctrl + Maiusc + B) per creare una segnalazione da incollare sul sito di KI Ultimate. Include un pulsante Riavvia il gioco per quando qualcosa si blocca.\n- Opzione Effetti del menu (Opzioni › Schermo › Grafica): disattiva fiamme ed effetti del menu se i menu sono lenti sul tuo PC.\n\nCorrezioni e rifiniture\n- Il programma di installazione non mostra più l’errore «I dati estratti sono incompleti» quando un archivio MAME unificato (kinst.zip o kinst2.zip) contiene revisioni aggiuntive della scheda. I file ROM aggiuntivi vengono ignorati (la correzione della 1.0.1, inclusa anche qui).\n- Il laser oculare di Fulgore in KI2 ora parte davvero dai suoi occhi.\n- Se un incontro non si carica, il gioco ora lo dice ad alta voce, spiega come inviare una segnalazione e ti fa tornare al menu principale.\n- La casella di testo online (link d'invito, nome, indirizzo) non resta più sullo schermo dopo che sei tornato indietro.\n- Il menu dei trucchi è tradotto in tutte le 9 lingue, indizi compresi.\n- Un certo tastierino di una cassaforte ha un nuovo look. Lo riconoscerai quando lo vedrai.\n- L'installazione ora trova e ripara le texture di combattimento di KI2 mancanti (\"Could not preload … fight textures\").\n- La finestra del gioco ha la sua icona di KI Ultimate.\n\nAttenzione: per giocare online entrambi i giocatori devono avere la 1.0.2.\n",
+   "ja": "KI Ultimate 1.0.2 登場！\n\n新機能\n- リプレイ：ローカル対戦、トーナメント、アルティメットラダー、スパーリングの全試合を録画します。「保管庫」で、一時停止・コマ送り・速度変更をしながら見たり、お気に入りを保存したり、.kireplay ファイルを友達と共有したりできます。\n- CPU 対 CPU：ローカル対戦で両方のプレイヤーを CPU にして観戦できます。\n- バグ報告：X、Y、A、B、LB、LT、RB、RT を同時に押し続ける（または Ctrl + Shift + B）と、KI Ultimate のサイトに貼り付けられるレポートを作れます。動かなくなったときの「ゲームを再起動」ボタンもあります。\n- メニュー演出の設定（オプション › 表示 › グラフィック）：PC でメニューが重いときは、メニューの炎や演出をオフにできます。\n\n修正と改善\n- 統合された MAME の kinst.zip または kinst2.zip に追加の基板リビジョンが含まれていても、セットアップで「展開したデータが不完全です」というエラーが発生しなくなりました。余分な ROM ファイルは無視されます（1.0.1 の修正。今回のアップデートにも含まれています）。\n- KI2 フルゴアのアイレーザーが、ちゃんと目から出るようになりました。\n- 試合の読み込みに失敗すると、そのことを読み上げ、バグ報告の送り方を案内し、メインメニューに戻れるようになりました。\n- オンラインの入力欄（招待リンク、名前、アドレス）が、戻った後も画面に残らなくなりました。\n- チートメニューをヒントも含めて全 9 言語に翻訳しました。\n- 保管庫のとあるキーパッドが新しい見た目に。見ればわかります。\n- セットアップが、足りない KI2 の対戦テクスチャを見つけて修復するようになりました（\"Could not preload … fight textures\"）。\n- ゲームのウィンドウに KI Ultimate 専用のアイコンが付きました。\n\nご注意：オンライン対戦は両方のプレイヤーが 1.0.2 である必要があります。\n",
+   "ko": "KI Ultimate 1.0.2가 나왔습니다!\n\n새 기능\n- 리플레이: 로컬 대전, 토너먼트, 얼티밋 래더, 스파링의 모든 경기가 녹화됩니다. 금고에서 일시 정지, 프레임 단위 보기, 속도 조절로 보고, 마음에 드는 리플레이를 저장하고, .kireplay 파일을 친구와 공유하세요.\n- CPU 대 CPU: 로컬 대전에서 두 플레이어를 모두 CPU로 두고 관전하세요.\n- 버그 보고: X, Y, A, B, LB, LT, RB, RT를 함께 누르고 있으면(또는 Ctrl + Shift + B) KI Ultimate 사이트에 붙여 넣을 수 있는 보고서를 만듭니다. 멈췄을 때 쓰는 게임 다시 시작 버튼도 있습니다.\n- 메뉴 효과 옵션(옵션 › 화면 › 그래픽): PC에서 메뉴가 느리면 메뉴의 불꽃과 효과를 끄세요.\n\n수정 및 개선\n- 병합된 MAME kinst.zip 또는 kinst2.zip 파일에 다른 기판 리비전이 포함되어 있어도 설치 중에 “추출된 데이터가 불완전합니다” 오류가 발생하지 않습니다. 추가 ROM 파일은 무시됩니다 (1.0.1 핫픽스, 이번에도 포함).\n- KI2 풀고어의 눈 레이저가 이제 제대로 눈에서 나갑니다.\n- 경기를 불러오지 못하면 이제 소리로 알려 주고, 버그 보고 방법을 안내하며, 메인 메뉴로 돌아갈 수 있습니다.\n- 온라인 입력창(초대 링크, 이름, 주소)이 뒤로 나간 뒤에도 화면에 남지 않습니다.\n- 치트 메뉴가 힌트를 포함해 9개 언어로 모두 번역되었습니다.\n- 금고의 어떤 키패드가 새 모습으로 바뀌었습니다. 보면 알 겁니다.\n- 설치 과정이 이제 빠진 KI2 대전 텍스처를 찾아 복구합니다(\"Could not preload … fight textures\").\n- 게임 창에 KI Ultimate 전용 아이콘이 생겼습니다.\n\n주의: 온라인 대전은 두 플레이어 모두 1.0.2여야 합니다.\n",
+   "pt-BR": "KI Ultimate 1.0.2 chegou!\n\nNovidades\n- Replays: toda luta de VS local, Torneio, Escada Ultimate e Sparring é gravada. Encontre-as no Cofre: assista com pausa, quadro a quadro e controle de velocidade, salve suas favoritas e compartilhe arquivos .kireplay com os amigos.\n- CPU contra CPU: coloque os dois jogadores como CPU no Versus local e só assista.\n- Relatórios de bug: segure X, Y, A, B, LB, LT, RB e RT juntos (ou aperte Ctrl + Shift + B) para criar um relatório que você pode colar no site do KI Ultimate. Ele inclui um botão Reiniciar o jogo para quando algo travar.\n- Opção Efeitos do menu (Opções › Tela › Gráficos): desligue as chamas e efeitos do menu se os menus estiverem lentos no seu PC.\n\nCorreções e ajustes\n- O instalador não exibe mais o erro “Os dados extraídos estão incompletos” quando um arquivo mesclado do MAME (kinst.zip ou kinst2.zip) contém revisões extras da placa. Esses arquivos ROM extras são ignorados (a correção da 1.0.1, incluída aqui também).\n- O laser dos olhos do Fulgore no KI2 agora sai mesmo dos olhos dele.\n- Se uma luta não carregar, o jogo agora avisa em voz alta, explica como enviar um relatório de bug e deixa você voltar ao menu principal.\n- A caixa de texto online (link de convite, nome, endereço) não fica mais na tela depois que você volta.\n- O menu de truques está traduzido nos 9 idiomas, dicas incluídas.\n- Um certo teclado de cofre ganhou visual novo. Você vai reconhecer quando vir.\n- A instalação agora encontra e repara texturas de luta do KI2 que estejam faltando (\"Could not preload … fight textures\").\n- A janela do jogo tem seu próprio ícone do KI Ultimate.\n\nAtenção: para jogar online, os dois jogadores precisam estar na 1.0.2.\n",
+   "ru": "Вышла KI Ultimate 1.0.2!\n\nНовое\n- Повторы: записывается каждый бой в локальном VS, турнире, лестнице Ultimate и спарринге. Ищите их в Хранилище: смотрите с паузой, покадрово и с выбором скорости, сохраняйте любимые и делитесь файлами .kireplay с друзьями.\n- CPU против CPU: в локальном бою поставьте обоим игрокам CPU и просто смотрите.\n- Отчёты об ошибках: зажмите вместе X, Y, A, B, LB, LT, RB и RT (или нажмите Ctrl + Shift + B), чтобы составить отчёт и вставить его на сайте KI Ultimate. В нём есть кнопка «Перезапустить игру» на случай, если что-то зависло.\n- Настройка «Эффекты меню» (Настройки › Экран › Графика): отключите пламя и эффекты меню, если меню тормозит на вашем ПК.\n\nИсправления и доработки\n- Установщик больше не выдаёт ошибку «Извлечённые данные неполны», если объединённый архив MAME kinst.zip или kinst2.zip содержит дополнительные ревизии платы. Эти дополнительные файлы ROM игнорируются (исправление из 1.0.1, включено и сюда).\n- Лазер из глаз Фулгора в KI2 теперь действительно бьёт из глаз.\n- Если бой не загрузился, игра теперь сообщает об этом голосом, объясняет, как отправить отчёт об ошибке, и позволяет вернуться в главное меню.\n- Поле ввода для онлайна (ссылка-приглашение, имя, адрес) больше не остаётся на экране после выхода.\n- Меню читов переведено на все 9 языков, включая подсказки.\n- Одна клавиатура в хранилище получила новый вид. Увидите — узнаете.\n- Установка теперь находит и восстанавливает недостающие текстуры боёв KI2 («Could not preload … fight textures»).\n- У окна игры появился собственный значок KI Ultimate.\n\nВнимание: для онлайн-боёв обоим игрокам нужна версия 1.0.2.\n",
+   "zh-Hans": "KI Ultimate 1.0.2 来了！\n\n新内容\n- 回放：本地对战、锦标赛、Ultimate 天梯和陪练的每一场对战都会被录制。在“资料库”中查看：支持暂停、逐帧和调速观看，保存你喜欢的回放，并与朋友分享 .kireplay 文件。\n- CPU 对 CPU：在本地对战中把双方都设为 CPU，坐下来观看即可。\n- 错误报告：同时按住 X、Y、A、B、LB、LT、RB 和 RT（或按 Ctrl + Shift + B），生成一份可粘贴到 KI Ultimate 网站的报告。其中还有“重新启动游戏”按钮，卡住时可以用。\n- 菜单特效选项（选项 › 显示 › 图形）：如果菜单在你的电脑上运行缓慢，可以关闭菜单的火焰和特效。\n\n修复与改进\n- 当合并版 MAME 的 kinst.zip 或 kinst2.zip 包含其他街机主板版本时，安装程序不再报错“提取的数据不完整”，并会忽略这些额外的 ROM 文件（1.0.1 的修复，本版本同样包含）。\n- KI2 Fulgore 的眼部激光现在终于从他的眼睛射出。\n- 如果对战加载失败，游戏现在会朗读提示，告诉你如何发送错误报告，并让你返回主菜单。\n- 在线文本框（邀请链接、名字、地址）在你返回后不再留在屏幕上。\n- 秘籍菜单已翻译成全部 9 种语言，提示也包括在内。\n- 某个保险库键盘换了新造型。看到就知道了。\n- 安装程序现在会检查并修复缺失的 KI2 战斗贴图（“Could not preload … fight textures”）。\n- 游戏窗口有了自己的 KI Ultimate 图标。\n\n注意：在线对战需要双方都使用 1.0.2。\n"
+  },
+  "baseUrl": "https://branchunknown.github.io/ki-ultimate/updates/files/",
+  "baseVersion": "1.0.0-beta",
+  "files": [
+   {
+    "path": "Convert Custom Fighter.bat",
+    "size": 103,
+    "sha256": "43283ff30433c67b7b1f4f8662f93082994d3288d68315220b28389ba39c1ae2",
+    "role": "file",
+    "url": "1.0.0-beta/Convert%20Custom%20Fighter.bat"
+   },
+   {
+    "path": "Host Online Match.bat",
+    "size": 291,
+    "sha256": "ca2f04d25c3bc635c70cfa92c0aef510391844c212ee29708926e6b85aff3410",
+    "role": "file",
+    "url": "1.0.0-beta/Host%20Online%20Match.bat"
+   },
+   {
+    "path": "Install KI Ultimate.bat",
+    "size": 253,
+    "sha256": "529e94e2acc5e0624b5b93428faba2050e2b97318c9cf9edb1d196b60cdeaead",
+    "role": "file",
+    "url": "1.0.0-beta/Install%20KI%20Ultimate.bat"
+   },
+   {
+    "path": "LICENSE",
+    "size": 1968,
+    "sha256": "6f0d53c0fd7f2996aefae950d59650b7e2b04eee69d3fc4dea6dfab4a0e61cca",
+    "role": "file",
+    "url": "1.0.0-beta/LICENSE"
+   },
+   {
+    "path": "Play Dad Fighter.bat",
+    "size": 326,
+    "sha256": "81108e7349656d851417f70cc0f4111121de3eb7bfa3d3f6cc83204910974e80",
+    "role": "file",
+    "url": "1.0.0-beta/Play%20Dad%20Fighter.bat"
+   },
+   {
+    "path": "Play KI Ultimate.bat",
+    "size": 189,
+    "sha256": "6d29970230a3ae87d0b5578dbcb70289852e3bc3b4daa95e74d9a072d04d970d",
+    "role": "file",
+    "url": "1.0.0-beta/Play%20KI%20Ultimate.bat"
+   },
+   {
+    "path": "README.md",
+    "size": 6757,
+    "sha256": "45e685d05d15ab251a23cbf7fca15523798623a79855f758fcdf9752a734c152",
+    "role": "file",
+    "url": "1.0.0-beta/README.md"
+   },
+   {
+    "path": "localhost.command",
+    "size": 850,
+    "sha256": "abcee720f7d037a884c152be39a1b10a28930139084c161d7c575d1b34cc4a4a",
+    "role": "file",
+    "url": "1.0.0-beta/localhost.command"
+   },
+   {
+    "path": "moves/KI2-humiliations-ultimate-animation-edits.json",
+    "size": 6657,
+    "sha256": "0eef6d1e77510a34f6b68b288a6f2176d8b17393489079464071fbeb78bbe558",
+    "role": "file",
+    "url": "1.0.0-beta/moves/KI2-humiliations-ultimate-animation-edits.json"
+   },
+   {
+    "path": "moves/ultimate-animation-edits part 1.json",
+    "size": 30384,
+    "sha256": "9f35d66c2dc6cfce8fc399fa01a03c60c79f38bf66ed60eeb50843d6f99aca86",
+    "role": "file",
+    "url": "1.0.0-beta/moves/ultimate-animation-edits%20part%201.json"
+   },
+   {
+    "path": "moves/ultimate-animation-edits part 2.json",
+    "size": 96221,
+    "sha256": "fc01f29eb6e64a1311bce176b447838be9da85859239387d18362325d0351592",
+    "role": "file",
+    "url": "1.0.0-beta/moves/ultimate-animation-edits%20part%202.json"
+   },
+   {
+    "path": "moves/ultimate-animation-edits part 3.json",
+    "size": 112642,
+    "sha256": "7923d2e292c5cb6c444f2fc2ba5301d2100042a261a29c954d38ece816c1322a",
+    "role": "file",
+    "url": "1.0.0-beta/moves/ultimate-animation-edits%20part%203.json"
+   },
+   {
+    "path": "packages/engine.kipak",
+    "size": 1126523,
+    "sha256": "12414ea2efd178cfc9fb99363b77fde54e5158b2729e0f6d7657c6e8a8629313",
+    "role": "package",
+    "url": "1.0.0-beta/packages/engine.kipak"
+   },
+   {
+    "path": "packages/interface.kipak",
+    "size": 18984816,
+    "sha256": "0b8312c525b4382d6a0e17108b94c845af766f5aba44c19243befc8effee946b",
+    "role": "package",
+    "url": "1.0.0-beta/packages/interface.kipak"
+   },
+   {
+    "path": "packages/music.kipak",
+    "size": 17212097,
+    "sha256": "8e5e98aaa708ab7c9d45a3a8e375705a75b05d330e76da33009f553c5a6d77a4",
+    "role": "package",
+    "url": "1.0.0-beta/packages/music.kipak"
+   },
+   {
+    "path": "packages/packages.json",
+    "size": 1060,
+    "sha256": "2103e552b7e9214886c2b8074978ce90a724b6f97aa6a6317178ffeb5a3245c6",
+    "role": "config",
+    "url": "1.0.2-beta/packages/packages.json"
+   },
+   {
+    "path": "packages/patch_1.0.2-beta.kipak",
+    "size": 470097,
+    "sha256": "ff518b0c54573ae379a42d388c37cd9cb20dce18e06e09cb47e555c48e8fd1c3",
+    "role": "patch",
+    "url": "1.0.2-beta/packages/patch_1.0.2-beta.kipak",
+    "requires": [
+     "packages/engine.kipak",
+     "packages/interface.kipak",
+     "packages/ultimate.kipak",
+     "packages/music.kipak",
+     "packages/stages.kipak"
+    ]
+   },
+   {
+    "path": "packages/stages.kipak",
+    "size": 54902876,
+    "sha256": "e4c2ead6a4330c63721e8d6bcdb07ce3243eff2869ac555157ffe0fb233fd7d8",
+    "role": "package",
+    "url": "1.0.0-beta/packages/stages.kipak"
+   },
+   {
+    "path": "packages/ultimate.kipak",
+    "size": 8586471,
+    "sha256": "a552cc30fa864d9fe2b8dfe8b8fa1fee082a0d1682dfd23c3ed41eb53cb1e10d",
+    "role": "package",
+    "url": "1.0.0-beta/packages/ultimate.kipak"
+   },
+   {
+    "path": "serve.ps1",
+    "size": 39972,
+    "sha256": "782327cd895c9ab013ff26723cf63f9fc8a0e8211eb78a441a797f9b7670c9aa",
+    "role": "file",
+    "url": "1.0.2-beta/serve.ps1"
+   },
+   {
+    "path": "setup.ps1",
+    "size": 12948,
+    "sha256": "07e3df5629d055934e4f313cc61d883e3a6382f0e956e6454aebf979167352a7",
+    "role": "file",
+    "url": "1.0.0-beta/setup.ps1"
+   },
+   {
+    "path": "test/board_fight.js",
+    "size": 9353,
+    "sha256": "f1a84f81ca18123ceda717392cec9fe1d7279426f6779661999136811c96b75a",
+    "role": "file",
+    "url": "1.0.0-beta/test/board_fight.js"
+   },
+   {
+    "path": "tools/arcade/artdump.py",
+    "size": 13495,
+    "sha256": "ab96d1f02975f647b4953a499dcf4210f860edef17043c4318a969846286b285",
+    "role": "file",
+    "url": "1.0.0-beta/tools/arcade/artdump.py"
+   },
+   {
+    "path": "tools/arcade/assets.py",
+    "size": 12287,
+    "sha256": "38dc5ffb8e0bdbc841dc875269e724ddb222e9398d0e0dae7bbeff69f518a8a7",
+    "role": "file",
+    "url": "1.0.0-beta/tools/arcade/assets.py"
+   },
+   {
+    "path": "tools/arcade/bin/DCSExplorer-LICENSE.txt",
+    "size": 1490,
+    "sha256": "6940d3e97f2daf8d4761f923f6b2887d66c9279e9292198dacc0b4609c0a04d0",
+    "role": "file",
+    "url": "1.0.0-beta/tools/arcade/bin/DCSExplorer-LICENSE.txt"
+   },
+   {
+    "path": "tools/arcade/bin/DCSExplorer.exe",
+    "size": 506880,
+    "sha256": "ef17493ba3edfa68a8dfb406d87a42035f00f06c26350626139fa480ca63459f",
+    "role": "file",
+    "url": "1.0.0-beta/tools/arcade/bin/DCSExplorer.exe"
+   },
+   {
+    "path": "tools/arcade/data/kinst/functions.tsv",
+    "size": 20809,
+    "sha256": "1f801265ec926d2fb163e924c6838ad9f4d693d5f3d9190b13665a0705de72c9",
+    "role": "file",
+    "url": "1.0.0-beta/tools/arcade/data/kinst/functions.tsv"
+   },
+   {
+    "path": "tools/arcade/data/kinst/vm_lengths.txt",
+    "size": 1514,
+    "sha256": "65751a93d271b8b80bdeade40c4d5fe3f4a2a681ef92ad2d8dc44835fd5c40c0",
+    "role": "file",
+    "url": "1.0.0-beta/tools/arcade/data/kinst/vm_lengths.txt"
+   },
+   {
+    "path": "tools/arcade/data/kinst2/functions.tsv",
+    "size": 17754,
+    "sha256": "c5bbb5846f30ef568be77a28dc2192a87fd04f5fbe5010d77716ad4cd603d268",
+    "role": "file",
+    "url": "1.0.0-beta/tools/arcade/data/kinst2/functions.tsv"
+   },
+   {
+    "path": "tools/arcade/data/kinst2/vm_lengths.txt",
+    "size": 2895,
+    "sha256": "c0542d2a9f7fb2ac0220b284bcf2e6835d8b08ff91d2f1ec0ca6d98f1a43f70e",
+    "role": "file",
+    "url": "1.0.0-beta/tools/arcade/data/kinst2/vm_lengths.txt"
+   },
+   {
+    "path": "tools/arcade/dcs_index.py",
+    "size": 2919,
+    "sha256": "e744faf81004de47be01785a286d8de4447c5e2038bc15c5172aa91e09d6346b",
+    "role": "file",
+    "url": "1.0.0-beta/tools/arcade/dcs_index.py"
+   },
+   {
+    "path": "tools/arcade/emu/ki1cmp.js",
+    "size": 5075,
+    "sha256": "45ae32e401db6612570370ca45b79c07b1fe5d8462524c3fae676b638fe6f273",
+    "role": "file",
+    "url": "1.0.0-beta/tools/arcade/emu/ki1cmp.js"
+   },
+   {
+    "path": "tools/arcade/emu/ki2bg.js",
+    "size": 3898,
+    "sha256": "4162d6db6e33713d90f500c0f6d5bf988879518ee1b99695716c62fbd11c7557",
+    "role": "file",
+    "url": "1.0.0-beta/tools/arcade/emu/ki2bg.js"
+   },
+   {
+    "path": "tools/arcade/emu/kinst.js",
+    "size": 13723,
+    "sha256": "bbc92aef790c90156a512a674e15c44c9c90ac5ae801863344e99f019cf7a89a",
+    "role": "file",
+    "url": "1.0.0-beta/tools/arcade/emu/kinst.js"
+   },
+   {
+    "path": "tools/arcade/emu/mkattract.js",
+    "size": 1177,
+    "sha256": "fc54384b33dced89077642c932e1c3b5d869697e3feb0a85393e946b6973418e",
+    "role": "file",
+    "url": "1.0.0-beta/tools/arcade/emu/mkattract.js"
+   },
+   {
+    "path": "tools/arcade/emu/mkfight.js",
+    "size": 1435,
+    "sha256": "b3d626a80160edb45f2246fbd52a3f411da274e5795ed09a4c00c4d0bfe31dd1",
+    "role": "file",
+    "url": "1.0.0-beta/tools/arcade/emu/mkfight.js"
+   },
+   {
+    "path": "tools/arcade/emu/mkfight2.js",
+    "size": 2078,
+    "sha256": "ace773782d9a26536e2bd4945777886ddd2d82ed6997545fe8810dbabbe32116",
+    "role": "file",
+    "url": "1.0.0-beta/tools/arcade/emu/mkfight2.js"
+   },
+   {
+    "path": "tools/arcade/emu/r4600.js",
+    "size": 20859,
+    "sha256": "89ccb25d1b24f1393e44e7ae42848029d9816bb001b40b9e7a1ea3db81022dcc",
+    "role": "file",
+    "url": "1.0.0-beta/tools/arcade/emu/r4600.js"
+   },
+   {
+    "path": "tools/arcade/emu/stage3d_runtime.js",
+    "size": 1543,
+    "sha256": "9f82d99ddce62f4dfae3602b39976429ecd4677b870965074d9f5a658043ebf3",
+    "role": "file",
+    "url": "1.0.0-beta/tools/arcade/emu/stage3d_runtime.js"
+   },
+   {
+    "path": "tools/arcade/emu/vm_lengths.js",
+    "size": 2123,
+    "sha256": "cdb58c78d19f21c670281a3a6aaefcba486bcdbb73293aa5108c48d9e6bc6b5f",
+    "role": "file",
+    "url": "1.0.0-beta/tools/arcade/emu/vm_lengths.js"
+   },
+   {
+    "path": "tools/arcade/ki2scene.py",
+    "size": 10499,
+    "sha256": "8507d9a5ae677daafcf1a183ac8d139f9dd9648e58ed5b7fac8f4cacf3a9afb0",
+    "role": "file",
+    "url": "1.0.0-beta/tools/arcade/ki2scene.py"
+   },
+   {
+    "path": "tools/arcade/kiscript.py",
+    "size": 16186,
+    "sha256": "d92504bbe4ef38003039448bccb51744a03cdceda49be414c366348519bce1e9",
+    "role": "file",
+    "url": "1.0.0-beta/tools/arcade/kiscript.py"
+   },
+   {
+    "path": "tools/arcade/mips.js",
+    "size": 11888,
+    "sha256": "22dbc7baf84bf60c90f5d72be19fb7c75edf914dd96dfd396d02460404821dc3",
+    "role": "file",
+    "url": "1.0.0-beta/tools/arcade/mips.js"
+   },
+   {
+    "path": "tools/arcade/stage3d.py",
+    "size": 7057,
+    "sha256": "98c8c5e8c31d410183c0f8c04925df7da3902991ca54260f9be625918d752dfa",
+    "role": "file",
+    "url": "1.0.0-beta/tools/arcade/stage3d.py"
+   },
+   {
+    "path": "tools/arcade/stage3dobj.py",
+    "size": 6278,
+    "sha256": "a808d37d05ec40dfec3d94ccdb05809d9463f894675e9a4893a9a6d99eff6228",
+    "role": "file",
+    "url": "1.0.0-beta/tools/arcade/stage3dobj.py"
+   },
+   {
+    "path": "tools/arcade/stagedump.py",
+    "size": 4343,
+    "sha256": "e5369f6cbe5b7f76a6e854f52fc481571e16a8a8d04ee8a727c274a745e5354d",
+    "role": "file",
+    "url": "1.0.0-beta/tools/arcade/stagedump.py"
+   },
+   {
+    "path": "tools/arcade/unpack.js",
+    "size": 1585,
+    "sha256": "ea7c84d37ff27e6e576cf3611942842c579d77f21560491ce301be32355428d1",
+    "role": "file",
+    "url": "1.0.0-beta/tools/arcade/unpack.js"
+   },
+   {
+    "path": "tools/build-boot-effects.py",
+    "size": 3008,
+    "sha256": "199d69c1bd05d82838d69d81780e72982f356fb19a462514f1aa0ce83a4bc799",
+    "role": "file",
+    "url": "1.0.0-beta/tools/build-boot-effects.py"
+   },
+   {
+    "path": "tools/build-cross-blood-palettes.js",
+    "size": 2278,
+    "sha256": "17c1c9d4738a16fc192740e9c2d6d1d708b0175cb0e2738a17eb529c8c172d9b",
+    "role": "file",
+    "url": "1.0.0-beta/tools/build-cross-blood-palettes.js"
+   },
+   {
+    "path": "tools/build-eyedol-finisher-art.py",
+    "size": 4125,
+    "sha256": "cff4591302453fe7a662f1fa0b6f4c5488609dad588a14db3de2b23d10ee28b3",
+    "role": "file",
+    "url": "1.0.0-beta/tools/build-eyedol-finisher-art.py"
+   },
+   {
+    "path": "tools/build-humiliation-inputs.js",
+    "size": 1678,
+    "sha256": "194264d712f9e2d03c45e04a7dfb864ced2ebe1069639c84f27137f345f3311f",
+    "role": "file",
+    "url": "1.0.0-beta/tools/build-humiliation-inputs.js"
+   },
+   {
+    "path": "tools/build-ki2-finisher-art.js",
+    "size": 398,
+    "sha256": "10eb85fa422fa77855fc07e604cc267012e771003df59ac0bbec020b6283a912",
+    "role": "file",
+    "url": "1.0.0-beta/tools/build-ki2-finisher-art.js"
+   },
+   {
+    "path": "tools/build-ki2-secondary-art.py",
+    "size": 2798,
+    "sha256": "48b781d52d0a75a06336e0065c6e9624bb7245edb68e25803d5e3dcf15a3f091",
+    "role": "file",
+    "url": "1.0.0-beta/tools/build-ki2-secondary-art.py"
+   },
+   {
+    "path": "tools/build-ki2-stream-art.py",
+    "size": 3622,
+    "sha256": "d1071d8afcd8d7e9352cdf4ca63845040dd69f2560aa133677b222bcd90497f9",
+    "role": "file",
+    "url": "1.0.0-beta/tools/build-ki2-stream-art.py"
+   },
+   {
+    "path": "tools/build-ki2-stream-dependencies.py",
+    "size": 1720,
+    "sha256": "5a23dc04dda2b628767ff7a35d8f97d64f22052435470a4fd0116c15c3b938ff",
+    "role": "file",
+    "url": "1.0.0-beta/tools/build-ki2-stream-dependencies.py"
+   },
+   {
+    "path": "tools/build-media-frames.js",
+    "size": 3515,
+    "sha256": "92af71154677c0d746329772d713e0362d874877f502ab78e0e299d2ddd06f01",
+    "role": "file",
+    "url": "1.0.0-beta/tools/build-media-frames.js"
+   },
+   {
+    "path": "tools/build-native-additive.js",
+    "size": 3160,
+    "sha256": "32c7bd3469d0cb3aeab3d05a4807d5d88fd7e45e36565e88030c112d5ea813ec",
+    "role": "file",
+    "url": "1.0.0-beta/tools/build-native-additive.js"
+   },
+   {
+    "path": "tools/build-native-animated-skies.js",
+    "size": 2562,
+    "sha256": "8d769060cd4ff7df86c5b28b754f7ec3584d9bef929d9d3d38b704e551282771",
+    "role": "file",
+    "url": "1.0.0-beta/tools/build-native-animated-skies.js"
+   },
+   {
+    "path": "tools/build-native-arcade-ai.js",
+    "size": 2511,
+    "sha256": "50a35f5fb158921e99ae27f36d4830fa55f278da91fc3e83ec03f5fe18e2f5e1",
+    "role": "file",
+    "url": "1.0.0-beta/tools/build-native-arcade-ai.js"
+   },
+   {
+    "path": "tools/build-native-art-tables.js",
+    "size": 1388,
+    "sha256": "7f2e04a2c16c8b35e3b2f219dae13f28ffa7e87c59353c2059df3ac9ff422d3e",
+    "role": "file",
+    "url": "1.0.0-beta/tools/build-native-art-tables.js"
+   },
+   {
+    "path": "tools/build-native-meter-vectors.js",
+    "size": 2008,
+    "sha256": "88b01dafca61a4917c7d2e6d1e17fa2246aec3174b37e69a7b75d97ff248968c",
+    "role": "file",
+    "url": "1.0.0-beta/tools/build-native-meter-vectors.js"
+   },
+   {
+    "path": "tools/build-native-meter.js",
+    "size": 3238,
+    "sha256": "b60657ec25e58dc5927752e6b673d53aa78971bc45eb6ec360ca13596269d62c",
+    "role": "file",
+    "url": "1.0.0-beta/tools/build-native-meter.js"
+   },
+   {
+    "path": "tools/build-native-palette-overrides.js",
+    "size": 3118,
+    "sha256": "45e4865ad7026c59e04cd3a94d55f3f782832044d85cc404194b536d4eaac0dc",
+    "role": "file",
+    "url": "1.0.0-beta/tools/build-native-palette-overrides.js"
+   },
+   {
+    "path": "tools/build-native-particles.js",
+    "size": 2698,
+    "sha256": "70626d9b8f4af4ddce9df92476c3d7503202a234660ce32839a4a8312b9b3000",
+    "role": "file",
+    "url": "1.0.0-beta/tools/build-native-particles.js"
+   },
+   {
+    "path": "tools/build-native-ship-sky.js",
+    "size": 7009,
+    "sha256": "db3f5dec4bf02a41b0ae568a0505914742ec16d93dca2a3a15fe4df2f20dc692",
+    "role": "file",
+    "url": "1.0.0-beta/tools/build-native-ship-sky.js"
+   },
+   {
+    "path": "tools/build-native-skies.js",
+    "size": 4255,
+    "sha256": "9a409c11a7f8e05da18fc163fc590ac839b53f125fcc1a23362744caf4760c9e",
+    "role": "file",
+    "url": "1.0.0-beta/tools/build-native-skies.js"
+   },
+   {
+    "path": "tools/build-native-stage-motion.js",
+    "size": 1960,
+    "sha256": "94269be4b7ef210a09cd62a98d6fca2b9a1eb4f380ec5547717c1378ff0f0bf5",
+    "role": "file",
+    "url": "1.0.0-beta/tools/build-native-stage-motion.js"
+   },
+   {
+    "path": "tools/build-native-stages.js",
+    "size": 5447,
+    "sha256": "d8942dcd83ee8f8015e49d4e9d476ea1dee81e9bd3b013976771719272ee77d2",
+    "role": "file",
+    "url": "1.0.0-beta/tools/build-native-stages.js"
+   },
+   {
+    "path": "tools/build-native-symbolic-skies.js",
+    "size": 5713,
+    "sha256": "c3b0fc29830f39faae29a4de0684672b877d1f85a3b3da91719b695a4abbdda7",
+    "role": "file",
+    "url": "1.0.0-beta/tools/build-native-symbolic-skies.js"
+   },
+   {
+    "path": "tools/build-portraits.py",
+    "size": 1364,
+    "sha256": "fe0d85c84649e9f87186ae01169820b1bb3164c82d9bc8a4ad96d896f08b0d36",
+    "role": "file",
+    "url": "1.0.0-beta/tools/build-portraits.py"
+   },
+   {
+    "path": "tools/build-ringout-backgrounds.js",
+    "size": 3158,
+    "sha256": "3e953d5e4c56cf7fa7db596b0b778028d37c771e39f31a1e11d21cdb2f66d57a",
+    "role": "file",
+    "url": "1.0.0-beta/tools/build-ringout-backgrounds.js"
+   },
+   {
+    "path": "tools/build-ringout-landing-ki1.js",
+    "size": 3680,
+    "sha256": "bf52f7cb82d4c65c3c2d53273d703c736816a79bdbca7e1d9808b87a321552e9",
+    "role": "file",
+    "url": "1.0.0-beta/tools/build-ringout-landing-ki1.js"
+   },
+   {
+    "path": "tools/build-ringout-movies.js",
+    "size": 1664,
+    "sha256": "3d03ddf9b331d92a7ffa95277fc85ffec0d60e0992bdc7f26ccd96a891e2d5e4",
+    "role": "file",
+    "url": "1.0.0-beta/tools/build-ringout-movies.js"
+   },
+   {
+    "path": "tools/build-ship-stage-preview.js",
+    "size": 2588,
+    "sha256": "c218d2af4424ee29cf851f4cfb846397aa312a7a89f96f316b96ae6dff9ed427",
+    "role": "file",
+    "url": "1.0.0-beta/tools/build-ship-stage-preview.js"
+   },
+   {
+    "path": "tools/build-stage3d-packs.js",
+    "size": 1804,
+    "sha256": "69cc5da8d101ab204a39e4377d6d3cd9831cb75118c242a810c6eabe11a28166",
+    "role": "file",
+    "url": "1.0.0-beta/tools/build-stage3d-packs.js"
+   },
+   {
+    "path": "tools/build-stills-ki1.js",
+    "size": 5100,
+    "sha256": "0095eab6b2ce9afd281c606a52325720423d2cf7b10db27d62195fc10b92a063",
+    "role": "file",
+    "url": "1.0.0-beta/tools/build-stills-ki1.js"
+   },
+   {
+    "path": "tools/build-stills-ki2.js",
+    "size": 6600,
+    "sha256": "09cae3da08d2585e7d17e12ce69bf2500eaa97a13c96abd3e5cc272898e3d548",
+    "role": "file",
+    "url": "1.0.0-beta/tools/build-stills-ki2.js"
+   },
+   {
+    "path": "tools/build-texture-packs.py",
+    "size": 2297,
+    "sha256": "a4b42133e872de9f50a0e33b3bae2535dca7230bfa8f1f2cebee84dae4743e80",
+    "role": "file",
+    "url": "1.0.0-beta/tools/build-texture-packs.py"
+   },
+   {
+    "path": "tools/build-video-thumbs.py",
+    "size": 2119,
+    "sha256": "cf0bc6c1cc4656b49dfb2e8566983709fe4bdff6b10c227efe47ace2040df8f8",
+    "role": "file",
+    "url": "1.0.0-beta/tools/build-video-thumbs.py"
+   },
+   {
+    "path": "tools/convert-custom-fighter.ps1",
+    "size": 13920,
+    "sha256": "73856dad178f2ef6ac7d8e5696af7a7566ddf93b1dced44de4feb074f7876f1f",
+    "role": "file",
+    "url": "1.0.0-beta/tools/convert-custom-fighter.ps1"
+   },
+   {
+    "path": "tools/convert-move-export.js",
+    "size": 4084,
+    "sha256": "973cb5a4990f4d2870af463ada80e3ccafcd6b2e317348ad3a542963a497c491",
+    "role": "file",
+    "url": "1.0.0-beta/tools/convert-move-export.js"
+   },
+   {
+    "path": "tools/custom-fighter-builder.js",
+    "size": 1831,
+    "sha256": "c98adb74690ac01e40c16e1a56cec36e5f894f7de6f07b0ee82e662ed22aa011",
+    "role": "file",
+    "url": "1.0.0-beta/tools/custom-fighter-builder.js"
+   },
+   {
+    "path": "tools/custom-fighter-builders.ps1",
+    "size": 15536,
+    "sha256": "4c822db900294cd0f04fe09f9bcdaee7da032cc16cc9886a46291d9d287c2599",
+    "role": "file",
+    "url": "1.0.0-beta/tools/custom-fighter-builders.ps1"
+   },
+   {
+    "path": "tools/dev-server.js",
+    "size": 13282,
+    "sha256": "b64cd90bc71c706c4d6b307ca8ce0268343a09ef51d51aa58ba8b1231a015c39",
+    "role": "file",
+    "url": "1.0.0-beta/tools/dev-server.js"
+   },
+   {
+    "path": "tools/engine-12-hit-art.js",
+    "size": 2485,
+    "sha256": "5f54406c676341c189354014943b47539f38576db981720efdbc68427e7c2055",
+    "role": "file",
+    "url": "1.0.0-beta/tools/engine-12-hit-art.js"
+   },
+   {
+    "path": "tools/engine-throw-inventory.js",
+    "size": 9403,
+    "sha256": "4cc81df79779e928c87e3cc7e4621af64a135199dfa2d436aba808d72a2be4c4",
+    "role": "file",
+    "url": "1.0.0-beta/tools/engine-throw-inventory.js"
+   },
+   {
+    "path": "tools/import-fighter-animations.js",
+    "size": 3901,
+    "sha256": "13617e6a8e361f9b01c9fcda92374d4edb2be9f2c58a63debf8cc835e13ebede",
+    "role": "file",
+    "url": "1.0.0-beta/tools/import-fighter-animations.js"
+   },
+   {
+    "path": "tools/import-fighter-audio.js",
+    "size": 3247,
+    "sha256": "9a55829d7ebae9ba2b3c4f587c05811a4a56007f8799ebc022adf10025477557",
+    "role": "file",
+    "url": "1.0.0-beta/tools/import-fighter-audio.js"
+   },
+   {
+    "path": "tools/import-fighter-moves.js",
+    "size": 2377,
+    "sha256": "fa5a10865cbb7b05cccc2583093d0540ff3e69245bf790307be2b495064d098e",
+    "role": "file",
+    "url": "1.0.0-beta/tools/import-fighter-moves.js"
+   },
+   {
+    "path": "tools/import-ki2013-fighter.js",
+    "size": 12561,
+    "sha256": "073d9052e6783150d0864c078243627f53046eb66da7aa5080b21823d5cafa69",
+    "role": "file",
+    "url": "1.0.0-beta/tools/import-ki2013-fighter.js"
+   },
+   {
+    "path": "tools/import-mugen-fighter.py",
+    "size": 68132,
+    "sha256": "8f3e465f8f5e408d35a6aeeac09d77d07bbe925c961c5f94e9c2ab8181157270",
+    "role": "file",
+    "url": "1.0.0-beta/tools/import-mugen-fighter.py"
+   },
+   {
+    "path": "tools/installer/Launcher.cs",
+    "size": 12135,
+    "sha256": "4a48025ba9a496935758eda0f9e224e2ddaf9658195f38c9ed58e88ae4a893eb",
+    "role": "file",
+    "url": "1.0.0-beta/tools/installer/Launcher.cs"
+   },
+   {
+    "path": "tools/installer/Setup.cs",
+    "size": 55031,
+    "sha256": "1ccfba64e3af3b5ab2971c0867374230606959ef750dd0f43bb526c31ca0c63b",
+    "role": "file",
+    "url": "1.0.0-beta/tools/installer/Setup.cs"
+   },
+   {
+    "path": "tools/installer/app.manifest",
+    "size": 890,
+    "sha256": "455b2de8f1d0a55897422f196996c0fd2e6b920397030a3445c1520848382688",
+    "role": "file",
+    "url": "1.0.0-beta/tools/installer/app.manifest"
+   },
+   {
+    "path": "tools/installer/build-installer.ps1",
+    "size": 12741,
+    "sha256": "525490700171cb1d989e3f0294213790ea63481edc4a0049b48003659a7c5811",
+    "role": "file",
+    "url": "1.0.2-beta/tools/installer/build-installer.ps1"
+   },
+   {
+    "path": "tools/installer/ki.ico",
+    "size": 96350,
+    "sha256": "9e46e80389db0f9a333fbb7a7327022a1824bc15e6284d40f1d99011f9e4730c",
+    "role": "file",
+    "url": "1.0.0-beta/tools/installer/ki.ico"
+   },
+   {
+    "path": "tools/inventory-media-ki2.js",
+    "size": 2627,
+    "sha256": "fc738f75ed898cf9bc2e75941025cb8a0ff81fca8af8ca6a93b804b669bec461",
+    "role": "file",
+    "url": "1.0.0-beta/tools/inventory-media-ki2.js"
+   },
+   {
+    "path": "tools/ki1-select-sheets.py",
+    "size": 1705,
+    "sha256": "4104de06316ddc5f3a1928834d83ce7169e160c1763d11a7cac16dfaf34355e1",
+    "role": "file",
+    "url": "1.0.0-beta/tools/ki1-select-sheets.py"
+   },
+   {
+    "path": "tools/ki2-select-sheets.py",
+    "size": 1365,
+    "sha256": "f9b6929965e8da08c677d49d064d910c552a50b1a52b44243e81f822be158a1d",
+    "role": "file",
+    "url": "1.0.0-beta/tools/ki2-select-sheets.py"
+   },
+   {
+    "path": "tools/ki2013/orchid.json",
+    "size": 8490,
+    "sha256": "b466a03f849305a8bbfb59361ebdb0961d243eb4656ef898de388d99f444d3b1",
+    "role": "file",
+    "url": "1.0.0-beta/tools/ki2013/orchid.json"
+   },
+   {
+    "path": "tools/kipak/KIPak.cs",
+    "size": 29383,
+    "sha256": "ac2fad0f5ef5ba36299a6429312313193d789da570fdacd22e071bed14d384b7",
+    "role": "file",
+    "url": "1.0.0-beta/tools/kipak/KIPak.cs"
+   },
+   {
+    "path": "tools/kipak/kipak.js",
+    "size": 19389,
+    "sha256": "86b01dd931699ac7a1b4f56f638a14dc72ba30f0da9d6d16fab34694a2be304c",
+    "role": "file",
+    "url": "1.0.0-beta/tools/kipak/kipak.js"
+   },
+   {
+    "path": "tools/kipak/lz4.js",
+    "size": 3615,
+    "sha256": "30fddf64687b95effcb452159306c44a3174a14aed443af7cf21422798b6a6a9",
+    "role": "file",
+    "url": "1.0.0-beta/tools/kipak/lz4.js"
+   },
+   {
+    "path": "tools/kipak/pack-extracted.js",
+    "size": 6358,
+    "sha256": "7511e9b5717f202a9aa4e7603c5a149141c73f3ee5b2a125fa970646a36a363f",
+    "role": "file",
+    "url": "1.0.0-beta/tools/kipak/pack-extracted.js"
+   },
+   {
+    "path": "tools/kipak/semver.js",
+    "size": 3428,
+    "sha256": "5296f167ed29ff44be4a920942cf31d5f649874f90199ff2696c320113be745d",
+    "role": "file",
+    "url": "1.0.0-beta/tools/kipak/semver.js"
+   },
+   {
+    "path": "tools/kipak/vfs.js",
+    "size": 18858,
+    "sha256": "5c57dd46581f72b26192d843dc2936e574d4ab81e72434c2e156979839c5f763",
+    "role": "file",
+    "url": "1.0.0-beta/tools/kipak/vfs.js"
+   },
+   {
+    "path": "tools/netplay-upgrade.js",
+    "size": 1843,
+    "sha256": "adaae6712c718dbe86854c7871d451a8f407939375c1d01f1d5702c5cc25c4f5",
+    "role": "file",
+    "url": "1.0.0-beta/tools/netplay-upgrade.js"
+   },
+   {
+    "path": "tools/pack-stage-actors.js",
+    "size": 1188,
+    "sha256": "ef7452c4b47fe62469ecd85eefa5f3284fa01ca87f9300de3e9fe56b3bb0b8be",
+    "role": "file",
+    "url": "1.0.0-beta/tools/pack-stage-actors.js"
+   },
+   {
+    "path": "tools/probe-stage-motion.js",
+    "size": 1427,
+    "sha256": "78b5aa198085daab395e1dfe66f80c07cce4cd3c1b16c514c615d5a5e8751283",
+    "role": "file",
+    "url": "1.0.0-beta/tools/probe-stage-motion.js"
+   },
+   {
+    "path": "tools/probe-stage-sky.js",
+    "size": 3236,
+    "sha256": "6e54eda6a431aa332f7459a961eb3710c58fd2aac2644c156547db86edf629fe",
+    "role": "file",
+    "url": "1.0.0-beta/tools/probe-stage-sky.js"
+   },
+   {
+    "path": "tools/probe-stage3d-walls.js",
+    "size": 1220,
+    "sha256": "218552ef84962df0b42d8b28d2345299deb203d5d2990dddeda83ccd4b171a4b",
+    "role": "file",
+    "url": "1.0.0-beta/tools/probe-stage3d-walls.js"
+   },
+   {
+    "path": "tools/recomp.js",
+    "size": 15038,
+    "sha256": "66e0670a9be27ef92717124ddac5f50f344d3bb1b231f9e86b91a9c4654d527e",
+    "role": "file",
+    "url": "1.0.0-beta/tools/recomp.js"
+   },
+   {
+    "path": "tools/release/build-data.js",
+    "size": 34956,
+    "sha256": "430c59621227502e57d4053594c9edf251835ec15189469469c0155f02806022",
+    "role": "file",
+    "url": "1.0.2-beta/tools/release/build-data.js"
+   },
+   {
+    "path": "tools/release/build-portraits.py",
+    "size": 1262,
+    "sha256": "6673805be7553f07dae0671f887999e3eddf816ff70d2dcf815909d418265b17",
+    "role": "file",
+    "url": "1.0.0-beta/tools/release/build-portraits.py"
+   },
+   {
+    "path": "tools/release/manifest.js",
+    "size": 9043,
+    "sha256": "6516cffdb379f21a1240cbb98727980dd651fa946c75f47d189a75b9a9855af9",
+    "role": "file",
+    "url": "1.0.1-beta/tools/release/manifest.js"
+   },
+   {
+    "path": "tools/release/manifest.json",
+    "size": 5844899,
+    "sha256": "ec49066c1e4b60c99983b7c9efddad944ab670825e7e0d3a605300ba4c1806c2",
+    "role": "file",
+    "url": "1.0.0-beta/tools/release/manifest.json"
+   },
+   {
+    "path": "tools/release/signing.js",
+    "size": 4861,
+    "sha256": "5f56c956eaee856dadfbbfba61474518da91587098a497faa62a31657e47e0d4",
+    "role": "file",
+    "url": "1.0.0-beta/tools/release/signing.js"
+   },
+   {
+    "path": "tools/render-relay/.gitignore",
+    "size": 14,
+    "sha256": "4d56952b0fb13bf8f9b6c13a6d4c34a075bac3af447636a1df4335d7576e2f97",
+    "role": "file",
+    "url": "1.0.0-beta/tools/render-relay/.gitignore"
+   },
+   {
+    "path": "tools/render-relay/server.js",
+    "size": 4936,
+    "sha256": "ded774fe753d1f041a0ddac7e5eb8f63fa74e9732b059924b1690e2dc5d95a24",
+    "role": "file",
+    "url": "1.0.0-beta/tools/render-relay/server.js"
+   },
+   {
+    "path": "tools/stage-actors-art.js",
+    "size": 4951,
+    "sha256": "08562bb6e3836bc118724743953ba07ef97119e75639479177e74e58809f6f34",
+    "role": "file",
+    "url": "1.0.0-beta/tools/stage-actors-art.js"
+   },
+   {
+    "path": "tools/stage-actors-impact-art-ki2.js",
+    "size": 3370,
+    "sha256": "a6e6a2790b06a2d56cdf1bfa194d69520497248ceb31b723d3dcb10aaec1aa20",
+    "role": "file",
+    "url": "1.0.0-beta/tools/stage-actors-impact-art-ki2.js"
+   },
+   {
+    "path": "tools/stage-actors-ki1-art.js",
+    "size": 3134,
+    "sha256": "ec038119d223a7888fff89f9aab2b0e5bf979163fd1248952e93b8951f0a21cf",
+    "role": "file",
+    "url": "1.0.0-beta/tools/stage-actors-ki1-art.js"
+   },
+   {
+    "path": "tools/stage-actors-particles-ki2-art.js",
+    "size": 4479,
+    "sha256": "fc20ca100c690c8cd15e21cfc5d899cad2e4e77e66f82e5d0b3a5c1b49189335",
+    "role": "file",
+    "url": "1.0.0-beta/tools/stage-actors-particles-ki2-art.js"
+   },
+   {
+    "path": "tools/stage3d-port-ki1-oracle.js",
+    "size": 1528,
+    "sha256": "9e4b2377de10c8e0b242d3f293f9eca41e44290ca477f56b8b268434f34582ea",
+    "role": "file",
+    "url": "1.0.0-beta/tools/stage3d-port-ki1-oracle.js"
+   },
+   {
+    "path": "tools/updater/update-config.json",
+    "size": 793,
+    "sha256": "0f2b971b9665691112e9b704429253c7fde015660e0d906da5f9205e4a1811ec",
+    "role": "file",
+    "url": "1.0.0-beta/tools/updater/update-config.json"
+   },
+   {
+    "path": "tools/updater/updater.js",
+    "size": 41208,
+    "sha256": "a3756f7653bd8d71884fdee050b059b5d1053ed2d2ba6a3cf83627559437521c",
+    "role": "file",
+    "url": "1.0.0-beta/tools/updater/updater.js"
+   },
+   {
+    "path": "version.json",
+    "size": 265,
+    "sha256": "b617e2adf5323ed4e56f8d5acded796d3ba03841e53d17361a0226390eaa5c9b",
+    "role": "config",
+    "url": "1.0.2-beta/version.json"
+   }
+  ],
+  "downloadSizeFull": 108798002
+ },
+ "signatures": [
+  {
+   "keyid": "8f561069aa258303",
+   "alg": "ed25519",
+   "sig": "wCtQZWJutSdRalSI3lrVkHAPW9VXF+H1Zb57sUpvUdzhv7CgnjPS7wOX5Pog+et/Q7HPNE9XCWPNRCC1fWFcBw=="
+  }
+ ]
+}
