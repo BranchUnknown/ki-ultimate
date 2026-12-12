@@ -1,0 +1,8 @@
+{
+  "comment": "Managed by releases. manifestUrls: where this installation looks for updates (HTTPS only; GitHub Pages of branchunknown/ki-ultimate). trustedKeys: Ed25519 public keys allowed to sign manifests; entries marked dev are honoured only with KI_UPDATER_ALLOW_DEV_KEYS=1 (tests). With no production key listed, every manifest is refused: see docs/packaging/UPDATES.md, 'Production signing key'.",
+  "updaterVersion": "1.0.0",
+  "manifestUrls": {"stable": "https://branchunknown.github.io/ki-ultimate/updates/manifest.json", "beta": "https://branchunknown.github.io/ki-ultimate/updates/manifest-beta.json"},
+  "trustedKeys": [{"keyid": "8f561069aa258303", "alg": "ed25519", "key": "ejLJuPtRHRfN7NZJMykQppRqyp7LhZ3c8uc7QVnMEAs="}],
+  "timeoutMs": 10000,
+  "downloadTimeoutMs": 120000
+}

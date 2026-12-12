@@ -1,0 +1,7 @@
+'use strict';
+const fs=require('fs'),path=require('path'),zlib=require('zlib'),{Machine}=require('../js/engine/cpu.js'),root=path.resolve(__dirname,'../../ki-arcade');
+function load(stage){const m=new Machine(require('../js/engine/gen/ki1.js'),fs.readFileSync(path.join(root,'out/kinst_l15d.bin')));const b=zlib.gunzipSync(fs.readFileSync(path.join(root,`out/state/ki_fight_stage${stage}.gz`))),o=4+b.readUInt32LE();m.ram.set(b.subarray(o,o+0x80000));m.ram2.set(b.subarray(o+0x80000,o+0x880000));m.T[(0x880017e4-0x88000000)>>>2]=()=>m.rl[31];return m;}
+function project(m){m.rl[29]=0x88600000|0;m.rh[29]=-1;m.call(0x88000854,500000);m.rl[29]=0x88600000|0;m.rh[29]=-1;m.runUntil(0x88000ed0,0x8800d064,5000000);}
+function draw(m){m.rl[29]=0x88600000|0;m.rh[29]=-1;m.call(0x8800ce30,5000000);const o=((m.rd32(0x88040dc8)>>>0)&0x1fffffff)>>>1;return m.r_16.slice(o,o+76800);}
+module.exports={load,project,draw};
+if(require.main===module)for(const st of [6,7,8]){const m=load(st);console.log('stage',st,'rig',Array.from({length:13},(_,i)=>m.rd32(0x880861c0+i*4)),'globals',Array.from({length:18},(_,i)=>(m.rd32(0x8808de4c+i*4)>>>0).toString(16)));const counts={};for(let i=(0x14138>>>2);i<(0x1a200>>>2);i++){const f=m.T[i];if(f)m.T[i]=()=>{counts[i]=(counts[i]||0)+1;return f();};}project(m);const px=draw(m);console.log('pixels',px.slice(0,8),'blocks',Object.entries(counts).filter(([i,n])=>[0x14dfc,0x14c60,0x14d10,0x1498c,0x1882c,0x162c8,0x194e0,0x15a2c,0x159cc].includes(i*4)).map(([i,n])=>[(0x88000000+i*4).toString(16),n]));}

@@ -1,0 +1,32 @@
+{
+ "format": 1,
+ "mode": "release",
+ "version": "1.0.0-beta",
+ "packages": [
+  {
+   "file": "engine.kipak",
+   "role": "base",
+   "sha256": "12414ea2efd178cfc9fb99363b77fde54e5158b2729e0f6d7657c6e8a8629313"
+  },
+  {
+   "file": "interface.kipak",
+   "role": "base",
+   "sha256": "0b8312c525b4382d6a0e17108b94c845af766f5aba44c19243befc8effee946b"
+  },
+  {
+   "file": "ultimate.kipak",
+   "role": "base",
+   "sha256": "a552cc30fa864d9fe2b8dfe8b8fa1fee082a0d1682dfd23c3ed41eb53cb1e10d"
+  },
+  {
+   "file": "music.kipak",
+   "role": "base",
+   "sha256": "8e5e98aaa708ab7c9d45a3a8e375705a75b05d330e76da33009f553c5a6d77a4"
+  },
+  {
+   "file": "stages.kipak",
+   "role": "base",
+   "sha256": "e4c2ead6a4330c63721e8d6bcdb07ce3243eff2869ac555157ffe0fb233fd7d8"
+  }
+ ]
+}

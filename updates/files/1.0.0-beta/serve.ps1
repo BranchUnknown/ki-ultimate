@@ -1,0 +1,541 @@
+# Local web server for KI Ultimate (no install needed): http://localhost:8643/
+#   /            this folder (the game)
+#   /arcade/...  ../ki-arcade/out  (unpacked arcade programs, snapshots, extracted / upscaled art)
+#   /disk/...    ../ki-arcade/disk (hard-disk images, read in byte ranges by the virtual IDE drive)
+#   /api/server/restart  (POST, this page only) starts a fresh copy of this server in a new window and closes this one.
+#   /api/ultracombo/{status,launch,path,browse}  Online Matches > Arcade Netplay: starts the player's own copy of UltraCombo
+#                (thefixinhixon's native arcade port, MIT; not bundled) with --game / --host / --join. Only this page may call
+#                it (Host + Origin + X-KI-Ultimate header checks); arguments are validated, the program path comes from
+#                ultracombo-path.txt or a known folder, never from the request except through the path / browse endpoints (browse opens Windows' Open
+#                window on this PC), which only accept an existing file named UltraCombo.exe.
+# Windows' built-in HTTP server (HttpListener) driven by a small C# class compiled at start-up, so requests are
+# served in parallel and fast (the art is thousands of small files).
+param([int]$Port = 8643, [switch]$NoBrowser, [string]$Page = "index.html")   # Page: what the browser opens (Play Dad Fighter.bat: index.html?dadfighter)
+$ErrorActionPreference = 'Stop'
+$Root = Split-Path -Parent $MyInvocation.MyCommand.Path
+$Out = [System.IO.Path]::GetFullPath([System.IO.Path]::Combine($Root, '..\ki-arcade\out'))
+$Disk = [System.IO.Path]::GetFullPath([System.IO.Path]::Combine($Root, '..\ki-arcade\disk'))
+
+$serverSource = @'
+using System; using System.IO; using System.Net; using System.Threading; using System.Collections.Generic; using System.Net.WebSockets; using System.Threading.Tasks;
+public static class KIServe {
+  static readonly Dictionary<string, string> Types = new Dictionary<string, string> {
+    {".html","text/html; charset=utf-8"}, {".js","text/javascript; charset=utf-8"}, {".css","text/css"}, {".png","image/png"},
+    {".webp","image/webp"}, {".json","application/json"}, {".md","text/plain; charset=utf-8"}, {".txt","text/plain; charset=utf-8"},
+    {".bin","application/octet-stream"}, {".gz","application/octet-stream"}, {".wav","audio/wav"}, {".raw","application/octet-stream"},
+    {".gif","image/gif"}, {".jpg","image/jpeg"}, {".jpeg","image/jpeg"}, {".svg","image/svg+xml"}, {".ico","image/x-icon"},
+    {".glb","model/gltf-binary"}, {".mp4","video/mp4"}, {".webm","video/webm"}, {".mp3","audio/mpeg"}, {".ogg","audio/ogg"}, {".flac","audio/flac"}, {".m4a","audio/mp4"}, {".obj","text/plain"}, {".mtl","text/plain"},
+    {".woff2","font/woff2"}, {".ttf","font/ttf"} };
+  // compressible text types; the gzip of a file is kept per (path, mtime) so the large tables are compressed once
+  static readonly HashSet<string> TextTypes = new HashSet<string> { ".html", ".js", ".css", ".json", ".md", ".txt", ".obj", ".mtl", ".svg" };
+  static readonly Dictionary<string, byte[]> Gz = new Dictionary<string, byte[]>(); static long gzBytes;
+  // only the game's own files are served from the project root (KIPakLib.Vfs.Served); notes, docs, tools, tests and
+  // scripts next to it are not
+  static string root, outDir, diskDir; static int port; static KIPakLib.Vfs vfs;
+  public static void Run(string r, string o, string d, int p) {
+    root = Path.GetFullPath(r); outDir = Path.GetFullPath(o); diskDir = Path.GetFullPath(d); port = p;
+    vfs = new KIPakLib.Vfs(root, outDir);
+    foreach (string w in vfs.Warnings) Console.WriteLine("Packages: " + w);
+    if (vfs.Mode != "dev") Console.WriteLine("Game files: " + vfs.Layers.Count + " layers (" + vfs.Mode + " mode)");
+    var l = new HttpListener(); l.Prefixes.Add("http://localhost:" + port + "/"); l.Start();
+    ThreadPool.SetMinThreads(16, 16);
+    while (true) { var c = l.GetContext(); ThreadPool.QueueUserWorkItem(_ => Handle(c)); }
+  }
+  static void Handle(HttpListenerContext c) {
+    try {
+      string p = Uri.UnescapeDataString(c.Request.Url.AbsolutePath);
+      // this page only (Host header: DNS rebinding), static files included
+      if (!Ours(c, false)) { c.Response.StatusCode = 403; c.Response.Close(); return; }
+      if (p.StartsWith("/api/ultracombo/")) { UltraCombo(c, p.Substring(16)); return; }
+      if (p == "/api/custom-packs") { CustomPacks(c); return; }
+      if (p == "/api/custom-fighter/importer") { LaunchImporter(c); return; }
+      if (p.StartsWith("/api/custom-sounds/")) { CustomSounds(c, p.Substring(19)); return; }
+      if (p == "/api/netplay") { RelayNetplay(c); return; }
+      if (p == "/api/server/restart") { Restart(c); return; }
+      if (p.StartsWith("/api/vfs/")) { VfsApi(c, p.Substring(9)); return; }
+      if (p.StartsWith("/api/update/")) { UpdateApi(c, p.Substring(12)); return; }
+      // /disk/: the hard-disk images (read in byte ranges by the virtual IDE drive), always loose, never packaged
+      if (p.StartsWith("/disk/")) {
+        string dir = diskDir.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        string f = Path.GetFullPath(Path.Combine(dir, p.Substring(6)));
+        if (!f.StartsWith(dir, StringComparison.OrdinalIgnoreCase) || !File.Exists(f)) { c.Response.StatusCode = 404; c.Response.Close(); return; }
+        ServeFile(c, f, true, Path.GetExtension(f).ToLowerInvariant()); return;
+      }
+      // everything else through the virtual filesystem (tools/kipak/KIPak.cs, docs/packaging/VFS.md): mods, patches,
+      // packages, loose files; only the game's own folders are reachable (KIPakLib.Vfs.Served)
+      string vp = p == "/" ? "index.html" : KIPakLib.Vfs.Normalize(p);
+      if (vp == null || !KIPakLib.Vfs.IsServed(vp)) { c.Response.StatusCode = 404; c.Response.Close(); return; }
+      vfs.Refresh(false);
+      KIPakLib.Hit hit = vfs.Resolve(vp);
+      if (hit == null) { c.Response.StatusCode = 404; c.Response.Close(); return; }
+      c.Response.Headers["X-KI-Source"] = hit.LayerId;
+      bool cache = vp.StartsWith(KIPakLib.Vfs.Arcade, StringComparison.OrdinalIgnoreCase);
+      string ext = Path.GetExtension(vp).ToLowerInvariant();
+      if (hit.File != null) ServeFile(c, hit.File, cache, ext); else ServeEntry(c, hit, cache, ext);
+    } catch (Exception) { try { c.Response.Abort(); } catch (Exception) { } }
+  }
+  // headers and 304 shared by loose files and package entries; true when the 304 was sent
+  static bool Validators(HttpListenerContext c, DateTime mtime, bool cache, string ext) {
+    c.Response.ContentType = Types.ContainsKey(ext) ? Types[ext] : "application/octet-stream";
+    c.Response.Headers["Cache-Control"] = cache ? "max-age=3600" : "no-cache";
+    c.Response.Headers["Accept-Ranges"] = "bytes";
+    // validators: the browser revalidates (no-cache) and gets 304 while the file is unchanged
+    mtime = mtime.AddTicks(-(mtime.Ticks % TimeSpan.TicksPerSecond));
+    c.Response.Headers["Last-Modified"] = mtime.ToString("R");
+    string since = c.Request.Headers["If-Modified-Since"]; DateTime sinceTime;
+    if (since != null && c.Request.Headers["Range"] == null && DateTime.TryParse(since, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out sinceTime) && mtime <= sinceTime) {
+      c.Response.StatusCode = 304; c.Response.Close(); return true;
+    }
+    return false;
+  }
+  static readonly HashSet<string> Verified = new HashSet<string>(StringComparer.Ordinal);
+  static bool WantsGzip(HttpListenerContext c) { return c.Request.Headers["Range"] == null && (c.Request.Headers["Accept-Encoding"] ?? "").Contains("gzip"); }
+  static void ServeFile(HttpListenerContext c, string f, bool cache, string ext) {
+    DateTime mtime = File.GetLastWriteTimeUtc(f);
+    if (Validators(c, mtime, cache, ext)) return;
+    // gzip for text (scripts, tables, stylesheets) when the browser accepts it and asked for the whole file
+    if (TextTypes.Contains(ext) && WantsGzip(c)) { SendBytes(c, Gzip(f, mtime.AddTicks(-(mtime.Ticks % TimeSpan.TicksPerSecond)), () => File.ReadAllBytes(f)), true); return; }
+    using (var fs = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 65536)) SendRange(c, fs, 0, fs.Length);
+  }
+  // a package entry: stored entries stream (ranges seek inside the package), deflated ones go out as gzip untouched
+  static void ServeEntry(HttpListenerContext c, KIPakLib.Hit hit, bool cache, string ext) {
+    var e = hit.Entry; var pkg = hit.Pkg;
+    if (Validators(c, pkg.Modified, cache, ext)) return;
+    if (e.Method == 1 && WantsGzip(c)) {
+      c.Response.Headers["Content-Encoding"] = "gzip"; c.Response.Headers["Vary"] = "Accept-Encoding";
+      c.Response.ContentLength64 = e.Stored + 18;
+      if (c.Request.HttpMethod != "HEAD") {
+        var o = c.Response.OutputStream;
+        o.Write(new byte[] { 0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 2, 255 }, 0, 10);
+        using (var fs = pkg.Open()) Copy(fs, e.Offset, e.Stored, o);
+        var t = new byte[8]; BitConverter.GetBytes(e.Crc).CopyTo(t, 0); BitConverter.GetBytes((uint)(e.Size & 0xffffffff)).CopyTo(t, 4); o.Write(t, 0, 8);
+      }
+      c.Response.Close(); return;
+    }
+    // a stored entry is checked against its CRC-32 before it is first sent whole; after that it streams (larger
+    // entries and byte ranges always stream: `kipak verify` and the updater's repair check those)
+    if (e.Method == 0 && c.Request.Headers["Range"] == null && e.Size <= 16 * 1048576) {
+      string key = pkg.File + "|" + pkg.Modified.Ticks + "|" + e.Path; bool known; lock (Verified) known = Verified.Contains(key);
+      if (!known) {
+        byte[] body; try { body = pkg.Read(e); } catch (Exception) { c.Response.StatusCode = 500; c.Response.Close(); return; }
+        lock (Verified) { if (Verified.Count > 100000) Verified.Clear(); Verified.Add(key); }
+        SendBytes(c, body, false); return;
+      }
+    }
+    if (e.Method == 0) { using (var fs = pkg.Open()) SendRange(c, fs, e.Offset, e.Size); return; }
+    if (TextTypes.Contains(ext) && WantsGzip(c)) { SendBytes(c, Gzip(pkg.File + "|" + e.Path, pkg.Modified, () => pkg.Read(e)), true); return; }
+    using (var ms = new MemoryStream(pkg.Read(e), false)) SendRange(c, ms, 0, e.Size);
+  }
+  static void SendBytes(HttpListenerContext c, byte[] body, bool gzip) {
+    if (gzip) { c.Response.Headers["Content-Encoding"] = "gzip"; c.Response.Headers["Vary"] = "Accept-Encoding"; }
+    c.Response.ContentLength64 = body.Length;
+    if (c.Request.HttpMethod != "HEAD") c.Response.OutputStream.Write(body, 0, body.Length);
+    c.Response.Close();
+  }
+  static void Copy(Stream from, long offset, long n, Stream to) {
+    from.Seek(offset, SeekOrigin.Begin); var buf = new byte[65536];
+    while (n > 0) { int k = from.Read(buf, 0, (int)Math.Min(buf.Length, n)); if (k <= 0) break; to.Write(buf, 0, k); n -= k; }
+  }
+  // the whole of [baseOffset, baseOffset + size) or the requested byte range of it
+  static void SendRange(HttpListenerContext c, Stream s, long baseOffset, long size) {
+    long a = 0, z = size - 1;
+    string range = c.Request.Headers["Range"];
+    if (range != null && range.StartsWith("bytes=")) {
+      string[] ab = range.Substring(6).Split('-');
+      if (ab[0] == "") { a = Math.Max(0, size - long.Parse(ab[1])); z = size - 1; }
+      else { a = long.Parse(ab[0]); z = ab.Length > 1 && ab[1] != "" ? Math.Min(long.Parse(ab[1]), size - 1) : size - 1; }
+      if (a > z || a >= size) { c.Response.StatusCode = 416; c.Response.Headers["Content-Range"] = "bytes */" + size; c.Response.Close(); return; }
+      c.Response.StatusCode = 206; c.Response.Headers["Content-Range"] = "bytes " + a + "-" + z + "/" + size;
+    }
+    long n = Math.Max(0, z - a + 1); c.Response.ContentLength64 = n;
+    if (c.Request.HttpMethod != "HEAD" && n > 0) Copy(s, baseOffset + a, n, c.Response.OutputStream);
+    c.Response.Close();
+  }
+  // Diagnostics: GET /api/vfs/status, /api/vfs/which?path=js/main.js, /api/vfs/list?prefix=Stages/
+  static void VfsApi(HttpListenerContext c, string op) {
+    if (c.Request.HttpMethod != "GET") { Json(c, 405, "{}"); return; }
+    var ser = new System.Web.Script.Serialization.JavaScriptSerializer(); ser.MaxJsonLength = 64 * 1024 * 1024;
+    try {
+      vfs.Refresh(true);
+      if (op == "status") {
+        var layers = new List<object>();
+        foreach (var l in vfs.Layers) layers.Add(new Dictionary<string, object> { {"id", l.Id}, {"kind", l.Kind}, {"role", l.Role}, {"entries", l.Pkg != null ? (object)l.Pkg.Entries.Count : null}, {"version", l.Version}, {"refusedScripts", new List<string>(l.Refused)} });
+        Json(c, 200, ser.Serialize(new Dictionary<string, object> { {"mode", vfs.Mode}, {"layers", layers}, {"warnings", vfs.Warnings}, {"server", "serve.ps1"} })); return;
+      }
+      if (op == "which") {
+        string vp = KIPakLib.Vfs.Normalize(c.Request.QueryString["path"] ?? "");
+        if (vp == null || !KIPakLib.Vfs.IsServed(vp)) { Json(c, 200, ser.Serialize(new Dictionary<string, object> { {"path", vp}, {"allowed", false}, {"source", null} })); return; }
+        KIPakLib.Hit w; string deletedBy; var all = vfs.Candidates(vp, out w, out deletedBy); var list = new List<object>(); bool past = false;
+        foreach (var h in all) { list.Add(new Dictionary<string, object> { {"layer", h.LayerId}, {"role", h.Role}, {"deleted", h.Deleted}, {"size", h.Size}, {"shadowed", past} }); past = true; }
+        Json(c, 200, ser.Serialize(new Dictionary<string, object> { {"path", vp}, {"allowed", true}, {"source", w != null ? w.LayerId : null}, {"deletedBy", deletedBy}, {"candidates", list} })); return;
+      }
+      if (op == "list") {
+        var paths = vfs.List(c.Request.QueryString["prefix"] ?? ""); int n = paths.Count;
+        if (n > 5000) paths = paths.GetRange(0, 5000);
+        Json(c, 200, ser.Serialize(new Dictionary<string, object> { {"count", n}, {"paths", paths}, {"truncated", n > 5000} })); return;
+      }
+      Json(c, 404, "{\"error\":\"unknown\"}");
+    } catch (Exception e) { Json(c, 500, ser.Serialize(new Dictionary<string, object> { {"error", e.Message} })); }
+  }
+  // Updates: tools/updater/updater.js does all the work in its own process; this only starts it and reports its
+  // .update/status.json. GET status; POST check|download (the game keeps running); POST apply|repair|rollback (the
+  // updater waits for this server to exit, changes the files, then starts it again). ?channel=stable|beta
+  static readonly object updLock = new object(); static System.Diagnostics.Process updProc; static string updCmd;
+  static string FindNode() {
+    string own = Path.GetFullPath(Path.Combine(root, "..", "runtime", "node", "node.exe"));
+    if (File.Exists(own)) return own;
+    foreach (string d in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator)) {
+      string t = d.Trim().Trim('"'); if (t.Length == 0) continue;
+      try { string f = Path.Combine(t, "node.exe"); if (File.Exists(f)) return f; } catch (Exception) { }
+    }
+    return null;
+  }
+  static string JsonFile(string f) {
+    try { if (!File.Exists(f)) return "null"; string t = File.ReadAllText(f); new System.Web.Script.Serialization.JavaScriptSerializer().DeserializeObject(t); return t; }
+    catch (Exception) { return "null"; }
+  }
+  static void UpdateApi(HttpListenerContext c, string op) {
+    bool post = c.Request.HttpMethod == "POST";
+    if (!Ours(c, post)) { Json(c, 403, "{\"ok\":false,\"error\":\"refused\"}"); return; }
+    string script = Path.Combine(root, "tools", "updater", "updater.js"), node = FindNode(), state = Path.Combine(root, ".update");
+    string running;
+    lock (updLock) { if (updProc != null && updProc.HasExited) { updProc = null; updCmd = null; } running = updCmd; }
+    if (op == "status" && !post) {
+      bool dev = Directory.Exists(Path.Combine(root, ".git")) && !File.Exists(Path.Combine(root, "version.json"));
+      Json(c, 200, "{\"ok\":true,\"server\":\"serve.ps1\",\"mode\":" + Js(vfs.Mode) + ",\"available\":" + (node != null && File.Exists(script) ? "true" : "false") +
+        ",\"managed\":" + (File.Exists(Path.Combine(root, "packages", "installed-manifest.json")) ? "true" : "false") + ",\"devCheckout\":" + (dev ? "true" : "false") +
+        ",\"running\":" + Js(running) + ",\"version\":" + JsonFile(Path.Combine(root, "version.json")) + ",\"status\":" + JsonFile(Path.Combine(state, "status.json")) +
+        ",\"interrupted\":" + (File.Exists(Path.Combine(state, "journal.json")) ? "true" : "false") + ",\"canRollback\":" + (File.Exists(Path.Combine(state, "last-transaction.json")) ? "true" : "false") + "}");
+      return;
+    }
+    var known = new HashSet<string> { "check", "download", "apply", "repair", "rollback" };
+    if (!post || !known.Contains(op)) { Json(c, 404, "{\"ok\":false,\"error\":\"unknown\"}"); return; }
+    if (node == null || !File.Exists(script)) { Json(c, 503, "{\"ok\":false,\"error\":\"The updater needs Node.js, which was not found.\"}"); return; }
+    string channel = c.Request.QueryString["channel"];
+    if (channel != null && channel != "stable" && channel != "beta") { Json(c, 400, "{\"ok\":false,\"error\":\"channel\"}"); return; }
+    bool restarts = op == "apply" || op == "repair" || op == "rollback";
+    // each run gets an id the updater writes into status.json: the game only takes a result carrying its own id
+    string opId = Guid.NewGuid().ToString("N").Substring(0, 16);
+    string args = "\"" + script + "\" " + op + " --json --op-id " + opId + (channel != null ? " --channel " + channel : "");
+    if (restarts) args += " --wait-pid " + System.Diagnostics.Process.GetCurrentProcess().Id + " --restart " + port;
+    lock (updLock) {
+      if (updCmd != null) { Json(c, 409, "{\"ok\":false,\"error\":\"busy\",\"running\":" + Js(updCmd) + "}"); return; }
+      var si = new System.Diagnostics.ProcessStartInfo(node, args);
+      si.UseShellExecute = false; si.CreateNoWindow = true; si.WorkingDirectory = root;
+      try { updProc = System.Diagnostics.Process.Start(si); updCmd = op; }
+      catch (Exception e) { Json(c, 500, "{\"ok\":false,\"error\":" + Js(e.Message) + "}"); return; }
+    }
+    Json(c, 202, "{\"ok\":true,\"started\":" + Js(op) + ",\"opId\":" + Js(opId) + ",\"restarting\":" + (restarts ? "true" : "false") + "}");
+    // the updater replaces files this server holds open (packages), so it waits for this process to end
+    if (restarts) new Thread(() => { Thread.Sleep(500); System.Diagnostics.Process.GetCurrentProcess().Kill(); }).Start();
+  }
+  static byte[] Gzip(string f, DateTime mtime, Func<byte[]> load) {
+    string key = f + "|" + mtime.Ticks;
+    lock (Gz) { byte[] hit; if (Gz.TryGetValue(key, out hit)) return hit; }
+    byte[] raw = load();
+    using (var ms = new MemoryStream()) {
+      using (var z = new System.IO.Compression.GZipStream(ms, System.IO.Compression.CompressionMode.Compress, true)) z.Write(raw, 0, raw.Length);
+      byte[] body = ms.ToArray();
+      lock (Gz) { if (gzBytes > 256L * 1024 * 1024) { Gz.Clear(); gzBytes = 0; } if (!Gz.ContainsKey(key)) { Gz[key] = body; gzBytes += body.Length; } }
+      return body;
+    }
+  }
+  // ---- UltraCombo hand-off (Online Matches > Arcade Netplay)
+  const string UC_EXE = "UltraCombo.exe";
+  static string UcConfig { get { return Path.Combine(root, "ultracombo-path.txt"); } }
+  static string UcExe(string p) {
+    if (string.IsNullOrEmpty(p)) return null;
+    try { p = Path.GetFullPath(p.Trim().Trim('"')); } catch (Exception) { return null; }
+    if (Directory.Exists(p)) p = Path.Combine(p, UC_EXE);
+    return File.Exists(p) && string.Equals(Path.GetFileName(p), UC_EXE, StringComparison.OrdinalIgnoreCase) ? p : null;
+  }
+  static string FindUltraCombo() {
+    try { if (File.Exists(UcConfig)) { string e = UcExe(File.ReadAllText(UcConfig)); if (e != null) return e; } } catch (Exception) { }
+    string parent = Path.GetDirectoryName(root), dl = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+    foreach (string b in new[] { parent, dl }) foreach (string n in new[] { "UltraCombo", "UltraCombo-Windows", "UltraCombo-main" }) {
+      string e = UcExe(Path.Combine(b, n)); if (e != null) return e;
+      e = UcExe(Path.Combine(Path.Combine(Path.Combine(b, n), "dist"), "windows")); if (e != null) return e;
+      e = UcExe(Path.Combine(Path.Combine(b, n), "UltraCombo-Windows")); if (e != null) return e;
+    }
+    return null;
+  }
+  static string Js(string v) { return v == null ? "null" : "\"" + v.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\""; }
+  static void Json(HttpListenerContext c, int status, string body) {
+    var b = System.Text.Encoding.UTF8.GetBytes(body); c.Response.StatusCode = status; c.Response.ContentType = "application/json";
+    c.Response.Headers["Cache-Control"] = "no-store"; c.Response.ContentLength64 = b.Length; c.Response.OutputStream.Write(b, 0, b.Length); c.Response.Close();
+  }
+  // this page only: the Host header (DNS rebinding), and for POSTs the Origin plus a custom header (another site's
+  // request would need a CORS preflight, which is never answered)
+  sealed class NetplayRoom {
+    public WebSocket Host, Guest;
+    public readonly TaskCompletionSource<bool> HostStarted = new TaskCompletionSource<bool>();
+    public readonly TaskCompletionSource<bool> Ready = new TaskCompletionSource<bool>();
+  }
+  static readonly Dictionary<Guid, NetplayRoom> NetplayRooms = new Dictionary<Guid, NetplayRoom>();
+  static async void RelayNetplay(HttpListenerContext c) {
+    Guid id;
+    bool host = c.Request.QueryString["role"] == "host";
+    if (!c.Request.IsWebSocketRequest || c.Request.Headers["Origin"] != "http://" + c.Request.Headers["Host"]
+        || !Guid.TryParseExact(c.Request.QueryString["room"], "D", out id)
+        || (!host && c.Request.QueryString["role"] != "guest")) {
+      c.Response.StatusCode = 400; c.Response.Close(); return;
+    }
+    WebSocket socket = null;
+    NetplayRoom room = null;
+    try {
+      socket = (await c.AcceptWebSocketAsync(null)).WebSocket;
+      lock (NetplayRooms) {
+        NetplayRoom found;
+        if (host && NetplayRooms.Count < 16 && !NetplayRooms.ContainsKey(id)) {
+          room = new NetplayRoom { Host = socket };
+          NetplayRooms.Add(id, room);
+        } else if (!host && NetplayRooms.TryGetValue(id, out found) && found.Guest == null) {
+          room = found;
+          room.Guest = socket;
+        }
+      }
+      if (room == null) {
+        await socket.CloseOutputAsync(WebSocketCloseStatus.PolicyViolation, "Room unavailable", CancellationToken.None);
+        return;
+      }
+      if (host) {
+        await SendNetplay(socket, "waiting");
+      } else {
+        await SendNetplay(socket, "guest");
+        room.Ready.TrySetResult(true);
+      }
+
+      var bytes = new byte[512];
+      var buffer = new ArraySegment<byte>(bytes);
+      using (var lifetime = new CancellationTokenSource(TimeSpan.FromHours(6))) {   // a room lasts a whole session of rematches
+        if (host) {
+          // Watch the socket even while a guest has yet to arrive.
+          var early = socket.ReceiveAsync(buffer, lifetime.Token);
+          if (await Task.WhenAny(room.Ready.Task, early) == early) return;
+          await SendNetplay(socket, "host");
+          room.HostStarted.TrySetResult(true);
+          var first = await early;
+          if (!await ForwardNetplay(room.Guest, bytes, first, lifetime.Token)) return;
+        } else {
+          // Wait until the host's control messages are sent before forwarding.
+          if (!await room.HostStarted.Task) return;
+        }
+        while (await ForwardNetplay(host ? room.Guest : room.Host, bytes,
+            await socket.ReceiveAsync(buffer, lifetime.Token), lifetime.Token)) { }
+      }
+    } catch (Exception) {
+      // Closing either endpoint ends this two-player session.
+    } finally {
+      if (room != null) {
+        lock (NetplayRooms) NetplayRooms.Remove(id);
+        room.HostStarted.TrySetResult(false);
+        room.Host.Abort();
+        if (room.Guest != null) room.Guest.Abort();
+      }
+      if (socket != null) socket.Dispose();
+    }
+  }
+  static Task SendNetplay(WebSocket socket, string text) {
+    var bytes = System.Text.Encoding.UTF8.GetBytes("\"" + text + "\"");
+    return socket.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, CancellationToken.None);
+  }
+  static async Task<bool> ForwardNetplay(WebSocket peer, byte[] bytes, WebSocketReceiveResult message, CancellationToken token) {
+    if (message.MessageType != WebSocketMessageType.Text || !message.EndOfMessage || message.Count == 0) return false;
+    await peer.SendAsync(new ArraySegment<byte>(bytes, 0, message.Count), WebSocketMessageType.Text, true, token);
+    return true;
+  }
+
+  static bool Ours(HttpListenerContext c, bool post) {
+    string h = c.Request.Headers["Host"], o = c.Request.Headers["Origin"];
+    bool host = h == "localhost:" + port || h == "127.0.0.1:" + port;
+    if (!post) return host && (o == null || o == "http://localhost:" + port || o == "http://127.0.0.1:" + port);
+    return host && (o == "http://localhost:" + port || o == "http://127.0.0.1:" + port) && c.Request.Headers["X-KI-Ultimate"] == "1";
+  }
+  static readonly System.Text.RegularExpressions.Regex Address = new System.Text.RegularExpressions.Regex(@"^(\[[0-9A-Fa-f:.]{2,45}\]|[A-Za-z0-9][A-Za-z0-9.\-]{0,252})(:[0-9]{1,5})?$");
+  static void UltraCombo(HttpListenerContext c, string op) {
+    bool post = c.Request.HttpMethod == "POST";
+    if (!Ours(c, post)) { Json(c, 403, "{\"ok\":false,\"error\":\"refused\"}"); return; }
+    var q = c.Request.QueryString;
+    if (op == "status" && !post) { string e = FindUltraCombo(); Json(c, 200, "{\"ok\":true,\"found\":" + (e != null ? "true" : "false") + ",\"path\":" + Js(e) + "}"); return; }
+    if (op == "path" && post) {
+      string e = UcExe(q["p"]);
+      if (e == null) { Json(c, 200, "{\"ok\":false,\"error\":\"No UltraCombo.exe there.\"}"); return; }
+      File.WriteAllText(UcConfig, e); Json(c, 200, "{\"ok\":true,\"found\":true,\"path\":" + Js(e) + "}"); return;
+    }
+    if (op == "launch" && post) {
+      string exe = FindUltraCombo(), game = q["game"], mode = q["mode"], addr = q["addr"] ?? "", hp = q["port"] ?? "";
+      if (exe == null) { Json(c, 200, "{\"ok\":false,\"error\":\"UltraCombo not found.\"}"); return; }
+      if (game != "ki1" && game != "ki2") { Json(c, 400, "{\"ok\":false,\"error\":\"bad game\"}"); return; }
+      string args = "--game " + game;
+      if (mode == "host") {
+        int n; if (hp != "") { if (!int.TryParse(hp, out n) || n < 1 || n > 65535) { Json(c, 400, "{\"ok\":false,\"error\":\"bad port\"}"); return; } args += " --host " + n; } else args += " --host";
+      } else if (mode == "join") {
+        var m = Address.Match(addr); int n;
+        if (!m.Success || (m.Groups[2].Success && (!int.TryParse(m.Groups[2].Value.Substring(1), out n) || n < 1 || n > 65535))) { Json(c, 400, "{\"ok\":false,\"error\":\"bad address\"}"); return; }
+        args += " --join " + addr;
+      } else if (mode != "open") { Json(c, 400, "{\"ok\":false,\"error\":\"bad mode\"}"); return; }
+      var si = new System.Diagnostics.ProcessStartInfo(exe, args); si.UseShellExecute = false; si.WorkingDirectory = Path.GetDirectoryName(exe);
+      System.Diagnostics.Process.Start(si);
+      Json(c, 200, "{\"ok\":true,\"args\":" + Js(args) + "}"); return;
+    }
+    if (op == "browse" && post) {
+      string picked = Browse(); if (picked == "") { Json(c, 200, "{\"ok\":false,\"error\":\"Another file window is already open.\"}"); return; }
+      if (picked == null) { Json(c, 200, "{\"ok\":false,\"cancelled\":true}"); return; }
+      string e = UcExe(picked);
+      if (e == null) { Json(c, 200, "{\"ok\":false,\"error\":\"That isn't UltraCombo.exe.\"}"); return; }
+      File.WriteAllText(UcConfig, e); Json(c, 200, "{\"ok\":true,\"found\":true,\"path\":" + Js(e) + "}"); return;
+    }
+    Json(c, 404, "{\"ok\":false,\"error\":\"unknown\"}");
+  }
+  // Restart (Online Matches > Arcade Netplay > Restart Server, for netplay launch failures): start a fresh copy of
+  // this script in its own window (it waits for this one to let go of the port), answer, then exit this process.
+  static void CustomPacks(HttpListenerContext c) {
+    if (c.Request.HttpMethod != "GET") { Json(c, 405, "[]"); return; }
+    var folders = new List<string>();
+    string packs = Path.Combine(root, "Custom Characters and Stages");
+    if (Directory.Exists(packs)) foreach (string folder in Directory.GetDirectories(packs)) {
+      if (File.Exists(Path.Combine(folder, "pack.json"))) folders.Add(Js(Path.GetFileName(folder)));
+    }
+    Json(c, 200, "[" + String.Join(",", folders) + "]");
+  }
+
+  static readonly object ImporterLock = new object();
+  static System.Diagnostics.Process importer;
+  static void LaunchImporter(HttpListenerContext c) {
+    string script = Path.Combine(root, "tools", "convert-custom-fighter.ps1");
+    // GET: can the converter be opened from here? (the lab greys out Open Converter when it can't)
+    if (c.Request.HttpMethod == "GET") {
+      Json(c, 200, "{\"ok\":true,\"available\":" + (c.Request.IsLocal && File.Exists(script) ? "true" : "false") + "}"); return;
+    }
+    if (c.Request.HttpMethod != "POST" || !c.Request.IsLocal || !Ours(c, true)) {
+      Json(c, 403, "{\"ok\":false,\"error\":\"Local menu access required.\"}"); return;
+    }
+    if (!File.Exists(script)) {
+      Json(c, 404, "{\"ok\":false,\"error\":\"The converter is missing from this installation.\"}"); return;
+    }
+    lock (ImporterLock) {
+      if (importer != null && !importer.HasExited) {
+        Json(c, 200, "{\"ok\":true,\"alreadyOpen\":true}"); return;
+      }
+      if (importer != null) { importer.Dispose(); importer = null; }
+      try {
+        string powershell = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
+        var start = new System.Diagnostics.ProcessStartInfo(powershell,
+          "-NoProfile -STA -ExecutionPolicy Bypass -File \"" + script + "\"");
+        start.WorkingDirectory = root; start.UseShellExecute = false; start.CreateNoWindow = true;
+        importer = System.Diagnostics.Process.Start(start);
+      } catch (Exception error) {
+        Json(c, 500, "{\"ok\":false,\"error\":" + Js(error.Message) + "}"); return;
+      }
+    }
+    Json(c, 200, "{\"ok\":true}");
+  }
+
+  // Lab › Voice & Sound Banks: a fighter's custom sound folder, Custom Characters and Stages/Sounds/<fighter id>/
+  // (ki1_jago, ki2_maya ...), served like the rest of that folder. GET <id>: its audio files (relative paths) and
+  // whether sounds.json is there. POST <id>/open: make the folder and open it in Explorer. POST <id>: write the body
+  // (the editor's sounds.json, at most 256 KB) to sounds.json. Writing and opening are for this computer only.
+  static readonly System.Text.RegularExpressions.Regex SoundFighter = new System.Text.RegularExpressions.Regex(@"^ki[12]_[a-z0-9_]{1,40}$");
+  static readonly string[] SoundTypes = { ".wav", ".ogg", ".mp3", ".flac", ".m4a", ".webm" };
+  static void CustomSounds(HttpListenerContext c, string rest) {
+    bool post = c.Request.HttpMethod == "POST", open = rest.EndsWith("/open");
+    string id = open ? rest.Substring(0, rest.Length - 5) : rest;
+    if (!SoundFighter.IsMatch(id)) { Json(c, 400, "{\"ok\":false,\"error\":\"Unknown fighter.\"}"); return; }
+    if (!Ours(c, post) || post && !c.Request.IsLocal) { Json(c, 403, "{\"ok\":false,\"error\":\"Local menu access required.\"}"); return; }
+    string rel = "Custom Characters and Stages/Sounds/" + id + "/", dir = Path.Combine(root, "Custom Characters and Stages", "Sounds", id);
+    if (!post) {
+      var files = new List<string>();
+      if (Directory.Exists(dir)) foreach (string f in Directory.GetFiles(dir, "*", SearchOption.AllDirectories)) {
+        if (Array.IndexOf(SoundTypes, Path.GetExtension(f).ToLowerInvariant()) < 0) continue;
+        files.Add(Js(f.Substring(dir.Length + 1).Replace('\\', '/'))); if (files.Count >= 1000) break;
+      }
+      files.Sort(StringComparer.OrdinalIgnoreCase);
+      Json(c, 200, "{\"ok\":true,\"folder\":" + Js(rel) + ",\"exists\":" + (Directory.Exists(dir) ? "true" : "false") + ",\"json\":" + (File.Exists(Path.Combine(dir, "sounds.json")) ? "true" : "false") + ",\"local\":" + (c.Request.IsLocal ? "true" : "false") + ",\"files\":[" + String.Join(",", files) + "]}");
+      return;
+    }
+    try {
+      Directory.CreateDirectory(dir);
+      if (open) { System.Diagnostics.Process.Start("explorer.exe", "\"" + dir + "\""); Json(c, 200, "{\"ok\":true}"); return; }
+      if (c.Request.ContentLength64 > 262144) { Json(c, 413, "{\"ok\":false,\"error\":\"sounds.json is too large.\"}"); return; }
+      string body; using (var r = new StreamReader(c.Request.InputStream, System.Text.Encoding.UTF8)) body = r.ReadToEnd();
+      if (body.Length > 262144 || !body.TrimStart().StartsWith("{")) { Json(c, 400, "{\"ok\":false,\"error\":\"Not a sounds.json.\"}"); return; }
+      File.WriteAllText(Path.Combine(dir, "sounds.json"), body, new System.Text.UTF8Encoding(false));
+      Json(c, 200, "{\"ok\":true}");
+    } catch (Exception error) { Json(c, 500, "{\"ok\":false,\"error\":" + Js(error.Message) + "}"); }
+  }
+
+  static void Restart(HttpListenerContext c) {
+    if (c.Request.HttpMethod != "POST" || !Ours(c, true)) { Json(c, 403, "{\"ok\":false,\"error\":\"refused\"}"); return; }
+    string script = Path.Combine(root, "serve.ps1").Replace("'", "''");
+    // the new copy waits (up to 20 s) until this process has let go of the port, then starts; -NoExit keeps its window
+    // open with the reason if it still can't start
+    string wait = "for ($i = 0; $i -lt 40; $i++) { Start-Sleep -Milliseconds 500; try { $l = New-Object Net.HttpListener; $l.Prefixes.Add('http://localhost:" + port + "/'); $l.Start(); $l.Close(); break } catch { } }; ";
+    var si = new System.Diagnostics.ProcessStartInfo("powershell.exe",
+      "-NoExit -NoProfile -ExecutionPolicy Bypass -Command \"" + wait + "& '" + script + "' -Port " + port + " -NoBrowser\"");
+    si.UseShellExecute = true; si.WorkingDirectory = root;
+    System.Diagnostics.Process.Start(si);
+    Json(c, 200, "{\"ok\":true}");
+    new Thread(() => { Thread.Sleep(300); System.Diagnostics.Process.GetCurrentProcess().Kill(); }).Start();
+  }
+  // Windows' own Open window (File Explorer style), on its own STA thread, above the browser. null = cancelled,
+  // "" = one is already open.
+  static int browsing;
+  static string Browse() {
+    if (Interlocked.Exchange(ref browsing, 1) == 1) return "";
+    string result = null, start = null;
+    try { string f = FindUltraCombo(); start = f != null ? Path.GetDirectoryName(f) : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"); } catch (Exception) { }
+    var t = new Thread(() => {
+      try {
+        System.Windows.Forms.Application.EnableVisualStyles();
+        using (var owner = new System.Windows.Forms.Form()) using (var d = new System.Windows.Forms.OpenFileDialog()) {
+          owner.TopMost = true; owner.ShowInTaskbar = false; owner.FormBorderStyle = System.Windows.Forms.FormBorderStyle.None; owner.Opacity = 0;
+          owner.StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen; owner.Size = new System.Drawing.Size(1, 1);
+          owner.Show(); owner.Activate();
+          d.Title = "KI Ultimate: find UltraCombo.exe"; d.Filter = "UltraCombo (UltraCombo.exe)|UltraCombo.exe|Programs (*.exe)|*.exe";
+          d.CheckFileExists = true; d.Multiselect = false; d.RestoreDirectory = true;
+          if (start != null && Directory.Exists(start)) d.InitialDirectory = start;
+          if (d.ShowDialog(owner) == System.Windows.Forms.DialogResult.OK) result = d.FileName;
+        }
+      } catch (Exception) { result = null; }
+    });
+    t.SetApartmentState(ApartmentState.STA); t.IsBackground = true; t.Start(); t.Join();
+    Interlocked.Exchange(ref browsing, 0);
+    return result;
+  }
+}
+'@
+# One browser tab per launch: a server already running on this port (Play KI Ultimate.bat clicked again) is just opened;
+# otherwise the browser opens once and this window becomes the server.
+$running = $false
+try { $probe = New-Object Net.HttpListener; $probe.Prefixes.Add("http://localhost:$Port/"); $probe.Start(); $probe.Close() } catch { $running = $true }
+if ($running) {
+    Write-Host "KI Ultimate is already running on port $Port (its window is open): opening it in the browser."
+    if (-not $NoBrowser) { Start-Process "http://localhost:$Port/$Page" }
+    Start-Sleep -Seconds 2
+    return
+}
+# An update or repair that was cut off (power loss, crash) is undone before anything reads the game files, and before
+# the server's own code (KIPak.cs) is loaded, since it may be one of the files being swapped. Recovery runs from the
+# copy of the updater the update made in .update\bootstrap (the installed one may be half replaced).
+$journal = Join-Path $Root '.update\journal.json'
+if (Test-Path -LiteralPath $journal) {
+    $node = Join-Path $Root '..\runtime\node\node.exe'
+    if (-not (Test-Path -LiteralPath $node)) { $node = (Get-Command node -ErrorAction SilentlyContinue).Source }
+    $updater = Join-Path $Root '.update\bootstrap\tools\updater\updater.js'
+    if (-not (Test-Path -LiteralPath $updater)) { $updater = Join-Path $Root 'tools\updater\updater.js' }
+    if ($node -and (Test-Path -LiteralPath $updater)) { Write-Host 'Undoing an interrupted update...'; & $node $updater recover --root $Root | Out-Null }
+    if (Test-Path -LiteralPath $journal) {
+        $why = if ($node) { 'Some files could not be put back yet: close every program that may be using the game''s files, then start KI Ultimate again.' } else { 'Node.js was not found to undo it; run the installer again.' }
+        Write-Host "An update was interrupted and the game is not ready to run. $why"
+        if (-not $NoBrowser) { Read-Host 'Press Enter to close' }
+        return
+    }
+}
+# the KIPAK reader + virtual filesystem (packages, patches, mods) is compiled in with the server
+$kipak = Join-Path $Root 'tools\kipak\KIPak.cs'
+if (-not (Test-Path -LiteralPath $kipak)) { Write-Host "Missing $kipak (part of the game: repair the installation)."; Read-Host 'Press Enter to close'; return }
+Add-Type -TypeDefinition ($serverSource + "`n" + [IO.File]::ReadAllText($kipak)) -ReferencedAssemblies System.Windows.Forms, System.Drawing, System.Web.Extensions
+Write-Host "KI Ultimate: http://localhost:$Port/  (close this window to stop)"
+if (-not $NoBrowser) { Start-Process "http://localhost:$Port/$Page" }
+try { [KIServe]::Run($Root, $Out, $Disk, $Port) }
+catch { Write-Host "Could not start the server on port ${Port}: $($_.Exception.Message)"; if (-not $NoBrowser) { Read-Host 'Press Enter to close' } }
