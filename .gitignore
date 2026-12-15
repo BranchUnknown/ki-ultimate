@@ -1,0 +1,256 @@
+# ---------------------------------------------------------------------------------------------------------------------
+# KI Ultimate: what stays out of the public repository.
+#
+# Everything below either comes from the original games (Killer Instinct arcade v1.5d, Killer Instinct 2 v1.4,
+# Killer Instinct (2013), Killer Instinct Gold) and is rebuilt from the player's own copies by setup.ps1 /
+# tools/release/build-data.js, or is local scratch. docs/release-exclusions.md explains every class.
+# ---------------------------------------------------------------------------------------------------------------------
+
+# -- Arcade data (lives in ../ki-arcade, outside the repository, built by setup)
+# (nothing to list: it is a sibling folder; serve.ps1 serves it at /arcade/ and /disk/)
+
+# -- Generated from the arcade program images / hard disks (rebuilt by setup: tools/release/build-data.js)
+/js/engine/gen/ki1.js
+/js/engine/gen/ki2.js
+/js/engine/gen/ai-ki1.js
+/js/engine/gen/ai-ki2.js
+/js/engine/gen/ki1-humiliation-inputs.js
+/js/engine/gen/ki2-art-tables.js
+/js/engine/gen/ki2-stream-art.js
+/js/data/native-cross-blood.js
+/js/data/native-meter-art.js
+/js/data/native-meter-vectors.js
+/js/data/native-palette-overrides.js
+/assets/stills/
+/assets/native-ki2-streams/
+/assets/native-blood/
+/assets/native-hit-effects/
+/assets/native-hud/
+/assets/native-palettes/
+/assets/ringouts/
+/assets/stage-previews/
+/assets/skybox/*
+# the Tiger Shrine sunset is the owner's own painting: it ships (the other files there do not)
+!/assets/skybox/ki1-tiger-shrine/
+/assets/skybox/ki1-tiger-shrine/*
+!/assets/skybox/ki1-tiger-shrine/sky.png
+/img/ki1-select/
+/img/ki2-select/
+/img/Names/
+
+# -- Killer Instinct (2013) / Killer Instinct Gold content: not rebuildable from the arcade games, supply your own
+#    (see docs/release-exclusions.md "User-supplied content")
+#    Custom stages: the folder layout, each stage.json and the stage music (the author's own) ship; the background
+#    videos and the layer / model textures (from KI 2013 / KI Gold) do not.
+/Stages/**/*.mp4
+/Stages/**/*.webm
+/Stages/**/*.bik
+/Stages/**/*.png
+/Stages/**/*.jpg
+/Stages/**/*.webp
+# the Training Dojo is the owner's own 3D stage: its model textures, layers and preview ship
+!/Stages/Training Dojo/**/*.png
+!/Stages/Training Dojo/**/*.webp
+# Rift Sanctuary and the Christmas Workshop are the owner's own stages: their stills ship (stage select, the Santa ending)
+!/Stages/Rift Sanctuary/Layers/preview.jpg
+!/Stages/Ultratech Christmas Workshop/Background Video/preview.jpg
+/audio/2013/
+# Unused audio parked by hand: WAV masters and KI 2013 rips, never shipped
+/audio/Unused/
+/audio/Sounds/
+/img/Portraits/
+/img/Arcade Cabinet/
+/img/Character Rotation KI1/
+/img/misc/
+
+# -- Reference material that is not ours to redistribute
+/KI2 cutting room floor.pdf
+/data_src/
+/docs/decompiled/
+
+# -- Unused audio (nothing in the code references them; see docs/release-exclusions.md)
+/audio/card.wav
+/audio/card2.wav
+/audio/card3.wav
+/audio/card7.wav
+/audio/5.wav
+/audio/6.wav
+/audio/fulgoredist.wav
+
+# -- Scratch, test output, local tool state
+/test/out/
+/assets/2013 stage test/
+/assets/cosmetic test/
+/assets/3d character test/
+/.codex-share/
+/.claude/
+/Start Claude Terminal.bat
+/Start Claude Terminal.ps1
+/ultracombo-path.txt
+/release-tree/
+__pycache__/
+*.pyc
+*_upscayl_*
+~$*
+Thumbs.db
+.DS_Store
+
+# -- Personal notes (kept out of the public repository)
+/11-09 feature and bug fix requests.txt
+
+# -- Original WAV masters of the shipped audio (the game loads the .ogg next to each one)
+/audio/*.wav
+/Stages/**/*.wav
+
+# -- Holiday cosmetics: not ready for release
+/assets/holiday-cosmetics/
+
+# -- Built installer (tools/installer/build-installer.ps1; attach it to a GitHub release instead of committing)
+/dist/
+
+# Not part of the public release (owner's decision, 2026-11-16): the four KI 2013-style custom stages, the
+# dojo backdrop images and the KI logo GIF. The game skips a listed stage whose folder is absent.
+/Stages/Aria Pinnacle/
+/Stages/Astral Plane/
+/Stages/Downtown Demolition/
+/Stages/Shadow Tiger Lair/
+/img/KI Logo.gif
+/img/dojo.png
+/img/dojo-fg.png
+/img/dojo only.png
+/img/dojo full no sky.png
+
+# built by tools/installer/build-installer.ps1 from Launcher.cs and packed into the installer
+/KI Ultimate.exe
+
+# developer notes, plans and agent handoffs (unlock routes, cheats): never shipped
+/docs/
+PLAN.md
+/PROGRESS.md
+# held-back bonus characters (Santa Jago / Santa Orchid): their models, portraits, sound and frames
+/assets/fighters/santa-jago/
+/assets/fighters/santa-orchid/
+/img/fighters/santa-*.png
+/audio/SantaBagEatsFireball.ogg
+# Create-A-Fighter (Labs 3D character creator): dev-only, held back from public releases by the maintainer (2026-12-12).
+# The menu row hides itself when these are missing. Keep these lines when syncing from ki-ultimate.
+/js/ui/character-creator.js
+/js/data/creator-parts.js
+/js/vendor/three/GLTFExporter.js
+*.kicreate.json
+
+# tests are not shipped, except the one setup runs (stage-select thumbnails, tools/release/build-data.js)
+/test/*
+!/test/board_fight.js
+/tools/build-santa-orchid-animations.js
+/tools/render-santa-*-portrait.py
+
+# tools: only what setup, the game server, the updater, the custom fighter converter, the launchers and the installer
+# use ship (traced 2026-12-11); every other tool (probes, audits, engine patch work, release scripts) stays out by default
+/tools/**
+!/tools/**/
+!/tools/arcade/artdump.py
+!/tools/arcade/assets.py
+!/tools/arcade/bin/DCSExplorer-LICENSE.txt
+!/tools/arcade/bin/DCSExplorer.exe
+!/tools/arcade/data/kinst/functions.tsv
+!/tools/arcade/data/kinst/vm_lengths.txt
+!/tools/arcade/data/kinst2/functions.tsv
+!/tools/arcade/data/kinst2/vm_lengths.txt
+!/tools/arcade/dcs_index.py
+!/tools/arcade/emu/ki1cmp.js
+!/tools/arcade/emu/ki2bg.js
+!/tools/arcade/emu/kinst.js
+!/tools/arcade/emu/mkattract.js
+!/tools/arcade/emu/mkfight.js
+!/tools/arcade/emu/mkfight2.js
+!/tools/arcade/emu/r4600.js
+!/tools/arcade/emu/stage3d_runtime.js
+!/tools/arcade/emu/vm_lengths.js
+!/tools/arcade/ki2scene.py
+!/tools/arcade/kiscript.py
+!/tools/arcade/mips.js
+!/tools/arcade/stage3d.py
+!/tools/arcade/stage3dobj.py
+!/tools/arcade/stagedump.py
+!/tools/arcade/unpack.js
+!/tools/build-boot-effects.py
+!/tools/build-cross-blood-palettes.js
+!/tools/build-eyedol-finisher-art.py
+!/tools/build-humiliation-inputs.js
+!/tools/build-ki2-finisher-art.js
+!/tools/build-ki2-secondary-art.py
+!/tools/build-ki2-stream-art.py
+!/tools/build-ki2-stream-dependencies.py
+!/tools/build-media-frames.js
+!/tools/build-native-additive.js
+!/tools/build-native-animated-skies.js
+!/tools/build-native-arcade-ai.js
+!/tools/build-native-art-tables.js
+!/tools/build-native-meter-vectors.js
+!/tools/build-native-meter.js
+!/tools/build-native-palette-overrides.js
+!/tools/build-native-particles.js
+!/tools/build-native-ship-sky.js
+!/tools/build-native-skies.js
+!/tools/build-native-stage-motion.js
+!/tools/build-native-stages.js
+!/tools/build-native-symbolic-skies.js
+!/tools/build-portraits.py
+!/tools/build-ringout-backgrounds.js
+!/tools/build-ringout-landing-ki1.js
+!/tools/build-ringout-movies.js
+!/tools/build-ship-stage-preview.js
+!/tools/build-stage3d-packs.js
+!/tools/build-stills-ki1.js
+!/tools/build-stills-ki2.js
+!/tools/build-texture-packs.py
+!/tools/build-video-thumbs.py
+!/tools/convert-custom-fighter.ps1
+!/tools/convert-move-export.js
+!/tools/custom-fighter-builder.js
+!/tools/custom-fighter-builders.ps1
+!/tools/dev-server.js
+!/tools/engine-12-hit-art.js
+!/tools/engine-throw-inventory.js
+!/tools/import-fighter-animations.js
+!/tools/import-fighter-audio.js
+!/tools/import-fighter-moves.js
+!/tools/import-ki2013-fighter.js
+!/tools/import-mugen-fighter.py
+!/tools/installer/Launcher.cs
+!/tools/installer/Setup.cs
+!/tools/installer/app.manifest
+!/tools/installer/build-installer.ps1
+!/tools/installer/ki.ico
+!/tools/inventory-media-ki2.js
+!/tools/ki1-select-sheets.py
+!/tools/ki2-select-sheets.py
+!/tools/ki2013/orchid.json
+!/tools/kipak/KIPak.cs
+!/tools/kipak/kipak.js
+!/tools/kipak/lz4.js
+!/tools/kipak/pack-extracted.js
+!/tools/kipak/semver.js
+!/tools/kipak/vfs.js
+!/tools/netplay-upgrade.js
+!/tools/pack-stage-actors.js
+!/tools/probe-stage-motion.js
+!/tools/probe-stage-sky.js
+!/tools/stage3d-port-ki1-oracle.js
+!/tools/probe-stage3d-walls.js
+!/tools/recomp.js
+!/tools/release/build-data.js
+!/tools/release/build-portraits.py
+!/tools/release/manifest.js
+!/tools/release/manifest.json
+!/tools/release/signing.js
+!/tools/render-relay/.gitignore
+!/tools/render-relay/server.js
+!/tools/stage-actors-art.js
+!/tools/stage-actors-impact-art-ki2.js
+!/tools/stage-actors-ki1-art.js
+!/tools/stage-actors-particles-ki2-art.js
+!/tools/updater/update-config.json
+!/tools/updater/updater.js
+/js/ui/fighter-workshop/

@@ -1,0 +1,1628 @@
+:root {
+  --bg: #050308;
+  --text: #f4f1f8;
+  --dim: #a99fb8;
+  --p1: #ff8a1c;
+  --p2: #2fb4ff;
+  --hex-line: #3fd06a;
+  --locked: #2a2433;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); overflow: hidden;
+  font-family: "Segoe UI", system-ui, sans-serif; }
+/* 1920 x 1080 logical stage, scaled to fit the window (main.js sets the transform) */
+/* pure black around the play area (the bars beside / above the 4:3 picture), not the page colour */
+#frame { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: #000; }
+#stage { --play-area-gutter:240px; position: relative; width: 1920px; height: 1080px; flex: none; transform-origin: center center; clip-path: inset(-16px var(--play-area-gutter)); }   /* -16px: the bezel's overdraw and its black backing reach past the top and bottom edges too (no sliver of page at fractional scales) */
+/* the black outside the play area, drawn in front of the stage (main.js sizes it to the play area, 1 device px in) */
+.play-area-mask { position: fixed; z-index: 8; pointer-events: none; box-shadow: 0 0 0 100vmax #000; }
+#gl { position: absolute; inset: 0; width: 1920px; height: 1080px; }
+#ui { position: absolute; inset: 0; pointer-events: none; }
+#err { position: fixed; left: 16px; right: 16px; bottom: 16px; padding: 12px 16px; background: #400; color: #fdd;
+  font: 14px monospace; white-space: pre-wrap; z-index: 9; }
+
+/* ---- select screen ---- */
+.sel-title { position: absolute; left: 0; right: 0; top: 52px; text-align: center; font: 600 54px "Segoe UI", sans-serif;
+  letter-spacing: 3px; color: #fff; text-shadow: 0 0 18px rgba(200, 80, 255, .55); }
+.sel-title::after { content: ""; display: block; margin: 10px auto 0; width: 760px; height: 2px;
+  background: linear-gradient(90deg, transparent, #b34dff, transparent); }
+.sel-name { position: absolute; top: 590px; width: 760px; font: 900 112px Impact, "Arial Black", sans-serif; letter-spacing: 2px;
+  text-transform: uppercase; color: #ffe9d6; -webkit-text-stroke: 2px #5a1d00;
+  text-shadow: 0 0 22px rgba(255, 110, 20, .85), 0 4px 0 #3a1200; }
+.sel-name.p1 { left: 250px; text-align: center; }
+.sel-name.p2 { right: 250px; text-align: center; }
+.sel-name.p2 { color: #e2f4ff; -webkit-text-stroke-color: #00314f; text-shadow: 0 0 22px rgba(40, 170, 255, .85), 0 4px 0 #00223a; }
+.sel-sub { position: absolute; top: 712px; width: 760px; text-align: center; font: 600 26px "Segoe UI", sans-serif; color: var(--dim); letter-spacing: 1px; }
+.sel-sub.p1 { left: 250px; } .sel-sub.p2 { right: 250px; }
+.sel-sub b { color: #fff; font-weight: 700; }
+.sel-sub .boss-hint { font-size: 18px; color: #dcae3e; letter-spacing: 0; }
+.sel-colors { position: absolute; top: 250px; width: 300px; padding: 8px; border-radius: 10px; background: #150f1ef0; border: 2px solid #6b3a8f;
+  box-shadow: 0 0 30px #b34dff55; display: none; z-index: 3; }
+.sel-colors.open { display: block; }
+.sel-colors.p1 { left: 70px; } .sel-colors.p2 { right: 70px; }
+.sel-colors .opt { font: 700 30px "Segoe UI", sans-serif; color: #cfc4dd; padding: 6px 16px; border-radius: 6px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sel-colors .opt.locked { opacity:.4; }
+.sel-colors .opt.on { color: #fff; background: linear-gradient(90deg, #b34dff66, #ff8a1c55); }
+.sel-join { position: absolute; top: 420px; right: 380px; width: 500px; text-align: center; font: 700 40px "Segoe UI", sans-serif;
+  color: var(--p2); text-shadow: 0 0 14px rgba(40, 170, 255, .7); animation: pulse 1.4s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .35; } }
+
+.grid { position: absolute; left: 0; right: 0; top: 760px; height: 320px; }
+.rowtag { position: absolute; width: 190px; text-align: right; font: 800 21px "Segoe UI", sans-serif; letter-spacing: 1px;
+  text-transform: uppercase; color: #cfc4dd; }
+.rowtag small { display: block; font-weight: 600; font-size: 15px; color: var(--dim); text-transform: none; letter-spacing: 0; }
+.hex { position: absolute; width: 132px; height: 102px; }
+.hex .in, .hex .rim { position: absolute; inset: 0; clip-path: polygon(24% 0, 76% 0, 100% 50%, 76% 100%, 24% 100%, 0 50%); }
+.hex .rim { background: var(--hex-line); }
+.hex .in { inset: 3px; background: #0b0a10 center / cover no-repeat; }
+.hex.locked .rim { background: #3a3346; }
+.hex.locked .in { background: var(--locked); display: flex; align-items: center; justify-content: center;
+  font: 800 44px "Segoe UI", sans-serif; color: #4f4660; }
+.hex.boss .rim { background: #d44a3a; }
+/* a boss not yet unlocked (meta-profile.js boss:<game>): dark portrait behind a lock mark */
+.hex.boss-locked .rim { background: #4a2a30; }
+.hex.boss-locked .in { filter: brightness(.18) grayscale(.6); }
+.hex.boss-locked::after { content: "LOCKED"; font: 800 15px "Segoe UI", sans-serif; letter-spacing: 1px; color: #e8b4b4; text-shadow: 0 0 6px #000; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; opacity: .9; pointer-events: none; }
+.hex.cur1 .rim { background: var(--p1); box-shadow: 0 0 0 4px var(--p1); }
+.hex.cur2 .rim { background: var(--p2); }
+.hex.cur1.cur2 .rim { background: linear-gradient(90deg, var(--p1) 50%, var(--p2) 50%); }
+.hex.cur1, .hex.cur2 { z-index: 2; transform: scale(1.12); filter: drop-shadow(0 0 12px rgba(255, 255, 255, .35)); }
+.hex .tag { position: absolute; top: -6px; padding: 1px 8px; border-radius: 9px; font: 800 17px "Segoe UI", sans-serif; color: #111; z-index: 3; }
+.hex .tag.p1 { left: 8px; background: var(--p1); }
+.hex .tag.p2 { right: 8px; top: auto; bottom: -6px; background: var(--p2); }
+.hex.picked1 .in, .hex.picked2 .in { filter: brightness(1.25) saturate(1.2); }
+
+.sel-random { position: absolute; left: 894px; top: 598px; width: 132px; height: 112px; }
+.sel-random .rim { position: absolute; inset: 0; background: #6b3a8f; clip-path: polygon(24% 0, 76% 0, 100% 50%, 76% 100%, 24% 100%, 0 50%); }
+.sel-random .in { position: absolute; inset: 4px; background: #1a1024; clip-path: polygon(24% 0, 76% 0, 100% 50%, 76% 100%, 24% 100%, 0 50%);
+  display: flex; align-items: center; justify-content: center; font: 900 64px "Segoe UI", sans-serif; color: #8d5cb5; }
+.sel-random.cur1 .rim { background: var(--p1); } .sel-random.cur2 .rim { background: var(--p2); }
+
+.hints { position: absolute; bottom: 30px; font: 600 24px "Segoe UI", sans-serif; color: #e8e2f0; line-height: 1.6; }
+.hints.l { left: 36px; } .hints.r { right: 36px; text-align: right; }
+.hints kbd { display: inline-block; min-width: 34px; padding: 0 8px; margin-right: 10px; border-radius: 6px; background: #2a2236;
+  border: 1px solid #4a3d5c; font: 700 18px "Segoe UI", sans-serif; text-align: center; color: #fff; }
+.colors { position: absolute; top: 760px; width: 760px; display: none; justify-content: center; gap: 12px; }
+.colors.p1 { left: 250px; } .colors.p2 { right: 250px; }
+.colors span { width: 26px; height: 26px; border-radius: 50%; border: 2px solid #fff6; background: #444; }
+.colors span.on { border-color: #fff; box-shadow: 0 0 10px #fff; }
+.vs { position: absolute; left: 0; right: 0; top: 380px; text-align: center; font: 900 170px Impact, "Arial Black", sans-serif;
+  color: #fff; text-shadow: 0 0 40px #b34dff, 0 6px 0 #2b0a3d; }
+.vs small { display: block; font: 700 30px "Segoe UI", sans-serif; text-shadow: none; color: var(--dim); }
+
+.toast { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); padding: 8px 18px; border-radius: 8px; background: #1b1424ee;
+  border: 1px solid #4a3d5c; font: 600 16px "Segoe UI", sans-serif; color: #fff; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 8; }
+.toast.on { opacity: 1; }
+
+.loading { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 34px; }
+.loading .lt { font: 900 96px Impact, "Arial Black", sans-serif; letter-spacing: 2px; color: #fff; text-shadow: 0 0 30px #b34dff; }
+.loading .lt small { font-size: 54px; color: var(--dim); margin: 0 20px; }
+.loading .lb { width: 720px; height: 10px; border-radius: 5px; background: #2a2236; overflow: hidden; }
+.loading .lb i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #b34dff, #ff8a1c); }
+
+.dbg { position: absolute; left: 12px; bottom: 8px; font: 18px monospace; color: #0f0; background: #000a; padding: 4px 8px; }
+
+/* ---- fight HUD ---- */
+.hud { position: absolute; left: 0; right: 0; top: 0; height: 150px; background: linear-gradient(#000d, #0000); }
+.hud .hp { position: absolute; top: 34px; width: 760px; }
+.hud .hp.p1 { left: 60px; } .hud .hp.p2 { right: 60px; text-align: right; }
+.hud .nm { font: 900 44px Impact, "Arial Black", sans-serif; letter-spacing: 1px; text-transform: uppercase; color: #fff; text-shadow: 0 2px 0 #000, 0 0 12px #000; }
+.hud .nm small { font: 700 18px "Segoe UI", sans-serif; color: var(--dim); margin: 0 10px; vertical-align: middle; }
+.hud .bar { position: relative; height: 28px; margin-top: 4px; background: #1a1220; border: 2px solid #5a4a6e; border-radius: 4px; overflow: hidden; }
+.hud .bar i { position: absolute; top: 0; bottom: 0; width: 100%; }
+.hud .p1 .bar i { right: 0; } .hud .p2 .bar i { left: 0; }
+.hud .bar .dr { background: #c62828; transition: width .25s; }
+/* health as in the arcade games: first bar green; second bar yellow-orange, turning red as it runs out and
+   flashing at the end (colour set per frame from the health left: --c) */
+.hud .bar .lv { background: linear-gradient(#b8ff8a, #3fd23a 55%, #1f8f1c); }
+.hud .bar .lv.b2 { background: linear-gradient(color-mix(in srgb, var(--c) 55%, #fff), var(--c) 55%, color-mix(in srgb, var(--c) 70%, #000)); }
+.hud .bar .lv.low { animation: lowhp .32s steps(2) infinite; }
+@keyframes lowhp { 50% { opacity: .25; } }
+.ready { position: absolute; left: 0; right: 0; top: 40%; text-align: center; font: 900 160px Impact, "Arial Black", sans-serif; color: #fff;
+  text-transform: uppercase; letter-spacing: 6px; text-shadow: 0 0 30px #ff8a1c, 0 6px 0 #000; animation: readyin .25s ease-out; pointer-events: none; }
+.ready.go { color: #ffe36b; text-shadow: 0 0 40px #ff3d00, 0 6px 0 #000; }
+@keyframes readyin { from { transform: scale(1.6); opacity: 0; } }
+.hud .pips { margin-top: 6px; }
+.hud .pips b { display: inline-block; width: 22px; height: 22px; margin: 0 4px; border-radius: 50%; background: #ffd24a; box-shadow: 0 0 8px #ffb000; }
+.hud .pips b.gone { background: #2a2236; box-shadow: none; }
+.hud .clock { position: absolute; left: 50%; top: 30px; transform: translateX(-50%); font: 900 84px Impact, "Arial Black", sans-serif; color: #fff;
+  text-shadow: 0 0 20px #b34dff, 0 3px 0 #000; }
+/* ---- menus ---- */
+.menu { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: #0008; }
+.menu.end { background: linear-gradient(#0000 30%, #000a); align-items: flex-end; padding-bottom: 180px; }
+.mbox { min-width: 520px; padding: 28px 40px; border-radius: 14px; background: #150f1ee8; border: 2px solid #6b3a8f; box-shadow: 0 0 40px #b34dff55; }
+.mt { font: 900 64px Impact, "Arial Black", sans-serif; text-transform: uppercase; color: #fff; text-align: center; margin-bottom: 18px; text-shadow: 0 0 20px #b34dff; }
+.mi { font: 700 34px "Segoe UI", sans-serif; color: #cfc4dd; padding: 10px 18px; border-radius: 8px; text-align: center; cursor: pointer; }
+.mi.on { color: #fff; background: linear-gradient(90deg, #b34dff55, #ff8a1c44); }
+
+.perf { position: fixed; left: 50%; top: 10px; transform: translateX(-50%); max-width: calc(100vw - 20px); box-sizing: border-box; padding: 8px 12px; border: 1px solid #6b537d; border-radius: 8px; background: #090b15eb; color: #d0e5f6; font: 13px/1.4 Consolas, monospace; z-index: 9; pointer-events: none; }
+.perf h2 { margin: 0 0 5px; color: #f4c56d; font: 700 15px "Segoe UI", sans-serif; text-align: center; }
+
+/* ---- command list (from the SNES port, KI 2013 style) ---- */
+.cmdl { position: absolute; inset: 0; container-type: size; overflow: hidden; z-index: 6; display: flex; flex-direction: column; align-items: flex-start; padding-top: 3cqh; background: #000f; color: #fff; font-family: Impact, "Arial Narrow", sans-serif; }
+.cl-head, .cl-cat, .cl-row.on, .cl-info { clip-path: polygon(0 12%, 2% 0, 18% 6%, 41% 1%, 63% 7%, 84% 0, 99% 5%, 100% 38%, 98.5% 62%, 100% 100%, 77% 93%, 52% 100%, 28% 94%, 7% 100%, 0 90%, 1.2% 55%); }
+.cl-head { width: min(58cqw, 980px); margin-left: 4cqw; background: #090909; padding: 1.3cqh 2.4cqw 1.3cqh 3.2cqw; display: flex; align-items: center; gap: 2cqw; font-size: min(5.6cqh, 4.4cqw); letter-spacing: .05em; }
+.cl-title { color: #e3262b; text-shadow: 2px 2px 0 #000; }
+.cl-name { color: #f4c54a; margin-left: auto; text-shadow: 2px 2px 0 #000; }
+.cl-who { font-size: .5em; color: #bbb; border: 2px solid #555; border-radius: 4px; padding: 0 .45em; cursor: pointer; }
+.cl-cat { width: min(58cqw, 980px); margin: 1.6cqh 0 0 3cqw; background: #d3161d; display: flex; justify-content: center; align-items: center; gap: 5cqw;
+  font-size: min(5.2cqh, 4.2cqw); padding: 1cqh 0; color: #fff; letter-spacing: .04em; text-shadow: 2px 2px 0 #500; }
+.cl-cat b { color: #f4c54a; cursor: pointer; font-size: 1.15em; line-height: .8; font-weight: normal; text-shadow: 2px 2px 0 #500; -webkit-text-stroke: 1px #6a0a0a; }
+.cl-list { margin-top: 1.6cqh; width: 100cqw; flex: 1; overflow-y: auto; overflow-x: hidden; padding-left: 7cqw; scrollbar-width: thin; }
+.cl-row { display: flex; align-items: center; min-height: 5.4cqh; padding: .25cqh 3cqw .25cqh 2cqw; width: min(80cqw, 1300px); font-size: min(3.9cqh, 3.1cqw);
+  color: #f4c54a; cursor: pointer; letter-spacing: .03em; }
+.cl-row.on { background: #070707; color: #fff; }
+.cl-row.sub { font-size: min(3.3cqh, 2.7cqw); color: #dcae3e; }
+.cl-row.sub .cl-mname { padding-left: 1.2em; } .cl-row.sub .cl-mname i { font-style: normal; color: #888; margin-right: .35em; }
+.cl-mname { flex: 0 0 46%; text-shadow: 2px 2px 0 #000; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cl-mname small { display: block; font-size: .55em; color: #cfcfcf; letter-spacing: .06em; margin-top: -.15em; }
+.cl-row.on .cl-mname small { color: #f4c54a; }
+.cl-mname em { font-style: normal; font-size: .5em; color: #9fe0ff; border: 1px solid #9fe0ff; border-radius: 3px; padding: .05em .35em; vertical-align: middle; letter-spacing: .08em; }
+.cl-inp { display: flex; align-items: center; gap: .22em; flex-wrap: nowrap; white-space: nowrap; }
+.cl-inp.long { font-size: .8em; } .cl-inp.xlong { font-size: .66em; }
+.mi-btn, .mi-arr { width: 1.3em; height: 1.3em; flex: none; filter: drop-shadow(1px 2px 0 rgba(0,0,0,.75)); }
+.mi-arr.charge { height: 1.45em; }
+.mi-plus { color: #f4c54a; font-size: .95em; margin: 0 .08em; text-shadow: 1px 1px 0 #000; }
+.mi-par { font-size: 1.05em; color: #fff; margin: 0 .02em; text-shadow: 1px 1px 0 #000; }
+.mi-or { font-family: system-ui, sans-serif; font-size: .48em; color: #ddd; margin: 0 .35em; letter-spacing: 0; }
+.mi-tag { font-family: "Arial Black", Arial, sans-serif; font-size: .4em; color: #111; background: #f4c54a; padding: .12em .35em; border-radius: 3px; letter-spacing: .04em; }
+.mi-note { font-family: system-ui, sans-serif; font-size: .46em; color: #d6d6d6; font-style: italic; letter-spacing: 0; margin: 0 .25em; }
+.cl-info { width: 100cqw; background: rgba(36,36,38,.94); display: flex; gap: 4cqw; padding: 2.2cqh 7cqw; min-height: 15cqh; font-family: system-ui, sans-serif;
+  font-size: min(2.3cqh, 1.9cqw); color: #eee; align-items: center; }
+.cl-desc { flex: 1; } .cl-desc p { margin: .2em 0; }
+.cl-dname { font-family: Impact, "Arial Narrow", sans-serif; color: #f4c54a; font-size: 1.45em; letter-spacing: .04em; }
+.cl-flag { color: #9fe0ff; }
+.cl-legend { display: grid; grid-template-columns: auto auto; gap: .5em 2.2em; font-family: Impact, "Arial Narrow", sans-serif; color: #f4c54a; font-size: 1.3em; letter-spacing: .05em; }
+.cl-legend .mi-btn { width: 1.55em; height: 1.55em; vertical-align: middle; margin-right: .15em; }
+.cl-hint { display: flex; gap: 2.6cqw; padding: 1.3cqh 7cqw; width: 100cqw; align-items: center; font-size: min(2.7cqh, 2.2cqw); color: #fff; letter-spacing: .04em; }
+.cl-hint i { font-style: normal; display: inline-flex; min-width: 1.7em; height: 1.7em; padding: 0 .35em; border-radius: .85em; background: #f4c54a; color: #000;
+  align-items: center; justify-content: center; margin-right: .45em; font-size: .78em; }
+.cl-src { margin-left: auto; font-family: system-ui, sans-serif; color: #9a9a9a; font-size: .7em; letter-spacing: 0; }
+
+/* ---- title splash ---- */
+.splash { position: absolute; inset: 0; background-color: #000;
+  background-image: linear-gradient(45deg, #14141a 25%, transparent 25%, transparent 75%, #14141a 75%), linear-gradient(45deg, #14141a 25%, transparent 25%, transparent 75%, #14141a 75%),
+    radial-gradient(ellipse at 50% 45%, #1a0f24 0%, #000 70%);
+  background-size: 8px 8px, 8px 8px, 100% 100%; background-position: 0 0, 4px 4px, 0 0; }
+.splash::after { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 45%, transparent 35%, #000 95%); pointer-events: none; }
+.splash.disclaimer { background:#000; } .splash.disclaimer::after { display:none; }
+.sp-disclaimer { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; animation:sp-fade .4s ease-out; }
+.sp-disclaimer-es { box-sizing:border-box; padding:60px 190px 90px; display:flex; flex-direction:column; justify-content:center; gap:22px; color:#fff; font:32px/1.28 "Segoe UI",sans-serif; text-align:center; }
+.sp-disclaimer-es h1, .sp-disclaimer-es h2, .sp-disclaimer-es p { margin:0; }
+.sp-disclaimer-es h1 { padding-bottom:22px; border-bottom:4px solid #d01919; font-size:54px; text-transform:uppercase; }
+.sp-disclaimer-es h2 { color:#ffe03c; font-size:38px; text-transform:uppercase; }
+.sp-continue { position:absolute; left:50%; bottom:12px; transform:translateX(-50%); z-index:2; padding:10px 26px; border:1px solid #716084; border-radius:999px; background:#21162ee6; color:#eee5f7; font:600 26px "Segoe UI",sans-serif; white-space:nowrap; animation:sp-fade .6s ease-out, sp-pulse 2.4s ease-in-out .6s infinite; }
+.sp-continue[hidden] { display:none; }
+@keyframes sp-pulse { 0%, 100% { opacity:1; } 50% { opacity:.25; } }
+@keyframes sp-fade { from { opacity:0; } to { opacity:1; } }
+.sp-logo { position: absolute; left: 50%; top: 40%; width: 1500px; transform: translate(-50%, -50%); z-index: 1; filter: drop-shadow(0 0 40px #6b2aa0aa); }
+.sp-start { position: absolute; left: 0; right: 0; top: 76%; text-align: center; z-index: 1; font: 900 64px Impact, "Arial Black", sans-serif; letter-spacing: 8px;
+  text-transform: uppercase; color: #f4c54a; text-shadow: 0 0 24px #ff8a1c, 0 4px 0 #000; animation: spblink 2.4s ease-in-out infinite; }
+.splash.sp-title { background:#000; }
+.sp-fx { position:absolute; inset:0; width:100%; height:100%; display:block; pointer-events:auto; cursor:pointer; }
+@keyframes spblink { 0%, 100% { opacity: 1; } 50% { opacity: .08; } }
+
+/* ---- stage select ---- */
+.stsel { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 30%, #2a1238, #07040a 75%); }
+.st-sub { position: absolute; left: 0; right: 0; top: 140px; text-align: center; font: 600 26px "Segoe UI", sans-serif; color: var(--dim); letter-spacing: 1px; }
+.st-grid { position: absolute; left: 110px; right: 110px; top: 200px; display: grid; grid-template-columns: repeat(5, 1fr); gap: 22px; }
+.st-card { border: 3px solid #3a2a4e; border-radius: 8px; overflow: hidden; background: #120c18; cursor: pointer; transition: transform .1s; }
+.st-card.on { border-color: #f4c54a; box-shadow: 0 0 26px #ff8a1c88; transform: scale(1.05); }
+.st-img { height: 180px; background-size: cover; background-position: center 70%; }
+.st-rand { display: flex; align-items: center; justify-content: center; font: 900 120px Impact, sans-serif; color: #6b3a8f; }
+.st-name { font: 700 24px "Segoe UI", sans-serif; color: #e6dcf0; text-align: center; padding: 8px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-card.on .st-name { color: #fff; background: linear-gradient(90deg, #b34dff55, #ff8a1c44); }
+
+/* ---- VS / loading screen (4:3 picture, x 240..1680, 1440x1080 unscaled) ----
+   Names over feathered FMV clips, VS between them, the loading bar and its status bottom center,
+   the spinning KI logo in the bottom-right corner below the P2 clip, clear of the bar and status. */
+.loading.vsload { display: block; inset: auto; left: 240px; top: 0; width: 1440px; height: 1080px; transform: none; overflow: hidden;
+  background: radial-gradient(ellipse at 50% 42%, #241030, #050308 75%); }
+.vs-backdrop { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.vs-side { position: absolute; top: 28px; width: 540px; }
+.vs-side.p1 { left: 50px; } .vs-side.p2 { right: 50px; }
+.vs-side::before { content: ''; position: absolute; left: -40px; right: -40px; top: 90px; height: 780px; border-radius: 50%;
+  background: radial-gradient(closest-side, #b34dff40, transparent); pointer-events: none; }
+.vs-side.p2::before { background: radial-gradient(closest-side, #2fa8ff40, transparent); }
+.vs-name { position: relative; margin-bottom: 10px; text-align: center; font: 900 64px Impact, "Arial Black", sans-serif; color: #fff; text-transform: uppercase; letter-spacing: 2px; text-shadow: 0 0 20px #b34dff, 0 3px 0 #000; }
+.vs-side.p2 .vs-name { text-shadow: 0 0 20px #2fa8ff, 0 3px 0 #000; }
+.vs-name small { display: block; font: 600 22px "Segoe UI", sans-serif; color: var(--dim); letter-spacing: 1px; text-shadow: none; margin-top: -4px; }
+/* feathered edges: the clip fades out on all four sides instead of a hard bordered box */
+.vs-clip { position: relative; width: 540px; height: 740px; overflow: hidden; background: transparent;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 13%, #000 87%, transparent), linear-gradient(to bottom, transparent, #000 10%, #000 88%, transparent);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(to right, transparent, #000 13%, #000 87%, transparent), linear-gradient(to bottom, transparent, #000 10%, #000 88%, transparent);
+  mask-composite: intersect; }
+.vs-clip img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.vs-clip img:not([src]) { visibility: hidden; }
+.vs-vs { position: absolute; left: 0; right: 0; top: 400px; text-align: center; font: 900 160px Impact, "Arial Black", sans-serif; color: #f4c54a; text-shadow: 0 0 40px #ff3d00, 0 6px 0 #000; pointer-events: none; }
+/* logo box 1250..1420 x 900..1070: below the P2 clip (ends y 880) and right of the bar / status (end x 1110) */
+.vs-logo3d { position: absolute; right: 20px; bottom: 10px; width: 170px; height: 170px; filter: drop-shadow(0 0 14px #b34dff88); }
+.vs-logo { position: absolute; right: 24px; bottom: 30px; width: 170px; }
+.vs-logo.spin { animation: vsspin 3.2s linear infinite; }
+@keyframes vsspin { from { transform: rotateY(0deg); } to { transform: rotateY(360deg); } }
+.loading.vsload .lb { position: absolute; left: 400px; bottom: 56px; width: 640px; }
+.loading.vsload .texture-load-status { position: absolute; left: 330px; right: 330px; bottom: 80px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font: 24px "Segoe UI", sans-serif; color: #e7dcf4; }
+/* Independent engine development screen */
+.sp-native { position:absolute; bottom:100px; left:50%; transform:translateX(-50%); padding:18px 30px; font:600 28px "Segoe UI",sans-serif; background:#15364c; color:#b9edff; border:2px solid #529abe; border-radius:8px; cursor:pointer; pointer-events:auto; }
+.native-test { position:absolute; inset:0; padding:18px 60px; color:#e7f5ff; }
+.native-test h1 { margin:0 0 10px; font-size:42px; }
+.nt-note { color:#b9cadc; font-size:24px; margin:0 0 24px; }
+.nt-sides { display:flex; justify-content:space-between; gap:240px; }
+.nt-side { width:50%; min-width:0; }
+.nt-side h2 { font-size:26px; margin:0 0 6px; text-shadow:2px 2px 3px #000; }
+.nt-debug pre { font:19px/1.4 Consolas,monospace; white-space:pre-wrap; overflow-wrap:anywhere; margin:0 0 12px; color:#b8e3f8; }
+.native-test button,.native-test input { pointer-events:auto; font:22px "Segoe UI",sans-serif; padding:9px 14px; border:1px solid #547b96; border-radius:5px; background:#102c40; color:#e9f7ff; margin-right:10px; }
+.native-test button { cursor:pointer; }
+.native-test button:disabled { opacity:.4; cursor:wait; }
+.native-test label { font-size:22px; }
+.native-test input { width:90px; }
+.nt-footer { position:absolute; z-index:20; top:130px; bottom:100px; left:160px; right:160px; padding:30px; overflow-y:auto; pointer-events:auto; background:#090d18f5; border:2px solid #8a7899; border-radius:10px; box-shadow:0 0 0 100vmax #0009; font-size:21px; }
+.nt-footer[hidden] { display:none; }
+.nt-footer h1 { font-size:36px; }
+.nt-debug { display:flex; gap:32px; margin-top:18px; }
+.nt-debug-side { width:50%; min-width:0; }
+.nt-debug-side h2 { font-size:24px; }
+.nt-pause-open { position:absolute; top:112px; left:50%; transform:translateX(-50%); opacity:.85; }
+.nt-banner { position:absolute; top:34%; width:100%; left:0; text-align:center; color:#fff0bf; font:900 84px "Segoe UI",sans-serif; font-style:italic; letter-spacing:5px; text-shadow:4px 4px 0 #631d22,0 0 24px #000; }
+.nt-alert { position:absolute; top:25%; left:20%; right:20%; padding:20px; text-align:center; font-size:26px; color:#fff; background:#240c21ed; }
+.nt-footer p { margin:10px 0 0; color:#b9cadc; }
+.native-test input[type="checkbox"] { width:24px; height:24px; vertical-align:middle; }
+.nt-health { height:26px; margin:0 0 5px; background:#b21d26; border:2px solid #e0bf87; box-shadow:0 2px 5px #000; }
+.nt-health-fill { width:100%; height:100%; background:linear-gradient(#84e048,#2f9a25); }
+.nt-health { position:relative; }
+/* KI1 8800B33C: one-pixel end column (native-life-bar.js tip); the empty part shows the scene at half brightness, top row black */
+.nt-health-tip { position:absolute; top:0; bottom:0; width:3px; transform:translateX(-3px); pointer-events:none; background:#fff; }
+.nt-health-tip[hidden] { display:none; }
+/* KI1 pip spark: one arcade pixel (3px) each side of the 3px end column and one row above / below it */
+.nt-health-spark { position:absolute; top:-4px; bottom:-4px; width:9px; transform:translateX(-6px); pointer-events:none; clip-path:polygon(0 4px,3px 4px,3px 0,6px 0,6px 4px,100% 4px,100% calc(100% - 4px),6px calc(100% - 4px),6px 100%,3px 100%,3px calc(100% - 4px),0 calc(100% - 4px)); }
+.nt-health-spark[hidden] { display:none; }
+.nt-health[data-game="1"], .nt-health[data-game="1"][data-bar="second"] { background:linear-gradient(#000 0 14%,rgba(0,0,0,.5) 14%); }
+.nt-health[data-bar="second"] { background:#29171b; }
+.nt-health[data-bar="second"] .nt-health-fill { background:linear-gradient(#ef5140,#ae1826); }
+.nt-side:nth-child(2) { text-align:right; }
+/* Ultimate keeps remaining health against the center for both arcade styles. */
+.nt-side:first-child .nt-health { transform:scaleX(-1); }
+.nt-side:nth-child(2) .nt-health { transform:none; }
+.nt-meter { min-height:24px; color:#f3cb58; font:700 20px "Segoe UI",sans-serif; text-shadow:2px 2px 2px #000; }
+.nt-combo { min-height:46px; color:#ffe4a3; font:900 italic 38px "Segoe UI",sans-serif; text-shadow:3px 3px 0 #561d20,0 0 8px #000; }
+.nt-meter { display:flex; gap:10px; align-items:center; }
+.nt-side:nth-child(2) .nt-meter { flex-direction:row-reverse; }
+.nt-meter > .nt-super-vector { flex:0 0 47.5%; width:47.5%; }
+.nt-rules { position:absolute; top:6px; right:0; display:flex; gap:6px; }
+.nt-side:nth-child(2) .nt-rules { right:auto; left:0; flex-direction:row-reverse; }
+.nt-rules[hidden] { display:none; }
+.nt-rules i { position:relative; display:block; width:34px; height:34px; background:#3ddc5a; filter:drop-shadow(0 0 4px #3ddc5a88) drop-shadow(1px 2px 1px #000);
+  -webkit-mask:var(--icon) center/contain no-repeat; mask:var(--icon) center/contain no-repeat; }
+.nt-rules i.parry { --icon:url(../img/hud/parry.png); } .nt-rules i.throw { --icon:url(../img/hud/throw.png); }
+.nt-rules.off i { background:#8b8b8b; filter:drop-shadow(1px 2px 1px #000); }
+/* the prohibited sign over each (the mask clips the icon, so the sign is its own layer on the wrapper) */
+.nt-rules.off::before, .nt-rules.off::after { content:""; position:absolute; top:0; width:34px; height:34px; box-sizing:border-box; border:4px solid #e0201c; border-radius:50%;
+  background:linear-gradient(45deg,transparent calc(50% - 2px),#e0201c calc(50% - 2px),#e0201c calc(50% + 2px),transparent calc(50% + 2px)); pointer-events:none; }
+.nt-rules.off::before { left:0; } .nt-rules.off::after { left:40px; }
+.nt-side:nth-child(2) .nt-super-vector { transform:scaleX(-1); }
+.nt-super { display:block; width:260px; height:14px; border:2px solid #c9a24a; background:#1a0f05; box-shadow:0 0 6px #000; }
+.nt-super i { display:block; height:100%; background:linear-gradient(#ffe9a0,#e0a020 55%,#a05a00); }
+.nt-super-arcade { display:block; width:228px; height:44px; background-size:2964px 1320px; background-repeat:no-repeat; image-rendering:pixelated; }
+.menu.menu-grid.shadow-pin .mbox { width:460px; }
+.shadow-pin-status, .shadow-pin-countdown { grid-column:1 / -1; text-align:center; }
+.shadow-pin-countdown { color:#e6d8f2; font:600 24px/1.4 "Segoe UI",sans-serif; font-variant-numeric:tabular-nums; }
+.shadow-pin-status { min-height:1.5em; color:#e6d8f2; }
+.cheat-window .mbox { min-width:340px; min-height:240px; }
+.cheat-window { flex-direction:column; gap:14px; }
+.cheat-window::before { content:'Press View / Select to exit'; font:21px/1.4 "Segoe UI",sans-serif; color:#c9bad7; text-shadow:0 0 6px #000; }
+.cheat-unlock-toast { position:absolute; z-index:100; left:50%; top:30%; transform:translateX(-50%);
+  max-width:80%; padding:14px 30px; background:#20152c; border:2px solid #ffac55; border-radius:6px;
+  box-shadow:0 0 20px #ff8d3555; color:#fff; text-align:center; font:700 30px "Segoe UI",sans-serif;
+  pointer-events:none; }
+.cheat-word-hint { margin-top:4px; color:#ffbd7c; font-size:.75em; letter-spacing:.08em; }
+.cheat-window .cheat-log { display:flex; flex-wrap:wrap; gap:6px; align-content:flex-start; max-width:340px; }
+.cheat-window .cheat-log .nt-in { display:inline-flex; padding:2px 4px; border-radius:4px; background:#0008; }
+.cheat-window .cheat-log svg { width:32px; height:32px; }
+.cheat-window .cheat-log .mi-tag { font-size:13px; align-self:center; }
+.nt-pips strong { align-self:center; padding:0 5px; color:#efe7d2; }
+.nt-pips.full strong { color:#ff4545; }
+.nt-pips.full b.skull.on { background:#ff4545; border-color:#ffb0a0; box-shadow:0 0 8px #f44; }
+.nt-pips b.skull:has(img) { border:0; background:transparent; box-shadow:none; transform:none; width:26px; height:26px; }
+.nt-pips b.skull img { width:100%; height:100%; object-fit:contain; opacity:.2; image-rendering:pixelated; }
+.nt-pips b.skull.on img { opacity:1; }
+.nt-pips.full b.skull.on img { filter:sepia(1) saturate(10) hue-rotate(310deg); }
+.nt-pips { display:flex; gap:4px; }
+.nt-pips b { width:20px; height:20px; border:2px solid #6a7da8; background:#0c1020; image-rendering:pixelated; }
+.nt-pips b.on { background:#7ad0ff; box-shadow:0 0 8px #7ad0ff; border-color:#e8f6ff; }
+/* KI1 pips styled after the KI 2013 shadow meter: slanted segments, purple glow when charged */
+.ki1 .nt-pips { gap:3px; padding:2px 4px; }   /* pills only: no black backing bar or purple underline */
+.ki1 .nt-pips b { width:34px; height:12px; transform:skewX(-28deg); border:1px solid #6b4fa0; background:linear-gradient(#1c1030,#0b0616); }
+.ki1 .nt-pips b.on { background:linear-gradient(#f2d8ff,#b56cff 40%,#6a1fc0); border-color:#f6e8ff; box-shadow:0 0 10px #a04dff,inset 0 0 4px #fff8; }
+.ki1 .nt-pips b.skull { width:20px; height:18px; transform:none; border-radius:45% 45% 30% 30%; }
+.ki1 .nt-pips b.skull.on { background:#efe7d2; box-shadow:0 0 8px #fff3c8; border-color:#fff; }
+.ki2 .nt-pips b { border-radius:50%; border-color:#c9a24a; }
+.ki2 .nt-pips b.on { background:#ffd25a; box-shadow:0 0 8px #ffb000; }
+.nt-pips b.skull { border-radius:45% 45% 30% 30%; }
+.nt-pips b.skull.on { background:#efe7d2; box-shadow:0 0 8px #fff3c8; border-color:#fff; }
+.nt-combo { white-space:nowrap; line-height:1.05; }
+.nt-combo.nt-dad-callout { white-space:pre-line; line-height:1.12; }
+.nt-combo img { height:26px; image-rendering:pixelated; vertical-align:bottom; mix-blend-mode:lighten; }
+.nt-combo.ki2 img { height:24px; image-rendering:auto; }
+.nt-localized-glyphs { display:inline-block; font:900 28px/1.15 Arial, "Segoe UI", "Microsoft YaHei", "Yu Gothic UI", sans-serif; }
+.nt-combo .sp { display:inline-block; width:.5em; }
+.nt-combo.pop { animation:nt-combo-pop .25s ease-out; }
+.nt-combo.breaker { color:#fff4ad; filter:drop-shadow(0 0 7px #ffcd39); }
+.nt-meter.breaker-reward { filter:drop-shadow(0 0 6px #ffcd39); }
+@keyframes nt-combo-pop { from { transform:scale(1.6); opacity:.2; } to { transform:none; opacity:1; } }
+.nt-stage { display:block; margin-bottom:12px; padding:8px 12px; background:#091522e8; }
+.nt-stage select { pointer-events:auto; font:22px "Segoe UI",sans-serif; color:#e9f7ff; background:#102c40; padding:6px 12px; border:1px solid #547b96; }
+.nt-training { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:0 0 12px; padding:12px; border:1px solid #547b96; background:#091522f5; }
+.nt-training[hidden] { display:none; }
+.nt-training legend { font-weight:700; }
+.nt-training select { pointer-events:auto; font:22px "Segoe UI",sans-serif; color:#e9f7ff; background:#102c40; padding:6px; border:1px solid #547b96; }
+.nt-training p { flex-basis:100%; }
+.nt-stage span { font-size:20px; color:#b8e3f8; }
+body:has(.nt-breaker-drill:not([hidden])) .perf { margin-top:calc(var(--dev-prompt-offset,52px) * 3); }
+.nt-breaker-drill { position:absolute; z-index:10; top:110px; left:50%; transform:translateX(-50%); display:flex; flex-direction:column; align-items:center; gap:5px; width:min(660px,100%); pointer-events:none; }
+.nt-breaker-drill[hidden], .nt-breaker-feedback[hidden] { display:none; }
+.nt-breaker-prompt, .nt-breaker-feedback { margin:0; padding:4px 12px; border-radius:5px; background:#090b15dc; color:#f4d898; font:600 18px "Segoe UI",sans-serif; text-align:center; }
+.nt-breaker-feedback[data-result="success"] { color:#a8f0bd; }
+.nt-breaker-feedback[data-result="failure"] { color:#ffaaa9; }
+.nt-breaker-drill .nt-combo-inputs { max-width:100%; margin:0; }
+.nt-match-state { position:absolute; top:30px; left:50%; transform:translateX(-50%); text-align:center; font:bold 30px "Segoe UI",sans-serif; text-shadow:2px 2px 3px #000; }
+.nt-side { padding:6px 0; }
+
+/* Physical Xbox face-button labels. */
+.xbox-button { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; box-sizing: border-box; border-radius: 50%; margin: 0 6px; vertical-align: middle; font: 800 25px "Segoe UI", sans-serif; color: #fff; border: 2px solid #ffffff80; box-shadow: inset 0 2px 3px #ffffff70, 0 3px 5px #0008; text-shadow: none; }
+.xbox-a { background: #52c848; }
+.xbox-b { background: #ee514b; }
+.xbox-x { background: #3c9aef; }
+.xbox-y { background: #f2d34c; }
+.ui-button-prompt[data-ui-button-style="xbox"]:is([data-ui-button="a"], [data-ui-button="b"], [data-ui-button="x"], [data-ui-button="y"]) { color:#fff; }
+/* Xbox LT / RT trigger icons (KIMenu.trigger): the dark trigger shape, rounded on its outer top corner */
+.xbox-trigger { display:inline-flex; align-items:center; justify-content:center; min-width:2.3em; height:1.55em; padding:.12em .35em 0; box-sizing:border-box; margin:0 .12em; vertical-align:middle; font:800 .78em/1 "Segoe UI",sans-serif; letter-spacing:0; text-transform:none; color:#fff; background:linear-gradient(#6a6a6a,#262626 70%); border:2px solid #ffffff90; box-shadow:inset 0 2px 3px #ffffff55,0 3px 5px #0008; text-shadow:none; }
+.xbox-lt { border-radius:.85em .3em .22em .22em; }
+.xbox-rt { border-radius:.3em .85em .22em .22em; }
+.ui-button-prompt[data-ui-button]:not(.ui-button-name)[data-ui-button-style="keyboard"],
+.ui-button-prompt[data-ui-button]:not(.ui-button-name)[data-ui-button-style="nsp"],
+.ui-button-prompt[data-ui-button]:not(.ui-button-name)[data-ui-button-style="ps"] {
+  width:auto; min-width:1.7em; height:1.65em; padding:0 .36em; border-radius:.36em;
+  font:700 .85em/1.55 "Segoe UI",sans-serif; color:#fff; background:#322a3d;
+  border:1px solid #a99bb5; box-shadow:none; white-space:nowrap; text-shadow:none;
+}
+.ui-button-prompt[data-ui-button][data-ui-button-style="ps"]:has(> .ps-prompt-icon) {
+  display:inline-flex; align-items:center; justify-content:center;
+  width:auto; min-width:0; height:auto; padding:0; border:0; border-radius:0;
+  background:none; box-shadow:none;
+}
+.ui-button-inline { display:inline-flex; align-items:center; justify-content:center; vertical-align:middle; font-weight:700; }
+.ui-button-inline[data-ui-button-style="xbox"] { min-width:1.45em; border-radius:.65em; background:#34243e; color:#fff; }
+.ps-prompt-icon { display:block; width:1.65em; height:1.65em; object-fit:contain; }
+[data-ui-button="lb"] > .ps-prompt-icon,
+[data-ui-button="rb"] > .ps-prompt-icon,
+[data-ui-button="lt"] > .ps-prompt-icon,
+[data-ui-button="rt"] > .ps-prompt-icon { filter:url("#ps-white-lettering"); }
+.sel-difficulty { position: absolute; right: 36px; top: 145px; padding: 10px 16px 10px 6px; border: 1px solid #716084; border-radius: 10px; background: #21162ee6; color: #eee5f7; font: 600 24px "Segoe UI", sans-serif; cursor: pointer; pointer-events: auto; }
+.sel-difficulty-menu { z-index: 100; }
+.difficulty-controls { font: 600 22px "Segoe UI", sans-serif; color: #ddd0eb; text-align: center; }
+
+.sel-controls { left: 30px; right: 30px; bottom: 12px; display: flex; justify-content: center; gap: 38px; font-size: 23px; }
+.sel-controls span { white-space: nowrap; }
+.sel-difficulty, .sel-textures { z-index: 4; font: 600 24px "Segoe UI", sans-serif; }
+.sel-difficulty { top: 145px; }
+.sel-textures { position: absolute; left: 36px; top: 145px; padding: 10px 16px; border: 1px solid #716084; border-radius: 10px; background: #21162ee6; color: #eee5f7; cursor: pointer; pointer-events: auto; }
+.sel-textures kbd { font: inherit; border: 1px solid #8b7b9b; padding: 2px 6px; border-radius: 5px; }
+.sel-difficulty small, .sel-textures small { display: block; margin-top: 5px; color: #cbbbd9; font-size: 19px; }
+.sel-texture-menu { z-index: 100; }
+.sel-join { animation: none; }
+
+.grid .hex.locked { height: 70px; }
+/* Bottom-corner options leave the fighter renders unobstructed. */
+.sel-textures { top: auto; bottom: 14px; left: 26px; width: 350px; padding: 9px 12px; font-size: 22px; line-height: 1.35; }
+.sel-difficulty { top: auto; bottom: 14px; right: 26px; width: 310px; padding: 9px 12px; font-size: 22px; line-height: 1.35; }
+.sel-controls { left: 390px; right: 350px; gap: 20px; font-size: 22px; }
+
+/* All presentation stays within the original 4:3 picture (x=240..1680). */
+.sel,.stsel,.splash { width:1920px; height:1080px; transform:translate(240px,135px) scale(.75); transform-origin:0 0; }
+/* Title splash, disclaimer and posters use the whole 4:3 picture. */
+.splash { inset:auto; left:240px; top:0; width:1440px; height:1080px; transform:none; }
+.splash .sp-logo { width:1240px; top:42%; }
+.sp-poster { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; animation:sp-fade .4s ease-out; }
+/* Main menu (top level / PLAY): centered in a 16:9 box under the logo. */
+.main-menu .menu.main-options { top:262px; bottom:0; }
+/* Training first load (native-test.js trainLoading): poster card over the canvas, loading bar at the bottom. */
+.nt-train-load { position:absolute; top:0; bottom:0; left:240px; right:240px; z-index:38; background:#000 url("../img/ui/dojo-loading.png") center/contain no-repeat; }
+.nt-train-load.pixel, .sp-poster.pixel { image-rendering:pixelated; }   /* the original disk PSA cards (320x240) */
+.native-test.is-train-loading .nt-loadbar { top:auto; bottom:22px; z-index:40; width:900px; padding:8px 18px 10px; background:#000b; border-radius:8px; }
+.menu { left:240px; right:240px; z-index:30; }
+.sel .menu,.stsel .menu { left:0; right:0; }
+.mbox { width:min(1160px,100% - 80px); min-width:0; max-height:960px; overflow-y:auto; overscroll-behavior:contain; }
+.mi { font-size:30px; padding:12px 18px; }
+.mi.disabled { opacity:.3; cursor:default; }
+.menu-subtitle { font:21px/1.4 "Segoe UI",sans-serif; color:#c9bad7; text-align:center; margin:0 0 20px; }
+.cmdl { left:240px; right:240px; }
+.hud { left:240px; right:240px; }
+.hud .hp { width:570px; }
+.hud .hp.p1 { left:30px; }.hud .hp.p2 { right:30px; }
+.hud .nm { font-size:34px; }
+.native-test { padding:18px 300px; }
+.nt-sides { gap:180px; }
+.nt-footer { left:280px; right:280px; }
+.nt-alert { left:300px; right:300px; }
+.nt-banner { left:240px; width:1440px; font-size:72px; }
+.nt-readouts { position:absolute; inset:0; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:146px minmax(0,1fr) auto; padding:0 248px 34px; box-sizing:border-box; pointer-events:none; }
+.nt-readouts[hidden] { display:none; }
+.nt-fighter-readout { grid-row:3; align-self:end; margin-inline:32px; display:flex; flex-direction:column; width:530px; min-height:132px; box-sizing:border-box; padding:13px 18px 0; border:1px solid #6b537d; border-radius:8px; background:#090b15eb; color:#e7eef7; box-shadow:0 4px 18px #0008; font:600 18px/1.4 "Segoe UI",sans-serif; font-variant-numeric:tabular-nums; }
+.nt-fighter-readout:first-child { grid-column:1; justify-self:start; }
+.nt-fighter-readout:nth-child(3) { grid-column:2; justify-self:end; }
+.nt-fighter-readout h2 { margin:0 0 5px; color:#f4c56d; font-size:19px; }
+.nt-move-readout, .nt-control-readout { margin:0; font:inherit; white-space:normal; }
+.nt-control-readout { color:#bdc9db; }
+.nt-resources-readout { margin:auto -18px 0; padding:8px 18px; border-top:1px solid #6b537d; color:#f4d898; }
+.nt-readout-toggle { position:absolute; bottom:18px; left:50%; transform:translateX(-50%); width:1100px; font-size:20px!important; padding:8px!important; background:#090b15d9!important; }
+.nt-debug[hidden] { display:none; }
+.main-menu { position:absolute; inset:0; }
+.main-menu-logo { position:absolute; top:35px; left:560px; width:800px; }
+.main-menu .menu { top:260px; background:transparent; }
+.main-menu .mbox { width:900px; max-height:calc(100% - 40px); }
+.main-menu .mt { font-size:42px; margin-bottom:14px; }
+.main-menu .mi { font-size:29px; padding:9px 18px; }
+.arcade-loading { position:absolute; left:300px; right:300px; top:45%; text-align:center; font-size:32px; background:#160c23e8; padding:24px; }
+.arcade-caption { position:absolute; inset:0 240px; color:#fff; pointer-events:none; font:600 40px/1.3 "Segoe UI","Microsoft YaHei","Yu Gothic UI","Malgun Gothic",sans-serif; }
+.arcade-caption p { position:absolute; bottom:54px; left:65px; right:65px; margin:0; padding:16px 26px; border-radius:8px; background:#000d; text-align:center; overflow-wrap:anywhere; }
+.arcade-caption dl { position:absolute; top:50px; left:65px; display:grid; grid-template-columns:auto auto; gap:3px 22px; margin:0; padding:14px 22px; border-radius:8px; background:#000d; }
+.arcade-caption dt, .arcade-caption dd { margin:0; }
+.perf { overflow-wrap:anywhere; white-space:normal; }
+.dbg { left:260px; right:260px; }
+.nt-tools-open { position:absolute; right:300px; top:112px; pointer-events:auto; }
+.nt-live-tools { position:absolute; z-index:22; top:230px; right:280px; width:500px; max-height:620px; overflow:auto; padding:20px; background:#090d18f5; border:1px solid #8a7899; border-radius:8px; pointer-events:auto; font-size:19px; }
+.nt-live-tools[hidden],.nt-tools-open[hidden] { display:none; }
+.nt-live-tools h2 { font-size:25px; margin:0 32px 8px 0; }.nt-live-tools p { font-size:18px; color:#b9cadc; }
+.nt-live-tools fieldset { margin:14px 0; padding:12px; }.nt-live-tools label { display:block; margin:10px 0; }
+.nt-live-tools select { display:block; width:100%; font-size:19px; margin-top:5px; color:#f2e8fb; background:#151224; padding:8px; }
+.nt-live-tools button { margin:5px; font-size:18px!important; }.nt-tools-close { position:absolute; top:5px; right:6px; }
+.arcade-notice { position:absolute; left:300px; right:300px; bottom:40px; z-index:20; background:#160c23e8; padding:16px; text-align:center; font-size:25px; pointer-events:none; }
+.arcade-notice[hidden] { display:none; }
+/* KI1 restored lose-screen hint (js/ui/arcade-hints.js): under the initials, footnote along the bottom of the picture */
+.arcade-hint { position:absolute; top:952px; z-index:15; text-align:center; font-family:Impact,"Arial Narrow",sans-serif; font-size:30px; line-height:1.15; letter-spacing:.03em; color:#fff; text-shadow:2px 2px 0 #000,0 0 6px #000; pointer-events:none; }
+.arcade-hint .ah-label { color:#f4c54a; }
+.arcade-hint .ah-dir { color:#e8232b; }
+.arcade-hint .ah-btn { color:#fff; }
+.arcade-hint .ah-or { color:#aaa; }
+.arcade-hint .ah-star { color:#f4c54a; }
+.arcade-hint-note { position:absolute; left:240px; width:1440px; bottom:6px; z-index:15; text-align:center; font-family:system-ui,sans-serif; font-size:17px; font-style:italic; color:#c8c8c8; text-shadow:1px 1px 0 #000,0 0 4px #000; pointer-events:none; }
+.arcade-hint[hidden],.arcade-hint-note[hidden] { display:none; }.mi { overflow-wrap:anywhere; white-space:normal; }
+.video-effect { position:absolute; left:240px; right:240px; top:0; bottom:0; z-index:10000; pointer-events:none; }   /* over every menu, HUD, loading card and notice */
+.video-effect[data-mode=off] { display:none; }
+/* Widescreen fights (Options > Display > Widescreen; main.js setWideView): the whole 16:9 stage shows, the overlay spans it
+   and the 4:3 cabinet bezel is hidden (it would cover the new side picture) */
+body.wide-view #stage { --play-area-gutter:0px; }
+body.wide-view .video-effect { left:0; right:0; }
+body.wide-view .arcade-frame-backing, body.wide-view .arcade-frame-overlay { display:none; }
+.video-effect[data-mode=scanlines] { background:repeating-linear-gradient(0deg,#0005 0 2px,transparent 2px 5px); }
+.video-effect[data-mode=crt] { background-image:radial-gradient(ellipse at center,transparent 50%,#0009 100%),repeating-linear-gradient(0deg,#0004 0 2px,transparent 2px 5px),repeating-linear-gradient(90deg,#f0000010 0 1px,#00ff0010 1px 2px,#0000ff10 2px 3px); }
+
+/* Native fighter loading bar */
+.nt-loadbar { position:absolute; left:50%; top:46%; transform:translateX(-50%); width:min(60%,640px); z-index:7; color:#f3cb58; font:700 18px Impact,"Arial Narrow",sans-serif; letter-spacing:.06em; text-align:center; }
+.nt-loadbar i { display:block; height:14px; margin-top:8px; border:2px solid #c9a24a; background:#120a04; }
+.nt-loadbar b { display:block; height:100%; width:0; background:linear-gradient(90deg,#a05a00,#ffd25a); transition:width .15s; }
+.nt-loadbar span { display:block; margin-top:10px; }
+.nt-loadbar i:not([aria-valuenow]) b { width:100% !important; opacity:.35; }
+.nt-loadbar[hidden] { display:none; }
+
+/* Training practice move (pinned from the command list) */
+.nt-practice { position:absolute; left:610px; width:700px; top:166px; min-height:120px; padding:14px 20px; z-index:4; display:flex; flex-direction:column; align-items:center; gap:6px;
+  background:#5a4a0099; border:2px solid #f4c54a; color:#fff3c4; font-family:Impact,"Arial Narrow",sans-serif; text-shadow:2px 2px 0 #000; pointer-events:none; }
+.nt-practice .np-who { font-size:18px; letter-spacing:.12em; color:#f4c54a; }
+.nt-practice .np-name { font-size:34px; letter-spacing:.05em; }
+.nt-practice .np-input { font-size:36px; }
+/* music choice hints: title (Xbox Y) and select screen (Xbox X); custom WAVs by default */
+.main-menu-music, .sel-music, .sel-options, .sel-costumes { position: absolute; z-index: 4; padding: 9px 12px; border: 1px solid #716084; border-radius: 10px; background: #21162ee6; color: #eee5f7; font: 600 22px "Segoe UI", sans-serif; line-height: 1.35; cursor: pointer; pointer-events: auto; text-align: left; }
+.main-menu-music { left: 50%; transform: translateX(-50%); bottom: 14px; width: 330px; text-align: center; }
+.sel-music { right: 26px; bottom: 120px; width: 310px; }
+.sel-options { left: calc(50% + 8px); transform: translateX(-50%); bottom: -164px; width: 360px; text-align: center; }
+.sel-options small { font-size: 17px; }
+.sel-costumes { left: calc(50% + 8px); transform: translateX(-50%); bottom: -72px; width: 360px; text-align: center; }
+.sel-costumes small { font-size: 17px; }
+.sel-options-menu { z-index: 100; }
+.main-menu-music small, .sel-music small, .sel-options small, .sel-costumes small { display: block; margin-top: 5px; color: #cbbbd9; font-size: 19px; }
+/* main menu column: logo, the menu centred between it and the music hint, both 640 wide; rows grouped
+   (modes | extras | developer) by spacing; the hint on one line */
+.main-menu .menu { top:250px; bottom:120px; align-items:center; }
+.main-menu .mbox { width:640px; padding:22px 30px 24px; }
+.main-menu .mt { font-size:40px; margin-bottom:12px; letter-spacing:.04em; }
+.main-menu .mi { font-size:27px; padding:8px 16px; letter-spacing:.03em; }
+.main-menu .main-options .mi[data-k="3"], .main-menu .main-options .mi[data-k="6"] { margin-top:14px; }
+.main-menu-music { bottom: 36px; width: 640px; padding: 10px 16px; display:flex; align-items:center; justify-content:center; gap:10px; font-size:21px; }
+.main-menu-music small { display:inline; margin:0; font-size:19px; }
+.main-menu-music small::before { content:'·'; margin-right:10px; color:#8f7aa3; }
+.main-menu .menu { top:272px; }
+.main-menu .mbox { max-height:100%; scrollbar-width:thin; scrollbar-color:#6b3a8f #150f1e; }
+
+/* grid menus (KIMenu columns): the stage list in two columns, KI1 | KI2 */
+.menu.menu-grid .mbox { display:grid; grid-template-columns:repeat(var(--menu-columns),1fr); column-gap:14px; width:min(1260px,100% - 80px); }
+.menu.menu-grid .mt, .menu.grid .menu-subtitle { grid-column:1 / -1; }
+.menu.menu-grid .mhead { font:800 20px "Segoe UI",sans-serif; color:#b89ad0; text-align:center; letter-spacing:.08em; text-transform:uppercase; padding:4px 0 8px; border-bottom:1px solid #6b3a8f66; margin-bottom:6px; }
+.menu.menu-grid .mi { font-size:21px; padding:4px 10px; line-height:1.25; }
+.menu.menu-grid .mt { font-size:38px; margin-bottom:8px; }
+.menu.menu-grid .mi.disabled:empty { visibility:hidden; }
+
+.mbox { scrollbar-width:thin; scrollbar-color:#6b3a8f #150f1e; }
+
+/* training input readout: command-sheet glyphs, newest first */
+/* The game crops the outer 240px on each side of the logical stage. */
+.nt-input-readout { grid-row:2; width:90px; box-sizing:border-box; padding:4px; display:flex; flex-direction:column; gap:7px; overflow:hidden; margin-bottom:14px; }
+.nt-input-p1 { grid-column:1; justify-self:start; align-items:flex-start; }
+.nt-input-p2 { grid-column:2; justify-self:end; align-items:flex-end; }
+.nt-input-readout .nt-in { display:flex; flex:none; flex-wrap:wrap; gap:3px; align-items:center; max-width:100%; box-sizing:border-box; padding:4px 5px; border:1px solid #6b537d; border-radius:6px; background:#090b15dc; }
+.nt-input-readout .nt-in.nt-in-special { background:#9149c5; border-color:#000; }
+.nt-input-readout .nt-in.nt-in-auto, .clh-auto { background:#090b15; border:1px solid #bc75ff; box-shadow:0 0 8px #b45bff, inset 0 0 3px #b45bff; }
+.clh-auto { display:inline-block; padding:3px 6px; border-radius:4px; }
+.nt-combo-inputs { display:flex; gap:6px; width:max-content; max-width:calc(100% - 52px); margin:8px 0 0 52px; padding:4px 10px; box-sizing:border-box; overflow-x:auto; list-style:none; border:1px solid #6b537d; border-radius:6px; background:#090b15de; color:#eee0fa; text-align:left; font:600 16px/1.35 "Segoe UI",sans-serif; pointer-events:auto; scrollbar-width:thin; }
+.nt-side:nth-child(2) .nt-combo-inputs { margin:8px 52px 0 auto; }
+.nt-combo-inputs[hidden] { display:none; }
+.nt-combo-inputs li { display:flex; flex:none; flex-direction:column; align-items:center; justify-content:space-between; gap:3px; padding:4px 6px; border:1px solid #6b537d; border-radius:4px; }
+.nt-combo-icons { display:flex; align-items:center; gap:2px; white-space:nowrap; }
+.nt-combo-icons svg { width:20px; height:20px; }
+.nt-combo-class { color:#d9abff; font-size:13px; }
+.nt-input-readout svg { width:22px; height:22px; flex:none; }
+
+.skin-choice {display:block;font:600 20px 'Segoe UI',sans-serif;text-align:center;padding:12px;white-space:nowrap;color:#d9b4ff;}
+/* video menus: the selected entry's info (Press X) */
+.video-info { position:absolute; left:50%; transform:translateX(-50%); bottom:96px; z-index:31; width:min(1100px,90%); box-sizing:border-box; margin:0; padding:14px 20px; border:1px solid #716084; border-radius:10px; background:#21162ef0; color:#eee5f7; font:20px/1.45 "Segoe UI",sans-serif; white-space:pre-line; }
+/* Records > View Records: decoded cabinet / Ultimate pages */
+.records-view .mbox { min-width:720px; max-width:90%; }
+.records-view h1 { margin:0 0 4px; }
+.records-view table { border-collapse:collapse; margin:10px auto 6px; font:22px/1.35 "Segoe UI",sans-serif; color:#eee5f7; }
+.records-view th { color:#c9bad7; font-weight:600; font-size:18px; padding:2px 18px; border-bottom:1px solid #716084; text-align:left; }
+.records-view td { padding:2px 18px; font-variant-numeric:tabular-nums; }
+.records-view td:first-child, .records-view th:first-child { text-align:right; color:#a993bd; }
+.records-view .records-hint { margin:6px 0 0; color:#a993bd; font-size:18px; text-align:center; }
+/* Cosmetics > Skins / Colors (js/ui/unlock-list.js): one row per fighter, grey when locked, green when unlocked */
+.unlock-list .mbox { min-width:760px; max-width:90%; }
+.unlock-list h1 { margin:0 0 4px; }
+.unlock-list .ulk-rows { max-height:62vh; overflow-y:auto; margin:10px 0 6px; padding:4px 10px; scrollbar-width:thin; }
+.unlock-list .ulk-row { display:flex; align-items:center; gap:16px; padding:6px 12px; margin:4px 0; border:2px solid #3b3346; border-radius:10px; background:rgba(20,16,26,.75); filter:grayscale(1); opacity:.55; transition:opacity .15s, box-shadow .15s; }
+.unlock-list .ulk-row img { width:64px; height:64px; object-fit:cover; border-radius:6px; background:#000; }
+.unlock-list .ulk-name { flex:1; font:600 26px/1.1 "Segoe UI",sans-serif; color:#eee5f7; text-align:left; }
+.unlock-list .ulk-name small { display:block; font-size:15px; font-weight:400; color:#a993bd; }
+.unlock-list .ulk-tags { display:flex; gap:8px; }
+.unlock-list .ulk-tags span { padding:4px 12px; border-radius:999px; font:600 17px/1.2 "Segoe UI",sans-serif; border:1px solid #5a4f66; color:#a99bb6; background:#1c1722; }
+.unlock-list .ulk-tags span.on { color:#0b2410; background:#3ddc5a; border-color:#8dffa4; box-shadow:0 0 10px #3ddc5a88; }
+.unlock-list .ulk-row.on, .unlock-list .ulk-row.part { filter:none; opacity:1; }
+.unlock-list .ulk-row.on { border-color:#3ddc5a; box-shadow:0 0 14px #3ddc5a66, inset 0 0 18px #3ddc5a22; }
+.unlock-list .ulk-row.cur { opacity:1; outline:3px solid #ffd060; outline-offset:1px; }
+.unlock-list .records-hint { margin:6px 0 0; color:#a993bd; font-size:18px; text-align:center; }
+
+/* match timer: larger than the Training label */
+.nt-match-state.nt-timer { font-size:calc(52px * var(--hud-clock-size, 1)); line-height:1; }   /* Settings > Accessibility > Clock Size (access.js) */
+
+/* native fight HUD: no on-screen pills (pause via Start / Esc; tools and diagnostics live in the pause menu) */
+.nt-pause-open, .nt-tools-open, .nt-readout-toggle { display:none !important; }
+
+/* Developer unlock trial (js/ui/dev-trial.js): bouncing letters + coda reticle, then a developer console */
+.dev-trial { position:absolute; left:240px; top:0; width:1440px; height:1080px; overflow:hidden; background:rgba(4,2,10,.95); z-index:20; }
+.dev-trial-title { position:absolute; top:34px; left:0; right:0; text-align:center; font:700 54px/1 "Segoe UI",sans-serif; color:#e9dcf6; letter-spacing:3px; text-shadow:0 0 14px #7a3cff; }
+.dev-letter { position:absolute; left:0; top:0; width:72px; height:72px; display:flex; align-items:center; justify-content:center; font:800 64px/1 "Segoe UI",sans-serif; color:#f0e6ff; text-shadow:0 0 10px #000, 0 0 4px #000; }
+.dev-reticle { position:absolute; left:0; top:0; width:80px; height:96px; display:flex; align-items:center; justify-content:center; font:400 84px/1 "Segoe UI Symbol","Segoe UI",serif; color:#ffd36b; text-shadow:0 0 12px #ff9b1a, 0 0 3px #000; pointer-events:none; z-index:2; }
+.dev-console { position:absolute; left:0; right:0; top:0; height:46%; background:rgba(12,12,12,.78); border-bottom:2px solid #6c6c6c; display:flex; align-items:flex-end; padding:0 26px 22px; box-sizing:border-box; }
+.dev-console-line { font:400 34px/1.2 Consolas,"Courier New",monospace; color:#e8e8e8; white-space:pre; }
+.dev-trial .dev-console-line { display:flex; align-items:baseline; width:100%; }
+.dev-trial .dev-console-field { min-width:0; padding:0; color:inherit; caret-color:#9fe8a8; }
+.dev-console-caret { animation:devCaret 1s steps(1) infinite; }
+@keyframes devCaret { 50% { opacity:0; } }
+
+.main-menu-music[hidden], .video-info[hidden] { display:none; }
+
+/* Empty life bars match the result-card opacity; final bar colours begin after the first is lost. */
+.nt-health, .nt-health[data-game="1"], .nt-health[data-game="1"][data-bar="second"], .nt-health[data-bar="second"] { background:rgba(0,0,0,.88); }
+.nt-health-vector-host { position:absolute; inset:0; pointer-events:none; }
+.nt-health-vector { display:block; width:100%; height:100%; }
+.nt-health[data-type="2"] > .nt-health-fill { visibility:hidden; }
+.nt-super-vector { height:auto; aspect-ratio:57 / 11; background:none; overflow:visible; image-rendering:auto; shape-rendering:geometricPrecision; }
+
+.nt-postfight { position:absolute; z-index:3; left:360px; right:360px; bottom:58px; display:grid; grid-template-columns:1fr 1fr; gap:32px; color:#fff; pointer-events:none; }
+.nt-postfight[hidden] { display:none; }
+.nt-postfight article { background:rgba(0,0,0,.88); border:2px solid #bba976; padding:18px 26px; box-shadow:0 4px 20px #000; }
+.nt-postfight h3 { margin:0 0 12px; color:#f4dba5; font-size:23px; }
+.nt-postfight article > div { display:flex; align-items:center; justify-content:space-between; min-height:30px; gap:16px; font-size:18px; letter-spacing:1px; }
+.nt-postfight strong { display:flex; min-height:24px; }
+.nt-postfight img { height:22px; width:auto; }
+.nt-postfight article > div:first-of-type { border-bottom:1px solid #6c603e; margin-bottom:5px; padding-bottom:9px; }
+.nt-postfight article > div:first-of-type img { height:30px; }
+.nt-postfight p { grid-column:1 / -1; text-align:center; margin:-20px 0 0; font-size:16px; color:#ded1ad; }
+
+.nt-stat-dot { font:bold 26px/24px sans-serif; align-self:flex-end; }
+
+/* Cinematic stage selector: large live background and two thumbnail rows. */
+.st-cinema { pointer-events:auto; background:radial-gradient(ellipse at 50% 80%,#241238 0, #060709 65%,#000 100%); color:#fff; }
+.st-cinema .st-heading {position:absolute;top:16px;left:86px;right:86px;height:48px;display:flex;align-items:center;justify-content:space-between;gap:20px;font-size:19px;letter-spacing:3px;color:#b7a3c9;}
+.st-cinema .st-heading strong {color:white;font-size:28px;font-weight:400;letter-spacing:1px;}
+.st-cinema .st-heading>span {width:340px;}.st-cinema .st-game{text-align:right;}
+.st-cinema .st-theater {position:absolute;left:80px;right:80px;top:72px;height:654px;background:#050407;border:2px solid #7b438d;clip-path:polygon(7% 0,93% 0,100% 12%,100% 88%,93% 100%,7% 100%,0 88%,0 12%);box-shadow:inset 0 0 45px #b443e0,0 0 22px #b443e0;overflow:hidden;}
+.st-cinema .st-theater:after {content:'';position:absolute;inset:6px;border:2px solid #b15cd57a;clip-path:inherit;pointer-events:none;}
+.st-cinema .st-loop,.st-cinema .st-poster,.st-cinema .st-shade {position:absolute;inset:0;width:100%;height:100%;}
+.st-cinema .st-poster {background-size:cover;background-position:center;opacity:.7;filter:blur(2px);}
+.st-cinema .st-loop{object-fit:cover;transition:opacity .25s;}
+/* KI2 2D stages: the exported 320 x 240 GIF loop (tools/export-ki2-stage-preview-gifs.js), stretched like the 960 x 540 canvas */
+.st-cinema .st-gif{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;opacity:0;transition:opacity .25s;}
+.st-cinema .st-shade {background:linear-gradient(90deg,#0009,transparent 25%,transparent 75%,#0009),linear-gradient(0deg,#050207f5,transparent 38%);}
+.st-cinema .st-caption {position:absolute;bottom:34px;left:100px;right:100px;text-align:center;text-shadow:0 2px 8px black;}
+.st-cinema .st-theme {display:inline-block;font-size:23px;letter-spacing:3px;background:radial-gradient(ellipse,#ba2eda99,transparent 75%);padding:8px 90px;}
+.st-cinema h1 {font-size:45px;font-weight:400;line-height:1.2;margin:6px 0 3px;letter-spacing:1px;}
+.st-cinema .st-preview-status {font-size:15px;letter-spacing:3px;color:#d6c4e1;}
+.st-cinema .st-random-mark {display:none;position:absolute;inset:50px 0 130px;text-align:center;font:450px/1 Impact,sans-serif;color:white;text-shadow:0 0 30px #ad40d7;}
+.st-cinema.is-random .st-random-mark{display:block;}
+.st-cinema .st-browser {position:absolute;left:70px;right:70px;top:748px;height:230px;}
+.st-cinema .st-grid {inset:0 40px;display:grid;grid-template-columns:repeat(9,minmax(0,1fr));grid-template-rows:repeat(2,104px);gap:12px 7px;}
+.st-cinema .st-card {padding:0;min-width:0;position:relative;border:2px solid #594861;border-radius:0;transform:skewX(-8deg);background:#100c18;transition:border-color .12s,box-shadow .12s;}
+.st-cinema .st-card[hidden]{display:none;}
+.st-cinema .st-card.on,.st-cinema .st-card:focus-visible {border-color:#fff;box-shadow:0 0 0 3px #c84ad9,0 0 22px #e64eff;z-index:2;outline:none;}
+.st-cinema .st-img {height:100%;background-size:cover;background-position:center;transform:skewX(8deg) scale(1.15);}
+.st-cinema .st-name {position:absolute;bottom:0;left:0;right:0;font-size:13px;font-weight:500;background:#08040dd4;padding:6px 3px;}
+.st-cinema .st-rand {font-size:48px;color:white;background:radial-gradient(ellipse,#8e4698,#2c2038);}
+.st-cinema .st-card.on .st-name{background:#762b85e8;}
+.st-cinema .st-arrow {position:absolute;top:65px;width:36px;height:80px;padding:0;border:0;background:none;color:white;font-size:32px;text-shadow:0 0 20px #f366ff;cursor:pointer;}
+.st-cinema .st-arrow:disabled {opacity:.4;cursor:default;}
+.st-cinema .st-left{left:-5px;}.st-cinema .st-right{right:-5px;}
+.st-cinema .st-controls {position:absolute;bottom:28px;left:100px;right:100px;display:flex;justify-content:center;align-items:center;gap:38px;font-size:23px;}
+.st-cinema .st-controls kbd {display:inline-flex;align-items:center;justify-content:center;min-width:34px;height:34px;border:2px solid #877b9c;border-radius:50%;font:bold 21px 'Segoe UI',sans-serif;margin-right:8px;background:#0c0b11;box-shadow:0 0 8px #8754a7;}
+
+.st-cinema .st-controls small{color:#ab99b9;font-size:17px;}
+
+/* Cabinet initials sit over the victory banner, with both result cards visible below. */
+.nt-record-entry.menu,.nt-match-options.menu { background:none; align-items:flex-start; padding-top:300px; box-sizing:border-box; }
+.nt-record-entry .mbox,.nt-match-options .mbox { width:850px; border:2px solid #bba976; border-radius:4px; background:linear-gradient(180deg,#201c14f5,#000f); box-shadow:0 8px 28px #000a; padding:18px 28px; }
+.nt-record-entry .mbox { display:grid; grid-template-columns:repeat(3,1fr); gap:10px 18px; }
+.nt-record-entry .mt,.nt-record-entry .menu-subtitle,.nt-record-entry .mi:last-child { grid-column:1 / -1; }
+.nt-record-entry .mt,.nt-match-options .mt { color:#f4dba5; text-shadow:0 2px 6px #000; font-size:30px; margin:0 0 8px; }
+.nt-record-entry .menu-subtitle { color:#ded1ad; font-size:16px; margin:0 0 8px; }
+.nt-record-entry .mi { color:#f4dba5; border:1px solid #6c603e; border-radius:2px; font-size:48px; padding:4px 18px; background:#0008; }
+.nt-record-entry .mi:last-child { font-size:23px; padding:8px; }
+.nt-record-entry .mi.on,.nt-match-options .mi.on { background:#bba976; color:#17130b; box-shadow:0 0 12px #bba97655; }
+.nt-match-options .mi { font-size:25px; color:#ded1ad; padding:8px 18px; }
+/* two players (native-test.js voteMenus / record entry): each player's box on their own half of the play area */
+.nt-half.menu { left:360px; right:976px; padding-top:370px; } .nt-half.nt-half-1.menu { left:976px; right:360px; }   /* over each player's stats panel (360 + 584, 976 + 584) */
+.nt-half .mbox { width:100%; box-sizing:border-box; } .nt-half.nt-record-entry .mi { font-size:40px; }
+.nt-match-options.nt-half .menu-subtitle { color:#ded1ad; font-size:15px; margin:0 0 8px; }
+.nt-match-options.nt-voted .mi { opacity:.55; } .nt-match-options.nt-voted .mi.on { opacity:1; }
+/* record initials (native-test.js KIInitialsEntry): the arcade's letter grid, sitting just above the stats panels */
+.nt-initials.menu { top:96px; bottom:444px; padding-top:0; align-items:flex-end; }
+.nt-initials.nt-half.menu { padding-top:0; }
+.nt-initials .mbox { display:block; width:640px; text-align:center; padding:14px 24px 12px; }
+.nt-initials.nt-half .mbox { width:100%; }
+.nt-initials .mt { font-size:30px; margin:0; text-transform:uppercase; letter-spacing:.06em; }
+.nt-initials .menu-subtitle { margin:0 0 8px; font-size:15px; letter-spacing:.12em; }
+.nt-initials .nti-remember { display:inline-block; margin:0 auto 8px; padding:3px 14px; border:2px solid transparent; color:#ded1ad; font-size:19px; letter-spacing:.08em; cursor:pointer; }
+.nt-initials .nti-remember.on { border-color:#f2e33a; color:#fff; }
+.nt-initials .nti-grid { display:grid; grid-template-columns:repeat(7,62px); justify-content:center; gap:2px 6px; }
+.nt-initials .nti-cell { height:52px; line-height:50px; border:3px solid transparent; box-sizing:border-box; color:#fff; font:700 40px/46px Georgia,"Times New Roman",serif; text-shadow:0 2px 4px #000; cursor:pointer; }
+.nt-initials .nti-cell.nti-word { font:800 16px/46px "Bahnschrift","Arial Narrow",sans-serif; letter-spacing:.06em; }
+.nt-initials .nti-cell.on { border-color:#f2e33a; box-shadow:0 0 10px #f2e33a66; }
+.nt-initials:not(.nti-ready) .nti-cell:last-child { opacity:.4; }
+.nt-initials .nti-slots { display:flex; justify-content:center; gap:14px; margin:8px 0 14px; }
+.nt-initials .nti-slots span { width:70px; height:46px; border-bottom:6px solid #c8161b; color:#fff; font:700 38px/44px Georgia,"Times New Roman",serif; }
+.nt-initials .nti-slots span.next { border-bottom-color:#ff5a4a; animation:nti-blink .8s steps(2) infinite; }
+@keyframes nti-blink { 50% { border-bottom-color:#5a0a0c; } }
+.nt-initials .nti-help { margin:4px 0 0; color:#bba976; font-size:13px; letter-spacing:.1em; }
+.nt-initials.nti-saving .nti-grid,.nt-initials.nti-saving .nti-remember { opacity:.4; }
+.nt-vsload { z-index:40; }
+
+.native-test.is-vs-loading > :not(.nt-vsload) { visibility:hidden; }
+.native-test.is-vs-loading::before { content:''; position:absolute; top:0; bottom:0; left:240px; right:240px; background:#050308; z-index:39; }
+
+/* Both casts share the selected life-bar style; KI2 has no enclosing box. */
+.native-test .nt-health[data-type="2"][data-bar] { background:none; border-color:transparent; box-shadow:none; }
+
+.nt-side { position:relative; }
+.nt-lockout { position:absolute; top:120px; left:0; right:0; z-index:4; color:#ff4c4c; font:900 42px/1.1 "Segoe UI",sans-serif; text-shadow:0 2px 6px #000; padding:8px 0; }
+.nt-lockout.timing { color:#ffd05c; }
+.nt-lockout[hidden] { display:none; }
+
+.nt-lockout strong { display:block; font-size:26px; }
+.nt-lockout small { display:block; font-size:20px; margin-top:5px; }
+.nt-lockout-marker { position:absolute; z-index:8; transform:translate(-50%,-50%); font:900 78px/1 "Segoe UI",sans-serif; color:#ff4c4c; text-shadow:0 2px 6px #000; pointer-events:none; }
+.nt-lockout-marker.timing { color:#ffd05c; }
+.nt-lockout-marker[hidden] { display:none; }
+
+/* KI2 humiliation animation editor: stays inside the game's 4:3 safe area. */
+.humiliation-editor{position:absolute;left:260px;top:30px;width:1400px;height:1020px;box-sizing:border-box;padding:24px;color:#e6edf3;background:#101925;font:22px/1.4 system-ui,sans-serif;pointer-events:auto;overflow:auto;border:1px solid #425269;border-radius:12px}
+.humiliation-editor header{display:flex;justify-content:space-between;align-items:center;margin-bottom:24px}.humiliation-editor h1{font-size:34px;margin:0}.humiliation-editor header small{font-size:16px;letter-spacing:2px;color:#b9a4f0}
+.humiliation-editor .he-layout{display:grid;grid-template-columns:340px minmax(0,1fr);gap:28px}.humiliation-editor label{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:10px 0}.humiliation-editor select{width:190px}.humiliation-editor input[type=number]{width:95px}.humiliation-editor input,.humiliation-editor select,.humiliation-editor button{font:inherit;color:inherit;background:#202d40;border:1px solid #61728b;border-radius:5px;padding:7px 10px;box-sizing:border-box}.humiliation-editor button{cursor:pointer}.humiliation-editor button:hover{background:#36465f}.humiliation-editor button:focus-visible,.humiliation-editor input:focus-visible,.humiliation-editor select:focus-visible{outline:3px solid #ceb0ff;outline-offset:2px}.humiliation-editor aside>button{width:100%;font-size:19px}.humiliation-editor p{font-size:19px;color:#bac6d5}.humiliation-editor small{font-size:17px;color:#bac6d5}.humiliation-editor .he-check{justify-content:flex-start;font-size:19px}.humiliation-editor input[type=checkbox]{width:22px;height:22px;accent-color:#b890ff}.he-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}.he-actions button{font-size:18px}.humiliation-editor [data-action=save]{background:#654292}.humiliation-editor [data-status]{padding:12px;background:#1e3044;border-radius:6px;min-height:54px;color:#c8f3df}.humiliation-editor [data-status].he-error{color:#ffb4b4;background:#45252d}
+.he-preview{display:block;width:100%;height:420px;object-fit:contain;background-color:#182331;background-image:linear-gradient(45deg,#202d3b 25%,transparent 25%),linear-gradient(-45deg,#202d3b 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#202d3b 75%),linear-gradient(-45deg,transparent 75%,#202d3b 75%);background-size:32px 32px;background-position:0 0,0 16px,16px -16px,-16px 0;border:1px solid #425269;border-radius:8px}.he-transport{display:flex;align-items:center;gap:10px;margin-top:12px}.he-transport button{font-size:19px}.he-scrub input{flex:1;min-width:0;accent-color:#b890ff}.he-scrub output{min-width:95px}.humiliation-editor .he-hint{font-size:17px;margin:6px 0}.he-film{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px;max-height:290px;overflow:auto;padding:5px}.humiliation-editor .he-film button{position:relative;padding:0;background:#111a26;opacity:.55;border:2px solid #425269}.humiliation-editor .he-film button.in-loop{background:#332648;border-color:#9062c6;opacity:1}.humiliation-editor .he-film button.selected{outline:3px solid #d9c2ff;outline-offset:1px}.he-film canvas{width:100%;height:100px;object-fit:contain}.he-film span{display:block;font-size:16px;padding:2px}
+
+.humiliation-editor select{min-width:0;text-overflow:ellipsis}.humiliation-editor aside{max-height:870px;overflow-y:auto;padding-right:10px}.humiliation-editor header button{font-size:19px}.finisher-reaction-editor .he-layout{grid-template-columns:430px minmax(0,1fr)}.finisher-reaction-editor select{width:250px}.finisher-reaction-editor .he-preview{height:390px}.finisher-reaction-editor .he-transport{flex-wrap:wrap}.finisher-reaction-editor .he-transport select{width:95px}.finisher-reaction-editor [data-diagnostics]{white-space:pre-wrap;overflow-wrap:anywhere;color:#d3dfed;background:#0b121d;font:17px/1.4 monospace;max-height:165px;overflow:auto;padding:12px}.finisher-reaction-editor .he-film{max-height:180px}.finisher-reaction-editor aside p{font-size:17px}.finisher-reaction-editor aside label{font-size:19px}.finisher-reaction-editor .he-hint{font-size:17px}
+
+.humiliation-editor{overflow:hidden}.humiliation-editor aside{max-height:820px}.finisher-reaction-editor aside{max-height:820px}
+
+.he-cell{position:relative;min-width:0}.humiliation-editor .he-film .he-cell>button:first-child{width:100%}.humiliation-editor .he-film .he-skip{position:absolute;right:2px;top:2px;width:25px;height:25px;padding:0;font-size:17px;line-height:21px;background:#482f3d;border-color:#c48293;opacity:1;z-index:1}.humiliation-editor .he-film button.skipped{opacity:.3;border-color:#ea8797;text-decoration:line-through}.humiliation-editor .he-film button.in-startup{border-color:#72d6c7;opacity:1}.humiliation-editor .he-film button.in-startup.skipped{opacity:.3}
+
+.he-order-tools{display:flex;flex-direction:column;gap:6px;margin:8px 0}.he-order-tools>div{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.humiliation-editor .he-order-tools button{font-size:17px;padding:4px 7px}.humiliation-editor .he-order-tools label{font-size:17px;margin:0}.humiliation-editor .he-order-tools input{width:65px;padding:4px}.humiliation-editor .he-order-tools small{font-size:15px}.humiliation-editor .he-preview{height:360px}.humiliation-editor .he-film{max-height:200px}.finisher-reaction-editor .he-preview{height:300px}.finisher-reaction-editor [data-diagnostics]{max-height:110px}.finisher-reaction-editor .he-film{max-height:140px}.he-cell[draggable=true]{cursor:grab}
+
+/* Per-player keyboard help stays inside the visible 4:3 picture. */
+.keyboard-help { position:absolute; inset:0; pointer-events:none; z-index:120; }
+.keyboard-help [hidden] { display:none; }
+.keyboard-help .p0 { left:256px; }
+.keyboard-help .p1 { right:256px; }
+.keyboard-help-prompt { position:absolute; top:12px; padding:5px 9px; border-radius:4px; background:#08070cdd; color:#fff; font:600 20px "Segoe UI",sans-serif; animation:keyboard-help-pulse 1.8s ease-in-out infinite; }
+.keyboard-help-panel { position:absolute; top:58px; width:580px; padding:20px; border:1px solid #bba976; border-radius:8px; background:#100e18f5; color:#fff; box-shadow:0 8px 30px #0009; }
+.keyboard-help-panel h2 { margin:0 0 14px; font-size:24px; color:#f4dba5; }
+.keyboard-help-panel table { width:100%; table-layout:fixed; border-collapse:collapse; text-align:left; font-size:19px; }
+.keyboard-help-panel th:nth-child(1) { width:33%; }
+.keyboard-help-panel th:nth-child(2) { width:41%; }
+.keyboard-help-panel th:nth-child(3) { width:26%; }
+.keyboard-help-panel th { padding-bottom:10px; color:#c8b9dc; }
+.keyboard-help-panel td { padding:5px 3px; border-top:1px solid #ffffff18; }
+.keyboard-help-panel p { margin:16px 0 0; font-size:18px; color:#c8b9dc; }
+.game-focus-warning { position:absolute; bottom:24px; left:50%; transform:translateX(-50%); z-index:200; width:max-content; max-width:1400px; white-space:pre-line; padding:13px 20px; border:2px solid #efbb68; border-radius:6px; background:#201509f5; color:#fff2da; box-shadow:0 4px 20px #000b; text-align:center; font:600 25px/1.35 "Segoe UI",sans-serif; }
+@keyframes keyboard-help-pulse { 0%,100% { opacity:1; } 50% { opacity:.45; } }
+@media (prefers-reduced-motion:reduce) { .keyboard-help-prompt { animation:none; } }
+
+.stage-editor{position:absolute;inset:3%;overflow:auto;background:#111827;color:#fff;padding:24px;pointer-events:auto;font:18px system-ui}.stage-editor header{display:flex;justify-content:space-between}.stage-editor label{display:block;margin:16px 0}.stage-editor input,.stage-editor select,.stage-editor button{font:inherit;padding:7px;margin:5px}.stage-editor small{display:block;color:#b9c9de;overflow-wrap:anywhere}.stage-editor video{display:block;width:min(640px,100%);max-height:320px;background:#000}.stage-editor [data-status]{position:sticky;bottom:0;background:#142238;padding:12px}
+
+/* Editors live inside the visible 1440px game area (the stage clips 240px on each side). */
+.stage-editor{inset:auto;left:260px;top:20px;width:1400px;height:1040px;padding:24px;box-sizing:border-box;font-size:23px;overflow:auto}.stage-editor header{align-items:center}.stage-editor h1{margin:0}.stage-editor input,.stage-editor select{max-width:100%;min-width:0}.stage-editor label{display:flex;align-items:center;flex-wrap:wrap;gap:12px}.stage-editor small{width:100%;font-size:19px}.stage-editor video{width:640px;max-height:300px}.stage-editor [data-layout]{display:block;width:100%;max-width:960px;height:auto;margin:16px 0;border:1px solid #62768c}.stage-editor [data-audio]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.stage-editor [data-audio] label{background:#1c293b;padding:12px;margin:0;overflow:hidden}.stage-editor [data-status]{z-index:2}
+
+.stage-editor{display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:16px;overflow:hidden}.stage-editor .se-layout{display:grid;grid-template-columns:500px minmax(0,1fr);gap:24px;min-height:0}.stage-editor .se-layout>aside,.stage-editor .se-layout>main{overflow:auto;min-width:0;padding-right:10px}.stage-editor [data-audio]{grid-template-columns:minmax(0,1fr)}.stage-editor input[type=file]{width:100%;font-size:20px}.stage-editor [data-layout]{margin:8px 0}.stage-editor .se-guides{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.stage-editor .se-guides label{margin:0;font-size:20px}.stage-editor .se-guides input{width:130px;font-size:22px}.stage-editor .se-guides label:last-child{grid-column:1/-1}.stage-editor .se-guides input[type=range]{width:100%}.stage-editor [data-status]{margin:0;position:static}.stage-editor details{margin-top:12px}.stage-editor summary{cursor:pointer}
+
+/* Stage editor: stage types, layer list and cube faces */
+.stage-editor [hidden]{display:none!important}.stage-editor fieldset{border:1px solid #3b4d66;border-radius:6px;margin:14px 0;padding:10px 14px;min-width:0}.stage-editor legend{padding:0 6px;color:#ffcf7a;font-weight:600}.stage-editor .se-layer{background:#172235;cursor:pointer}.stage-editor .se-layer.on{border-color:#f0f;box-shadow:0 0 0 2px #f0f6}.stage-editor .se-layer label,.stage-editor .se-face label{margin:6px 0;font-size:20px}.stage-editor .se-layer input[type=number],.stage-editor .se-face input[type=number]{width:120px}.stage-editor .se-row{display:flex;flex-wrap:wrap;gap:4px}.stage-editor .se-face{background:#172235}.stage-editor .se-guides label[hidden]{display:none}
+.stage-editor .se-object{background:#1d2333}.stage-editor .se-object input[type=number]{width:120px}
+
+/* Live combo counter (third hit on) with the combo limit meter: accumulated hit cost toward the forced knockdown at 101 */
+.nt-livecombo { display:flex; flex-direction:column; gap:4px; margin-top:4px; white-space:nowrap; }
+.nt-livecombo[hidden] { display:none; }
+.nt-side:nth-child(2) .nt-livecombo { align-items:flex-end; }
+.nt-livecount img { height:26px; image-rendering:pixelated; vertical-align:bottom; mix-blend-mode:lighten; }
+.nt-livecombo.ki2 .nt-livecount img { height:24px; image-rendering:auto; }
+.nt-livecount .sp { display:inline-block; width:.5em; }
+.nt-limit { display:block; width:200px; height:9px; border:2px solid #d8c487; background:#140c04cc; box-shadow:0 0 4px #000; }
+.nt-side:nth-child(2) .nt-limit { transform:scaleX(-1); }
+.nt-limit i { display:block; height:100%; width:0; background:linear-gradient(90deg,#5fd36a,#f2d14a 70%,#ff7a2a); transition:width .08s linear; }
+.nt-livecombo.near .nt-limit i { background:linear-gradient(90deg,#f2d14a,#ff4a2a); }
+.nt-livecombo.capped .nt-limit { border-color:#ff5a4a; box-shadow:0 0 6px #f43; }
+.nt-livecombo.ki1 .nt-limit { border-color:#b99ae6; }
+.nt-livecount { display:inline-block; align-self:flex-start; padding:3px 10px 2px; border-radius:4px; background:#000b; }
+.nt-side:nth-child(2) .nt-livecount { align-self:flex-end; }
+.nt-livecount img { height:34px; }
+.nt-livecombo.ki2 .nt-livecount img { height:30px; }
+/* Main menu top level and PLAY (mainmenu.js, cls main-options): no title, no box; large serif items over a faint rune
+ circle; the current item is gold between two gold rules. Submenus keep the boxed style. */
+.main-menu .main-options .mbox { background:none; border:0; box-shadow:none; width:auto; min-width:560px; max-height:none; padding:0; overflow:visible; position:relative; }
+.main-menu .main-options .mbox::before, .main-menu .main-options .mbox::after { content:""; position:absolute; left:50%; top:50%; border-radius:50%; pointer-events:none; z-index:-1; }
+.main-menu .main-options .mbox::before { width:640px; height:640px; margin:-320px 0 0 -320px; border:3px solid rgba(227,192,106,.55); box-shadow:0 0 30px rgba(110,50,220,.35), inset 0 0 0 34px rgba(0,0,0,0), inset 0 0 0 36px rgba(227,192,106,.25), inset 0 0 70px rgba(80,30,170,.35); }
+.main-menu .main-options .mbox::after { width:520px; height:520px; margin:-260px 0 0 -260px; border:2px dashed rgba(236,228,204,.18); animation:mm-spin 90s linear infinite; }
+@keyframes mm-spin { to { transform:rotate(360deg); } }
+.main-menu .main-options .mi { position:relative; margin:6px auto; padding:10px 54px; width:max-content; background:none; border-radius:0; font:italic 800 46px/1.15 "Bahnschrift","Arial Narrow","Segoe UI",sans-serif; letter-spacing:.04em; text-transform:uppercase; color:#ece4cc; text-shadow:0 2px 0 #5a4f3c, 0 3px 8px #000d, 0 0 18px rgba(110,50,220,.45); }
+.main-menu .main-options .mi[data-k] { margin-top:6px; }
+.main-menu .main-options .mi.on { color:#f6dc8c; font-size:54px; text-shadow:0 2px 0 #7a5a22, 0 0 16px rgba(179,32,31,.55), 0 3px 8px #000d; background:linear-gradient(90deg,transparent,#8c6a2e 18%,#f6dc8c 50%,#8c6a2e 82%,transparent) top/100% 2px no-repeat, linear-gradient(90deg,transparent,#8c6a2e 18%,#f6dc8c 50%,#8c6a2e 82%,transparent) bottom/100% 2px no-repeat; }
+.main-menu .main-options .mi.disabled { opacity:.35; }
+/* Main-menu submenus (mainmenu.js MainMenu.decorate): random KI2 select portrait on the left in a HUD ring, slanted
+ panel on the right: cyan italic title bar with the fighter's eyes, purple slanted rows, the current row gold; A / B legend. */
+.main-menu .menu.mm-sub { display:block; }
+.main-menu .mm-sub .mm-art { position:absolute; left:-70px; top:-30px; width:740px; height:900px; pointer-events:none; }
+.main-menu .mm-sub .mm-ring { position:absolute; left:40px; top:150px; width:640px; height:640px; border-radius:50%; border:3px solid rgba(227,192,106,.6); box-shadow:0 0 40px rgba(110,50,220,.4), inset 0 0 0 40px rgba(45,20,100,.45), inset 0 0 0 44px rgba(227,192,106,.3), inset 0 0 90px rgba(90,35,190,.4); }
+.main-menu .mm-sub .mm-ring::before { content:""; position:absolute; inset:0; border-radius:50%; background:url("../img/ui/ultratech.png") center/380px auto no-repeat; opacity:.2; }
+.main-menu .mm-sub .mm-ring::after { content:""; position:absolute; inset:-26px; border-radius:50%; border:6px solid transparent; border-top-color:rgba(179,32,31,.6); border-left-color:rgba(179,32,31,.25); animation:mm-spin 24s linear infinite; }
+.main-menu .mm-sub .mm-pic { position:absolute; left:50%; top:150px; background-repeat:no-repeat; background-position-x:0; image-rendering:auto; animation:mm-in .35s ease-out, mm-frames 2.6s steps(10,jump-none) infinite alternate; }
+@keyframes mm-frames { to { background-position-x:100%; } }
+@keyframes mm-in { from { opacity:0; transform:translateX(-30px); } to { opacity:1; transform:none; } }
+.main-menu .mm-sub .mbox { position:absolute; right:10px; top:100px; width:820px; max-height:calc(100% - 100px); min-width:0; padding:4px 40px 10px 70px; box-sizing:border-box; background:none; border:0; border-radius:0; box-shadow:none; overflow:visible; }
+.main-menu .menu .mi[hidden] { display:none; }
+.main-menu .mm-sub .mm-pager { margin:4px 30px 0 64px; text-align:center; font:italic 800 22px "Bahnschrift","Arial Narrow","Segoe UI",sans-serif; letter-spacing:.08em; color:#c9bc9c; }
+.main-menu .mm-sub .mm-pager[hidden] { display:none; }
+.mm-pager button { display:inline-flex; align-items:center; gap:.4em; vertical-align:middle;
+  pointer-events:auto; cursor:pointer; padding:2px 10px; border:0; background:none; color:#f6dc8c; font:inherit; }
+.mm-pager button:disabled { color:#5a4f3c; cursor:default; }
+.mm-pager button:enabled:hover { color:#fff3c4; }
+.mm-pager button:focus-visible { outline:2px solid #f6dc8c; outline-offset:2px; }
+.main-menu .mm-sub .mt { position:relative; isolation:isolate; overflow:hidden; white-space:nowrap; margin:0 0 26px -30px; padding:16px 44px; height:96px; box-sizing:border-box; text-align:left; font:italic 800 64px/64px "Bahnschrift","Arial Narrow","Segoe UI",sans-serif; letter-spacing:.06em; color:#ece4cc; text-shadow:0 -1px 0 #fffaf0, 0 2px 0 #8f826a, 0 3px 0 #3a2c18, 0 0 14px rgba(110,50,220,.6); }
+.main-menu .mm-sub .mt::before { content:""; position:absolute; inset:0 18px; z-index:-2; transform:skewX(-22deg); border:3px solid #e3c06a; background:linear-gradient(90deg,#2a1268f2,#12082ee6); box-shadow:0 0 18px rgba(110,50,220,.5), inset 0 0 0 2px #7a5a22, inset 0 0 24px rgba(90,35,190,.45); }
+.main-menu .mm-sub .mi { position:relative; isolation:isolate; margin:12px 30px 12px 64px; padding:6px 56px; text-align:left; background:none; border-radius:0; font:italic 800 36px/1.15 "Bahnschrift","Arial Narrow","Segoe UI",sans-serif; letter-spacing:.03em; text-transform:uppercase; color:#ece4cc; text-shadow:0 2px 4px #000c; }
+.main-menu .mm-sub .mi::before { content:""; position:absolute; inset:0; z-index:-1; transform:skewX(-22deg); border:2px solid #8c6a2e; background:linear-gradient(90deg,#3b1a86f2,#1d0c4acc); }
+.main-menu .mm-sub .mi::after { content:""; position:absolute; left:-58px; top:50%; width:40px; height:18px; margin-top:-9px; border-left:3px solid #8c6a2e; background:linear-gradient(#8c6a2e,#8c6a2e) center/100% 2px no-repeat; }
+.main-menu .mm-sub .mi.on { color:#f6dc8c; text-shadow:0 0 10px rgba(246,220,140,.5), 0 2px 4px #000c; }
+.main-menu .mm-sub .mi.on::before { border:3px solid #f6dc8c; background:linear-gradient(90deg,#9a1d1ef2,#3e0a12d9); box-shadow:0 0 18px rgba(179,32,31,.6), inset 0 0 0 1px #7a5a22, inset 0 0 14px rgba(246,220,140,.2); }
+.main-menu .mm-sub .mi.on::after { border-left-color:#f6dc8c; background-image:linear-gradient(#f6dc8c,#f6dc8c); }
+.main-menu .mm-sub .mi.disabled { opacity:.4; }
+/* Main-menu screens show no description text inline: subtitles and item descriptions open with X (MainMenu.infoText). */
+.main-menu .menu:not(.records-view) .menu-subtitle, .main-menu .menu .menu-desc { display:none; }
+.main-menu .mm-sub .menu-subtitle, .main-menu .mm-sub .menu-desc { text-align:left; margin:0 30px 16px 60px; font-size:20px; color:#c9bc9c; }
+.main-menu .mm-foot { position:absolute; right:30px; bottom:-78px; display:flex; gap:44px; font:italic 800 28px "Bahnschrift","Arial Narrow","Segoe UI",sans-serif; color:#ece4cc; letter-spacing:.04em; }
+.main-menu .mm-foot b { display:inline-block; width:40px; height:40px; margin-right:14px; border-radius:50%; font:700 24px/40px "Segoe UI",sans-serif; text-align:center; vertical-align:middle; font-style:normal; box-shadow:inset 0 -3px 0 rgba(0,0,0,.35), 0 0 0 2px rgba(255,255,255,.25); }
+.main-menu .mm-foot b.a { background:#3fae3a; } .main-menu .mm-foot b.b { background:#d6262d; }
+
+/* Settings > Display > Brightness calibration (options.js calibrate) */
+.main-menu .bright-cal { position:absolute; top:0; bottom:0; left:240px; right:240px; z-index:60; background:#000; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:34px; color:#ece4cc; font:italic 800 30px "Bahnschrift","Arial Narrow","Segoe UI",sans-serif; text-align:center; }
+.bright-cal .bc-title { font-size:64px; letter-spacing:.06em; }
+.bright-cal .bc-logos { display:flex; gap:120px; align-items:center; }
+.bright-cal .bc-logos img { width:300px; }
+.bright-cal .bc-dim { filter:brightness(.1); }   /* white ~8/255 after the default 110% + High contrast: barely visible */
+.bright-cal .bc-ref { filter:brightness(.3); }
+.bright-cal .bc-text { margin:0; max-width:1000px; font:400 28px/1.4 "Segoe UI",sans-serif; color:#c9bc9c; } .bright-cal .bc-text b { color:#f6dc8c; }
+.bright-cal .bc-value { font-size:48px; color:#f6dc8c; }
+.bright-cal .bc-keys { display:flex; gap:60px; font-size:26px; color:#c9bc9c; }
+
+/* Settings > Accessibility > High-Visibility HUD (access.js toggles #stage.hud-hivis) */
+#stage.hud-hivis .nt-health, #stage.hud-hivis .nt-super, #stage.hud-hivis .nt-meter, #stage.hud-hivis .hud .bar { outline:3px solid #fff; box-shadow:0 0 0 6px #000; }
+#stage.hud-hivis .nt-side, #stage.hud-hivis .nt-banner, #stage.hud-hivis .nt-combo, #stage.hud-hivis .nt-livecombo, #stage.hud-hivis .nt-livecount, #stage.hud-hivis .hud .nm, #stage.hud-hivis .hud .clock, #stage.hud-hivis .nt-alert { color:#fff; text-shadow:-2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000, 0 0 8px #000; }
+#stage.hud-hivis .nt-combo, #stage.hud-hivis .nt-livecombo, #stage.hud-hivis .nt-banner { background:#000c; border-radius:6px; padding:2px 10px; }
+#stage.hud-hivis .nt-pips b, #stage.hud-hivis .hud .pips b { outline:2px solid #fff; }
+
+/* Projectile pass-through marker (js/data/projectile-pass.js): white Endokuken ball + "!" */
+.pp-icon { display:inline-flex; align-items:center; gap:.05em; vertical-align:middle; filter:drop-shadow(1px 1px 0 #000) drop-shadow(0 0 3px #000c); }
+.pp-icon i { display:block; width:1.6em; height:.92em; background:#fff; -webkit-mask:url(../img/ui/projectile-pass.png) center/contain no-repeat; mask:url(../img/ui/projectile-pass.png) center/contain no-repeat; }
+.pp-icon b { font:900 .95em/1 Impact, "Arial Black", sans-serif; color:#fff; }
+.cl-mname .pp-icon { font-size:1.05em; margin-left:.3em; }
+.cl-flag .pp-icon { font-size:1em; margin-right:.2em; }
+/* Command List help page (X) */
+.cl-help { flex:1; min-height:0; width:100cqw; box-sizing:border-box; padding:1.6cqh 6cqw .5cqh; display:block; overflow-x:hidden; overflow-y:auto; scrollbar-width:thin; scrollbar-color:#f4c54a55 transparent;
+  font:min(2.7cqh,2.1cqw)/1.4 system-ui, sans-serif; color:#eee; }
+.cl-help section { min-width:0; }
+.cl-help h3 { display:none; margin:0 0 .45em; font:min(3.6cqh,2.9cqw) Impact, "Arial Narrow", sans-serif; color:#f4c54a; letter-spacing:.06em; text-shadow:2px 2px 0 #000; }
+.cl-help p { margin:0 0 .65em; } .cl-help b { color:#f4c54a; }
+.clh-row { display:flex; align-items:center; gap:.9em; margin:0 0 .5em; }
+.clh-row > span:last-child { flex:1; min-width:0; }
+.clh-icon { flex:0 0 5.6em; display:flex; align-items:center; gap:.15em; }
+.clh-icon .mi-btn, .clh-icon .mi-arr { width:1.55em; height:1.55em; flex:0 0 auto; }
+.clh-icon .mi-tag { font-size:.75em; }
+.clh-icon .pp-icon { font-size:1.2em; }
+.clh-em { font-style:normal; font-size:.7em; color:#9fe0ff; border:1px solid #9fe0ff; border-radius:3px; padding:.05em .35em; letter-spacing:.08em; }
+.clh-rule { display:block; width:1.5em; height:1.5em; background:#3ddc5a; -webkit-mask:var(--icon) center/contain no-repeat; mask:var(--icon) center/contain no-repeat; }
+.clh-rule.parry { --icon:url(../img/hud/parry.png); } .clh-rule.throw { --icon:url(../img/hud/throw.png); }
+
+/* match HUD: the projectile warning above the health bar at the clock end, beside KI2's parry / throw icons, on the
+   fighter a projectile is coming at and only while it is out: white = a move passes through it, yellow = only sometimes,
+   red = nothing does (native-test.js, KIProjectilePass.warning). */
+.nt-pass { position:absolute; top:6px; right:0; font-size:30px; pointer-events:none; --warn:#fff; }
+.nt-side:nth-child(2) .nt-pass { right:auto; left:0; }
+.nt-pass.beside-rules { right:84px; } .nt-side:nth-child(2) .nt-pass.beside-rules { left:84px; }
+.nt-pass[hidden] { display:none; }
+.nt-pass.warn-white { --warn:#fff; } .nt-pass.warn-yellow { --warn:#ffd21a; } .nt-pass.warn-red { --warn:#ff2a1f; }
+.nt-pass i { background:var(--warn); } .nt-pass b { color:var(--warn); }
+.nt-pass[class*=warn-] { animation:pp-warn .4s steps(1) infinite; }
+@keyframes pp-warn { 50% { opacity:.2; } }
+.pp-icon b { background:none !important; }
+/* Reduce Flashing: a steady colour instead of the blink */
+.nt-pass.steady { animation:none !important; }
+
+/* Bosses that heal (CPU KI1 Eyedol / KI2 Gargos, native-test.js regenHUD): a green heart "+" in the icon row above the
+   health bar, the remaining health boils, and a heal pulses the heart and glows the regained part of the bar. */
+.nt-regen { position:absolute; top:4px; right:var(--off,0px); width:38px; height:38px; pointer-events:none; filter:drop-shadow(0 0 4px #3ddc5a88) drop-shadow(1px 2px 1px #000); }
+.nt-side:nth-child(2) .nt-regen { right:auto; left:var(--off,0px); }
+.nt-regen[hidden], .nt-boil[hidden], .nt-heal-glow[hidden] { display:none; }
+.nt-regen svg { display:block; width:100%; height:100%; overflow:visible; }
+.nt-regen .h { fill:#3ddc5a; stroke:#0b3a14; stroke-width:1.2; } .nt-regen .p { fill:#fff; }
+.nt-regen.healing { animation:regen-pulse .3s ease-in-out infinite alternate; }
+.nt-regen.healing .h { fill:#8dff9e; }
+.nt-regen.steady.healing { animation:none; transform:scale(1.15); }
+@keyframes regen-pulse { from { transform:scale(1); } to { transform:scale(1.3); filter:drop-shadow(0 0 10px #6fff86) drop-shadow(1px 2px 1px #000); } }
+.nt-boil { position:absolute; left:0; top:0; bottom:0; z-index:2; overflow:hidden; pointer-events:none; mix-blend-mode:screen; animation:boil-heat .23s ease-in-out infinite alternate;
+  background:linear-gradient(transparent 55%,rgba(255,230,120,.22)); }
+.nt-boil::before, .nt-boil::after { content:""; position:absolute; inset:0; background-repeat:repeat; }
+.nt-boil::before { background-image:radial-gradient(circle at 30% 60%,rgba(255,255,230,.12) 0 2.6px,rgba(255,255,225,.85) 3.2px 4.2px,transparent 5px),
+  radial-gradient(circle at 72% 35%,rgba(255,255,255,.9) 0 1.4px,rgba(255,250,200,.35) 2.2px,transparent 3px);
+  background-size:23px 15px,37px 15px; animation:boil-rise 1s linear infinite; }
+.nt-boil::after { background-image:radial-gradient(circle at 50% 50%,rgba(255,255,255,.15) 0 4.4px,rgba(255,255,235,.8) 5px 6px,transparent 6.8px),
+  radial-gradient(circle at 46% 44%,rgba(255,255,255,.9) 0 1.2px,transparent 1.8px);
+  background-size:41px 26px,41px 26px; background-position:11px 0,11px 0; animation:boil-rise2 1.6s linear infinite,boil-pop .8s steps(2) infinite; }
+@keyframes boil-rise { from { background-position:0 0,9px 4px; } 50% { background-position:2px -7.5px,7px -3.5px; } to { background-position:0 -15px,9px -11px; } }
+@keyframes boil-rise2 { from { background-position:11px 0,11px 0; } 50% { background-position:14px -13px,14px -13px; } to { background-position:11px -26px,11px -26px; } }
+@keyframes boil-pop { from { opacity:1; } to { opacity:.45; } }
+@keyframes boil-heat { from { opacity:.7; } to { opacity:1; } }
+.nt-boil.steady::before { animation-duration:3s; } .nt-boil.steady::after { animation:boil-rise2 4.8s linear infinite; }
+.nt-boil.steady { animation:none; opacity:.85; }
+.nt-heal-glow { position:absolute; top:-3px; bottom:-3px; z-index:3; pointer-events:none; border-radius:2px; mix-blend-mode:screen;
+  background:linear-gradient(#e2ffe7,#5dff7a 45%,#1fbf3a); box-shadow:0 0 10px 3px #5dff7a,inset 0 0 3px #fff; }
+.clh-regen { display:block; width:1.6em; height:1.6em; } .clh-regen svg { display:block; width:100%; height:100%; }
+
+/* developer console (js/ui/dev-console.js): ` / ~ while Developer Options are unlocked */
+.dev-console { position:fixed; left:0; right:0; top:0; height:42vh; z-index:10000; display:flex; flex-direction:column; background:rgba(4,8,6,.9);
+  border-bottom:2px solid #3ddc5a; box-shadow:0 6px 24px #000; font:14px/1.45 Consolas,"Cascadia Mono",monospace; color:#c8f5d0; }
+.dev-console[hidden] { display:none; }
+.dev-console .dc-log { flex:1; overflow-y:auto; padding:8px 12px; white-space:pre-wrap; scrollbar-width:thin; }
+.dev-console .dc-out.cmd { color:#fff; } .dev-console .dc-out.err { color:#ff7a6a; } .dev-console .dc-out.dim { color:#7fae88; }
+.dev-console .dc-line { display:flex; gap:8px; align-items:center; padding:6px 12px; border-top:1px solid #3ddc5a55; }
+.dev-console .dc-line span { color:#3ddc5a; }
+.dev-console input { flex:1; background:none; border:0; outline:0; color:#fff; font:inherit; caret-color:#3ddc5a; }
+.dev-console .dc-line { align-self:stretch; width:auto; margin:0; justify-content:flex-start; text-align:left; }
+.dev-console { align-items:stretch; }
+.dev-console .dc-help { display:grid; grid-template-columns:minmax(16em,22em) 1fr; gap:0 1.2em; }
+.dev-console .dc-help b { color:#fff; font-weight:400; }
+/* Online Matches > Arcade Netplay: one-line text entry (js/ui/online-matches.js) */
+.online-edit { pointer-events:auto; position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); z-index:30; width:min(760px,86vw); padding:22px 26px 14px;
+  background:rgba(14,6,24,.96); border:2px solid #b48be0; box-shadow:0 0 0 4px rgba(0,0,0,.6),0 0 40px rgba(150,90,220,.45); font:20px/1.4 "Segoe UI",sans-serif; color:#e8dcf4; }
+.online-edit label { display:flex; flex-direction:column; gap:10px; align-items:stretch; }
+.online-edit input { font:22px/1.3 Consolas,monospace; color:#fff; background:#05020a; border:1px solid #6d4f92; padding:8px 10px; outline:none; }
+.online-edit input:focus { border-color:#d9b8ff; }
+.online-edit p { margin:10px 0 0; font-size:15px; color:#a995c0; text-align:center; }
+.online-edit.bad input { border-color:#ff5a5a; animation:online-shake .25s; }
+@keyframes online-shake { 25%{transform:translateX(-6px)} 75%{transform:translateX(6px)} }
+.main-menu .mm-foot button { pointer-events:auto; cursor:pointer; user-select:none; transition:transform .08s, filter .08s; }
+.main-menu .mm-foot button:hover { filter:brightness(1.25); } .main-menu .mm-foot button:active { transform:scale(.94); }
+.main-menu .mm-sub .mbox { pointer-events:auto; }
+/* Arcade Netplay: the < game > row a little smaller so the long name stays inside its box */
+.main-menu .mm-sub.online-netplay .mm-list .mi:first-child { font-size:35px; white-space:nowrap; }
+/* Ultratech Labs keycards along the bottom of the top-level main menu (mainmenu.js labKeys) */
+.main-menu .lab-keys { position:absolute; left:50%; bottom:22px; transform:translateX(-50%); display:flex; flex-wrap:wrap; justify-content:center; gap:10px 26px; width:max-content; z-index:3; pointer-events:none; }
+.main-menu .lab-keys-caption { flex-basis:100%; margin:0; text-align:center; font:italic 700 17px "Bahnschrift","Segoe UI",sans-serif; letter-spacing:.06em; color:#bfb3cf; text-shadow:0 2px 3px #000; }
+.main-menu .lab-keys.denied .lab-keys-caption { color:#ff6a6a; }
+.main-menu .lab-keys[hidden] { display:none; }
+.main-menu .lab-key { width:132px; height:71px; position:relative; }
+.main-menu .lab-key img { width:100%; height:100%; display:block; transition:filter .3s, opacity .3s, transform .3s; }
+.main-menu .lab-key:not(.owned) img { filter:brightness(0) contrast(1); opacity:.28; }
+.main-menu .lab-key:not(.owned)::after { content:""; position:absolute; inset:-5px; border:2px dashed rgba(236,228,204,.35); border-radius:8px; }
+.main-menu .lab-key.owned img { filter:drop-shadow(0 4px 6px rgba(0,0,0,.7)) drop-shadow(0 0 8px rgba(110,50,220,.35)); }
+.main-menu .lab-keys.open .lab-key.owned img { filter:drop-shadow(0 4px 6px rgba(0,0,0,.7)) drop-shadow(0 0 12px rgba(246,220,140,.55)); }
+.main-menu .lab-key.fresh img { animation:lab-swipe .9s cubic-bezier(.2,.9,.3,1.2) both; }
+@keyframes lab-swipe { 0% { transform:translateY(60px) rotate(-8deg); opacity:0; } 70% { transform:translateY(-6px) rotate(1deg); opacity:1; } 100% { transform:none; } }
+.main-menu .lab-keys.denied .lab-key:not(.owned)::after { border-color:#ff3b3b; box-shadow:0 0 14px rgba(255,40,40,.6); animation:lab-denied .5s; }
+.main-menu .lab-keys.denied { animation:lab-shake .4s; }
+@keyframes lab-denied { 0%,50% { opacity:1; } 25%,75% { opacity:.3; } }
+@keyframes lab-shake { 20% { transform:translateX(calc(-50% - 8px)); } 40% { transform:translateX(calc(-50% + 8px)); } 60% { transform:translateX(calc(-50% - 5px)); } 80% { transform:translateX(calc(-50% + 3px)); } }
+.main-menu .main-options .mi.locked { opacity:.55; }
+.main-menu .main-options .mi.locked::before { content:"🔒"; position:absolute; left:2px; top:50%; transform:translateY(-50%); font-size:28px; font-style:normal; filter:grayscale(.3); }
+/* Top-level / PLAY menu: the ring sits higher so it clears the Ultratech keycards along the bottom (ring
+   centre 610 = middle of 262..958), and the items are smaller so every row fits inside the ring */
+.main-menu .menu.main-options { bottom:122px; }
+.main-menu .main-options .mi { font-size:38px; padding:8px 48px; }
+.main-menu .main-options .mi[data-k] { margin-top:4px; margin-bottom:4px; }
+.main-menu .main-options .mi.on { font-size:44px; }
+.main-menu .main-options .mi[data-k="3"], .main-menu .main-options .mi[data-k="6"] { margin-top:4px; }
+/* DEVELOPER on the top-level menu: a glitched restricted-access warning (mainmenu.js .forbidden). Red text with
+   scanlines, a red / cyan split, a ⚠, and every few seconds a short glitch (slip, slice, flicker). .steady (Reduce
+   Flashing) keeps the look without any motion or flicker. */
+.main-menu .main-options .mi.forbidden { color:#ff4436; letter-spacing:.05em; padding-right:60px;
+  text-shadow:-2px 0 rgba(0,229,255,.35), 2px 0 rgba(255,0,60,.45), 0 0 12px rgba(255,30,30,.55), 0 2px 4px #000c;
+  -webkit-mask-image:repeating-linear-gradient(0deg,#000 0 2px,rgba(0,0,0,.62) 2px 4px); mask-image:repeating-linear-gradient(0deg,#000 0 2px,rgba(0,0,0,.62) 2px 4px);
+  animation:dev-glitch 3.4s steps(1) infinite; }
+.main-menu .main-options .mi.forbidden::before { content:"⚠"; position:absolute; left:4px; top:50%; transform:translateY(-52%); font:normal 700 30px "Segoe UI Symbol","Segoe UI",sans-serif; color:#ffcc33; text-shadow:0 0 8px rgba(255,60,0,.7); }
+.main-menu .main-options .mi.forbidden.on { color:#ff5a48; background:linear-gradient(90deg,transparent,#7a0d0d 18%,#ff3a3a 50%,#7a0d0d 82%,transparent) top/100% 2px no-repeat, linear-gradient(90deg,transparent,#7a0d0d 18%,#ff3a3a 50%,#7a0d0d 82%,transparent) bottom/100% 2px no-repeat;
+  text-shadow:-2px 0 rgba(0,229,255,.45), 2px 0 rgba(255,0,60,.6), 0 0 18px rgba(255,30,30,.75), 0 2px 4px #000c; }
+.main-menu .main-options .mi.forbidden.steady { animation:none; }
+@keyframes dev-glitch {
+  0%, 86% { transform:none; clip-path:none; opacity:1; }
+  87% { transform:translateX(-5px) skewX(-12deg); text-shadow:-5px 0 rgba(0,229,255,.6), 5px 0 rgba(255,0,60,.8), 0 0 12px rgba(255,30,30,.5); }
+  89% { transform:translateX(4px); clip-path:inset(28% 0 38% 0); }
+  91% { transform:translateX(-2px); clip-path:inset(0 0 55% 0); }
+  93% { transform:none; clip-path:none; opacity:.55; }
+  94% { opacity:1; }
+  97% { transform:translateX(2px) skewX(6deg); }
+  98% { transform:none; } }
+
+/* Ultratech subject dossier around the submenu fighter (js/ui/menu-dossier.js). Positions are in .mm-art
+   space: x 70 is the screen's left edge at 4:3, x 680 is where the menu panel starts. */
+.main-menu .mm-sub .mm-dossier { position:absolute; inset:0; pointer-events:none; z-index:2; }
+.main-menu .mm-sub .dz { position:absolute; box-sizing:border-box; padding:9px 14px 11px; border:1px solid rgba(120,220,255,.55); border-left:4px solid #6fd8ff;
+  background:repeating-linear-gradient(0deg,rgba(120,220,255,.05) 0 1px,transparent 1px 4px),linear-gradient(180deg,rgba(14,26,40,.88),rgba(8,14,24,.82));
+  box-shadow:0 0 18px rgba(80,190,255,.25), inset 0 0 22px rgba(80,190,255,.08); color:#cfefff; font:600 17px/1.3 "Bahnschrift","Arial Narrow","Segoe UI",sans-serif; letter-spacing:.04em;
+  opacity:0; animation:dz-in .5s ease-out forwards, dz-bob 5s ease-in-out infinite alternate; }
+.main-menu .mm-sub .dz-pin { position:absolute; width:9px; height:9px; border-radius:50%; background:#6fd8ff; box-shadow:0 0 10px #6fd8ff; }
+.main-menu .mm-sub .dz-id { left:84px; top:0; width:340px; animation-delay:.15s,.15s; }       .main-menu .mm-sub .dz-id .dz-pin { right:30px; bottom:-14px; }
+.main-menu .mm-sub .dz-status { left:440px; top:30px; width:236px; animation-delay:.35s,1.1s; } .main-menu .mm-sub .dz-status .dz-pin { left:40px; bottom:-14px; }
+.main-menu .mm-sub .dz-moves { left:84px; top:640px; width:250px; animation-delay:.55s,2.2s; }  .main-menu .mm-sub .dz-moves .dz-pin { right:40px; top:-14px; }
+.main-menu .mm-sub .dz-note { left:356px; top:600px; width:320px; animation-delay:.75s,.6s; }  .main-menu .mm-sub .dz-note .dz-pin { left:40px; top:-14px; }
+.main-menu .mm-sub .dz-tag { font-size:12px; letter-spacing:.18em; color:#6fd8ff; }
+.main-menu .mm-sub .dz-name { font:italic 800 42px/1.05 "Bahnschrift","Arial Narrow","Segoe UI",sans-serif; color:#f2fbff; letter-spacing:.05em; text-shadow:0 0 12px rgba(111,216,255,.6); white-space:nowrap; }
+.main-menu .mm-sub .dz-line { font-size:15px; color:#9fd9f0; }
+.main-menu .mm-sub .dz-k { font-size:12px; letter-spacing:.2em; color:#6fd8ff; margin-top:5px; }
+.main-menu .mm-sub .dz-k:first-of-type { margin-top:0; }
+.main-menu .mm-sub .dz-st { font:800 19px/1.2 "Bahnschrift",sans-serif; letter-spacing:.08em; }
+.main-menu .mm-sub .dz-st.alive { color:#7dffb0; text-shadow:0 0 8px #2bff8a88; } .main-menu .mm-sub .dz-st.dead { color:#9aa4ad; }
+.main-menu .mm-sub .dz-st.asset { color:#6fd8ff; } .main-menu .mm-sub .dz-st.none { color:#ffcf5a; }
+.main-menu .mm-sub .dz-st.anomaly { color:#c86bff; text-shadow:0 0 8px #c86bffaa; animation:dz-glitch 3.2s steps(1) infinite; }
+.main-menu .mm-sub .dz-threat { display:flex; gap:5px; margin:3px 0 2px; } .main-menu .mm-sub .dz-threat b { flex:1; height:9px; background:rgba(111,216,255,.15); border:1px solid rgba(111,216,255,.4); }
+.main-menu .mm-sub .dz-threat b.on { background:#ff5a4a; border-color:#ff8a7a; box-shadow:0 0 8px #ff5a4a; }
+.main-menu .mm-sub .dz-tl { font-size:14px; letter-spacing:.14em; color:#ffb0a8; }
+.main-menu .mm-sub .dz-m { font-size:17px; color:#eaf8ff; } .main-menu .mm-sub .dz-m::before { content:"▸ "; color:#6fd8ff; }
+.main-menu .mm-sub .dz-none { font-size:16px; letter-spacing:.14em; color:#ffcf5a; }
+.main-menu .mm-sub .dz-text { font-size:15px; line-height:1.3; color:#cfe6f0; font-style:italic; }
+.main-menu .mm-sub .dz-stamp { position:absolute; right:10px; top:6px; padding:1px 8px; border:2px solid #ff5a4a; color:#ff5a4a; font:800 12px/1.3 "Bahnschrift",sans-serif; letter-spacing:.2em; transform:rotate(6deg); opacity:.8; }
+@keyframes dz-in { from { opacity:0; transform:translateY(14px) scale(.96); filter:brightness(2.2); } to { opacity:1; transform:none; filter:none; } }
+@keyframes dz-bob { from { translate:0 -5px; } to { translate:0 6px; } }
+@keyframes dz-glitch { 0%,88%,100% { transform:none; opacity:1; } 90% { transform:translateX(3px) skewX(-12deg); opacity:.6; } 93% { transform:translateX(-2px); opacity:1; } }
+
+/* Timestream anomalies on the submenu (menu-dossier.js status anomaly / ancient; mainmenu.js decorate) */
+.main-menu .mm-sub .mm-art.anomaly .mm-ghost { mix-blend-mode:screen; opacity:0; pointer-events:none; }
+.main-menu .mm-sub .mm-art.anomaly .mm-ghost.red { filter:brightness(.9) sepia(1) saturate(9) hue-rotate(-50deg); }
+.main-menu .mm-sub .mm-art.anomaly .mm-ghost.cyan { filter:brightness(.9) sepia(1) saturate(9) hue-rotate(150deg); }
+@keyframes mm-tear-red { 0%,71%,79%,93%,100% { opacity:0; translate:0 0; clip-path:none; }
+  72% { opacity:.75; translate:-14px 0; clip-path:inset(18% 0 58% 0); } 74% { opacity:.6; translate:10px 0; clip-path:inset(46% 0 30% 0); }
+  76% { opacity:.7; translate:-6px 0; clip-path:inset(0 0 0 0); } 94% { opacity:.5; translate:-8px 0; clip-path:inset(62% 0 12% 0); } }
+@keyframes mm-tear-cyan { 0%,71%,79%,93%,100% { opacity:0; translate:0 0; clip-path:none; }
+  72% { opacity:.7; translate:12px 0; clip-path:inset(30% 0 44% 0); } 75% { opacity:.6; translate:-9px 0; clip-path:inset(8% 0 76% 0); }
+  77% { opacity:.65; translate:7px 0; clip-path:inset(0 0 0 0); } 95% { opacity:.5; translate:9px 0; clip-path:inset(70% 0 6% 0); } }
+.main-menu .mm-sub .mm-art.anomaly .mm-pic:not(.mm-ghost) { filter:drop-shadow(-3px 0 0 rgba(255,40,80,.35)) drop-shadow(3px 0 0 rgba(40,230,255,.35)); }
+.main-menu .mm-sub .mm-dossier.anomaly .dz { border-left-color:#c86bff; box-shadow:0 0 18px rgba(200,107,255,.3), inset 0 0 22px rgba(200,107,255,.1);
+  animation:dz-in .5s ease-out forwards, dz-bob 5s ease-in-out infinite alternate, dz-jitter 3.7s steps(1) infinite; }
+.main-menu .mm-sub .mm-dossier.anomaly .dz-name, .main-menu .mm-sub .mm-dossier.anomaly .dz-st { text-shadow:-2px 0 rgba(255,40,80,.8), 2px 0 rgba(40,230,255,.8); }
+@keyframes dz-jitter { 0%,71%,80%,93%,97%,100% { transform:none; clip-path:none; } 72% { transform:translateX(-6px) skewX(-8deg); clip-path:inset(20% 0 40% 0); }
+  74% { transform:translateX(5px); } 77% { transform:translateX(-2px) skewX(6deg); clip-path:inset(0 0 55% 0); } 94% { transform:translateX(4px); clip-path:inset(50% 0 0 0); } }
+/* keep each card's own entrance delay (the shorthand above resets it) */
+.main-menu .mm-sub .mm-dossier.anomaly .dz-id { animation-delay:.15s,.15s,0s; } .main-menu .mm-sub .mm-dossier.anomaly .dz-status { animation-delay:.35s,1.1s,.4s; }
+.main-menu .mm-sub .mm-dossier.anomaly .dz-moves { animation-delay:.55s,2.2s,.9s; } .main-menu .mm-sub .mm-dossier.anomaly .dz-note { animation-delay:.75s,.6s,1.3s; }
+/* Reduce Flashing: the tears stay (small, no screen flash) but the ghost copies are dimmer */
+.main-menu .mm-sub .mm-art.anomaly.steady .mm-ghost.red { filter:brightness(.45) sepia(1) saturate(9) hue-rotate(-50deg); }
+.main-menu .mm-sub .mm-art.anomaly.steady .mm-ghost.cyan { filter:brightness(.45) sepia(1) saturate(9) hue-rotate(150deg); }
+
+/* Section backdrops: every top-level section's submenus draw a blueprint grid with a slow scan
+   sweep, each in its own colours, so Play, Options, The Vault, Ultratech Labs and Developer look different.
+   --a: grid / accent rgb, --bar: row fill, --edge: row border, --hi: highlight rgb, --hibar: highlighted row fill,
+   --bg: backdrop centre, --bg2: backdrop edge, --ink: text */
+.main-menu .menu.sec-play, .main-menu:has(.menu.sec-play) .video-info { --a:90,170,255;  --bar:#123a78f2,#071a3ccc; --edge:#3a6fb8; --hi:150,215,255; --hibar:#1c5fb8f2,#0a2654d9; --bg:#0b2448e6; --bg2:#030a18f7; --ink:#dceaff; }
+.main-menu .menu.sec-options, .main-menu:has(.menu.sec-options) .video-info { --a:185,160,255; --bar:#33246ef2,#140c38cc; --edge:#6a58b0; --hi:220,200,255; --hibar:#5a3fb8f2,#241452d9; --bg:#22184ae6; --bg2:#08061af7; --ink:#ece6ff; }
+.main-menu .menu.sec-vault, .main-menu:has(.menu.sec-vault) .video-info { --a:255,190,80;  --bar:#5a3a0ef2,#26180acc; --edge:#a07a32; --hi:255,220,130; --hibar:#9a6a14f2,#3e2808d9; --bg:#3a2608e6; --bg2:#0e0803f7; --ink:#fff1d6; }
+.main-menu .menu.sec-lab, .main-menu:has(.menu.sec-lab) .video-info { --a:70,230,210;  --bar:#0e4f4af2,#062624cc; --edge:#2f8a7e; --hi:140,255,200; --hibar:#127a5cf2,#06302ad9; --bg:#0b3a3ae6; --bg2:#020a0df7; --ink:#d8f3ee; }
+.main-menu .menu.sec-dev, .main-menu:has(.menu.sec-dev) .video-info { --a:255,60,60;   --bar:#5a0e12f2,#24060acc; --edge:#9a2a2e; --hi:255,150,140; --hibar:#b0141cf2,#48060ad9; --bg:#3a080ce6; --bg2:#0e0204f7; --ink:#ffe2e0; }
+.main-menu .menu.sec .sec-bg { position:absolute; inset:-1500px; z-index:-1; pointer-events:none;   /* the menu box is not full-screen: reach past every edge (the game view clips it) */
+ background:linear-gradient(rgba(var(--a),.07) 2px,transparent 2px) 0 0/80px 80px, linear-gradient(90deg,rgba(var(--a),.07) 2px,transparent 2px) 0 0/80px 80px,
+  linear-gradient(rgba(var(--a),.035) 1px,transparent 1px) 0 0/16px 16px, linear-gradient(90deg,rgba(var(--a),.035) 1px,transparent 1px) 0 0/16px 16px,
+  radial-gradient(ellipse at 35% 50%,var(--bg),var(--bg2) 75%); }
+.main-menu .menu.sec .sec-bg::after { content:""; position:absolute; left:0; right:0; height:140px; top:-140px; background:linear-gradient(transparent,rgba(var(--a),.09) 70%,rgba(var(--a),.22) 100%); animation:lab-sweep 5s linear infinite; }
+@keyframes lab-sweep { to { top:100%; } }
+.main-menu .mm-sub.sec .mm-ring { border-color:rgba(var(--a),.6); box-shadow:0 0 40px rgba(var(--a),.35), inset 0 0 0 40px rgba(var(--a),.12), inset 0 0 0 44px rgba(var(--a),.3), inset 0 0 90px rgba(var(--a),.3); }
+.main-menu .mm-sub.sec .mm-ring::after { border-top-color:rgba(var(--hi),.6); border-left-color:rgba(var(--hi),.22); }
+.main-menu .mm-sub.sec .mt { color:var(--ink); text-shadow:0 -1px 0 #fff, 0 2px 0 rgba(var(--a),.5), 0 3px 0 #0008, 0 0 14px rgba(var(--a),.6); }
+.main-menu .mm-sub.sec .mt::before { border-color:rgb(var(--hi)); background:linear-gradient(90deg,var(--bar)); box-shadow:0 0 18px rgba(var(--a),.5), inset 0 0 0 2px var(--edge), inset 0 0 24px rgba(var(--a),.4); }
+.main-menu .mm-sub.sec .mi { color:var(--ink); }
+.main-menu .mm-sub.sec .mi::before { border-color:var(--edge); background:linear-gradient(90deg,var(--bar)); }
+.main-menu .mm-sub.sec .mi::after { border-left-color:var(--edge); background-image:linear-gradient(var(--edge),var(--edge)); }
+.main-menu .mm-sub.sec .mi.on { color:rgb(var(--hi)); text-shadow:0 0 10px rgba(var(--hi),.55), 0 2px 4px #000c; }
+.main-menu .mm-sub.sec .mi.on::before { border-color:rgb(var(--hi)); background:linear-gradient(90deg,var(--hibar)); box-shadow:0 0 18px rgba(var(--hi),.55), inset 0 0 0 1px var(--edge), inset 0 0 14px rgba(var(--hi),.2); }
+.main-menu .mm-sub.sec .mi.on::after { border-left-color:rgb(var(--hi)); background-image:linear-gradient(rgb(var(--hi)),rgb(var(--hi))); }
+.main-menu .mm-sub.sec .mm-pager button:enabled:not(:hover) { color:rgb(var(--hi)); }
+@media (prefers-reduced-motion: reduce) { .main-menu .menu.sec .sec-bg::after { animation:none; display:none; } }
+.main-menu:has(.menu.sec) .main-menu-logo { z-index:31; }   /* above the section backdrop (the menu box is z-index 30) */
+/* Developer: RESTRICTED AREA tape across the logo, edge to edge of the screen; shallower angles so the
+   ends stay above the menu */
+.main-menu .dev-tape { display:none; position:absolute; top:35px; left:0; right:0; height:300px; z-index:32; pointer-events:none; }
+.main-menu:has(.mm-sub.sec-dev) .dev-tape { display:block; }
+.main-menu .dev-tape .dt { position:absolute; left:-120px; right:-120px; top:50%; height:54px; margin-top:-27px; overflow:hidden; white-space:nowrap; box-sizing:border-box;
+ font:900 30px/54px "Bahnschrift","Arial Narrow","Segoe UI",sans-serif; letter-spacing:.12em; color:#111; text-indent:-40px;
+ background:#f4c51c; border-top:6px solid #111; border-bottom:6px solid #111; line-height:42px;
+ background-image:repeating-linear-gradient(-45deg,transparent 0 14px,#0000 14px 28px); box-shadow:0 6px 14px #000a; }
+.main-menu .dev-tape .dt-a { transform:rotate(-4deg); }
+.main-menu .dev-tape .dt-b { transform:translateY(46px) rotate(2.5deg); text-indent:-220px; filter:brightness(.92); }
+/* the dossier cards draw over the tape. The cards live inside the menu box, whose stacking layer
+   (z-index 30) sits under the tape (32), so on Developer the box makes no layer of its own: its backdrop and parts keep
+   their order (backdrop 29 < box parts 30 < logo 31 < tape 32) and the dossier rises to 33 */
+.main-menu .menu.mm-sub.sec-dev { z-index:auto; }
+.main-menu .menu.mm-sub.sec-dev > .sec-bg { z-index:29; }
+.main-menu .menu.mm-sub.sec-dev > :not(.sec-bg):not(.mm-art), .main-menu .menu.mm-sub.sec-dev > .mm-art > :not(.mm-dossier) { z-index:30; }
+.main-menu .menu.mm-sub.sec-dev > .mm-art > .mm-dossier { z-index:33; }
+/* Developer pages: every row glitches like the DEVELOPER entry on the top menu (red / cyan split,
+   scanlines, dev-glitch at staggered times so they don't all jump together), and a red glow pulses in the backdrop.
+   .steady (Reduce Flashing, mainmenu.js decorate): the rows keep the look without motion, the glow breathes slowly. */
+.main-menu .menu.mm-sub.sec-dev .mi { text-shadow:-2px 0 rgba(0,229,255,.35), 2px 0 rgba(255,0,60,.45), 0 0 10px rgba(255,30,30,.45), 0 2px 4px #000c;
+  -webkit-mask-image:repeating-linear-gradient(0deg,#000 0 2px,rgba(0,0,0,.7) 2px 4px); mask-image:repeating-linear-gradient(0deg,#000 0 2px,rgba(0,0,0,.7) 2px 4px);
+  animation:dev-glitch 3.8s steps(1) infinite; }
+.main-menu .menu.mm-sub.sec-dev .mi:nth-child(3n+1) { animation-duration:4.6s; animation-delay:-1.3s; }
+.main-menu .menu.mm-sub.sec-dev .mi:nth-child(3n+2) { animation-duration:3.2s; animation-delay:-2.1s; }
+.main-menu .menu.mm-sub.sec-dev .mi:nth-child(4n) { animation-duration:5.3s; animation-delay:-.6s; }
+.main-menu .menu.mm-sub.sec-dev .mi.on { text-shadow:-2px 0 rgba(0,229,255,.5), 2px 0 rgba(255,0,60,.65), 0 0 16px rgba(255,30,30,.7), 0 2px 4px #000c; }
+.main-menu .menu.mm-sub.sec-dev.steady .mi { animation:none; }
+.main-menu .menu.mm-sub.sec-dev > .sec-bg::before { content:""; position:absolute; inset:0; pointer-events:none;
+  background:radial-gradient(ellipse 900px 700px at calc(50% - 150px) 50%,rgba(255,25,25,.34),rgba(160,0,0,.14) 55%,transparent 100%);
+  animation:dev-pulse 2.6s ease-in-out infinite alternate; }
+.main-menu .menu.mm-sub.sec-dev.steady > .sec-bg::before { animation-duration:6s; }
+@keyframes dev-pulse { from { opacity:.25; } to { opacity:1; } }
+/* the "Press X" info pill sits above the section backdrops (menu box z-index 30), feathered at both ends; the info box
+   takes the colours of the section it is in */
+.main-menu .main-menu-music { z-index:33; -webkit-mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent); mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent); }
+.main-menu:has(.menu.sec) .video-info { z-index:32; border-color:var(--edge); color:var(--ink); background:linear-gradient(90deg,var(--bar)); box-shadow:0 0 18px rgba(var(--a),.35), inset 0 0 24px rgba(var(--a),.15); }
+.main-menu .mm-sub .mbox > .video-info { position:relative; left:auto; bottom:auto; transform:none; width:auto; margin:12px 30px 0 40px; padding:10px 18px; font-size:19px; line-height:1.35; }
+.main-menu .mm-sub .mbox > .video-info.scrolls { overflow-y:auto; scrollbar-width:none; pointer-events:auto; }
+.main-menu .mm-sub .mbox > .video-info.scrolls::-webkit-scrollbar { display:none; }
+.main-menu .mm-sub .mbox > .video-info.more { -webkit-mask-image:linear-gradient(#000 calc(100% - 34px),transparent); mask-image:linear-gradient(#000 calc(100% - 34px),transparent); }   /* more below: right stick */   /* under the rows */
+/* Options › Controls Mapping: the preset's controller with callout cards (js/ui/menu-controller.js) */
+.main-menu .mm-controller { position:absolute; inset:0; pointer-events:none; }
+.main-menu .mm-controller .mc-pad { position:absolute; filter:drop-shadow(0 18px 24px #000c); animation:mm-in .35s ease-out, mc-float 5s ease-in-out .35s infinite; }
+.main-menu .mm-controller .mc-lines { position:absolute; left:0; top:0; overflow:visible; animation:mc-float 5s ease-in-out .35s infinite; }
+.main-menu .mm-controller .mc-lines line { fill:none; stroke:rgba(var(--hi,246,220,140),.95); stroke-width:3.5; stroke-dasharray:9 6; filter:drop-shadow(0 0 3px #000); }
+.main-menu .mm-controller .mc-lines circle { fill:rgb(var(--hi,246,220,140)); stroke:#000; stroke-width:1.5; }
+@keyframes mc-float { 50% { transform:translateY(-8px); } }
+.main-menu .mm-controller .mc-card { position:absolute; translate:-50% -50%; display:flex; flex-direction:column; align-items:center; gap:4px; padding:5px 8px 7px; box-sizing:border-box; white-space:nowrap;
+ border:2px solid rgba(var(--a,180,140,255),.85); border-radius:6px; background:linear-gradient(180deg,rgba(8,12,24,.92),rgba(4,6,14,.92)); box-shadow:0 0 14px rgba(var(--a,180,140,255),.35); animation:dz-in .4s ease-out both; }
+.main-menu .mm-controller .mc-btn { min-width:40px; padding:1px 8px; border-radius:4px; background:rgba(var(--a,180,140,255),.3); color:#fff; font:800 20px/1.15 "Bahnschrift","Arial Narrow","Segoe UI",sans-serif; text-align:center; }
+.main-menu .mm-controller .mc-what { display:flex; flex-wrap:wrap; justify-content:center; gap:4px; align-items:center; max-width:112px; }
+.main-menu .mm-controller .mc-what .mi-btn { width:50px; height:50px; display:block; }
+.main-menu .mm-controller .mc-word { font:800 20px/1.1 "Bahnschrift","Arial Narrow","Segoe UI",sans-serif; letter-spacing:.08em; color:rgb(var(--hi,246,220,140)); }
+@media (prefers-reduced-motion: reduce) { .main-menu .mm-controller .mc-pad, .main-menu .mm-controller .mc-lines { animation:mm-in .35s ease-out; } }
+.main-menu .mm-controller .mc-lines circle.mc-test { fill:rgba(var(--hi,246,220,140),0); stroke:none; transition:fill .06s; }
+.main-menu .mm-controller.testing .mc-lines circle.mc-test { stroke:rgba(var(--hi,246,220,140),.35); stroke-width:2; }
+.main-menu .mm-controller .mc-lines circle.mc-test.lit { fill:rgba(var(--hi,246,220,140),.75); filter:drop-shadow(0 0 10px rgb(var(--hi,246,220,140))); }
+.main-menu .mm-controller .mc-lines circle.lit:not(.mc-test) { fill:#fff; }
+.main-menu .mm-controller .mc-card.lit { border-color:#fff; background:linear-gradient(180deg,rgba(var(--a,180,140,255),.75),rgba(var(--a,180,140,255),.4)); box-shadow:0 0 22px rgb(var(--hi,246,220,140)); scale:1.08; }
+.main-menu .mm-controller .mc-hint { position:absolute; left:84px; top:790px; white-space:nowrap; font:800 17px "Bahnschrift","Arial Narrow","Segoe UI",sans-serif; letter-spacing:.1em; color:rgba(var(--hi,246,220,140),.85); text-shadow:0 2px 4px #000; }
+.main-menu .mm-controller .mc-hint .mc-on, .main-menu .mm-controller.testing .mc-hint .mc-off { display:none; }
+.main-menu .mm-controller.testing .mc-hint .mc-on { display:inline; color:#fff; animation:mc-blink 1.2s steps(1) infinite; }
+@keyframes mc-blink { 50% { opacity:.35; } }
+.main-menu .mm-controller.testing .mc-pad, .main-menu .mm-controller.testing .mc-lines { animation-play-state:paused; }
+
+/* Options › Sound Test: waveform panel instead of the fighter, rows on one line, the clip's title row bracketed
+   under the clip row (indented, same right edge) */
+.main-menu .mm-wave { position:absolute; left:92px; top:230px; width:580px; box-sizing:border-box; padding:16px 10px 12px; border:2px solid rgba(var(--a,180,140,255),.8); border-radius:8px;
+ background:linear-gradient(180deg,rgba(6,8,18,.92),rgba(3,4,10,.92)); box-shadow:0 0 22px rgba(var(--a,180,140,255),.3), inset 0 0 30px rgba(var(--a,180,140,255),.08); animation:dz-in .4s ease-out both; }
+.main-menu .mm-wave .mw-head { display:flex; align-items:baseline; gap:14px; padding:0 6px 10px; font:800 26px/1 "Bahnschrift","Arial Narrow","Segoe UI",sans-serif; color:var(--ink,#eee); white-space:nowrap; overflow:hidden; }
+.main-menu .mm-wave .mw-key { color:rgb(var(--hi,246,220,140)); letter-spacing:.08em; }
+.main-menu .mm-wave .mw-name { flex:1; overflow:hidden; text-overflow:ellipsis; font-weight:600; text-transform:uppercase; letter-spacing:.04em; }
+.main-menu .mm-wave .mw-len { font-weight:600; opacity:.75; }
+.main-menu .mm-wave.playing .mw-key::before { content:"▶ "; }
+.main-menu .mm-wave canvas { display:block; width:560px; height:260px; border-top:1px solid rgba(var(--a,180,140,255),.35); border-bottom:1px solid rgba(var(--a,180,140,255),.35);
+ background:repeating-linear-gradient(90deg,rgba(var(--a,180,140,255),.08) 0 1px,transparent 1px 56px); }
+/* (mw-loading, not loading: the game's .loading screen style would stretch the panel down the screen) */
+.main-menu .mm-wave.mw-loading canvas { opacity:.85; }
+/* Sound Test: what plays the current clip (bank, fighter, first callers; js/ui/options.js about) */
+.main-menu .mm-wave .mw-about { padding:8px 6px 0; font:600 17px/1.25 "Bahnschrift","Arial Narrow","Segoe UI",sans-serif; color:rgba(var(--hi,246,220,140),.85); display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; min-height:2.5em; }
+.main-menu .mm-wave .mw-foot { display:flex; justify-content:space-between; padding:10px 6px 0; font:700 18px/1 "Bahnschrift","Arial Narrow","Segoe UI",sans-serif; letter-spacing:.08em; color:rgba(var(--hi,246,220,140),.8); text-transform:uppercase; }
+.main-menu .sound-test-menu.mm-sub .mi { white-space:nowrap; font-size:29px; }
+.main-menu .sound-test-menu.mm-sub .mi.mi-sub { margin-left:132px; margin-top:-2px; font-size:27px; }
+.main-menu .sound-test-menu.mm-sub .mi.mi-sub::after { left:-74px; top:auto; bottom:50%; width:46px; height:calc(50% + 1px); margin-top:0; border-left:3px solid var(--edge,#8c6a2e); border-bottom:3px solid var(--edge,#8c6a2e); background:none; }
+.main-menu .sound-test-menu.mm-sub .mi.mi-sub.on::after { border-left-color:rgb(var(--hi,246,220,140)); border-bottom-color:rgb(var(--hi,246,220,140)); }
+.main-menu .sound-test-menu .mi .mi-rename { width:100%; box-sizing:border-box; padding:0 6px; border:0; border-bottom:2px solid rgb(var(--hi,246,220,140)); outline:none; background:rgba(0,0,0,.35);
+ color:#fff; font:inherit; text-transform:none; letter-spacing:.02em; }   /* Developer: renaming a Sound Test clip */
+.main-menu .mm-wave .mw-dev { display:none; color:#ff9a9a; }
+.main-menu .mm-wave.dev .mw-dev { display:inline; }
+.main-menu .mm-wave .mw-note { position:absolute; left:50%; top:50%; translate:-50% -50%; padding:10px 18px; border:2px solid rgb(var(--hi,246,220,140)); border-radius:6px; background:rgba(0,0,0,.85);
+ font:800 22px/1.2 "Bahnschrift","Arial Narrow","Segoe UI",sans-serif; color:#fff; white-space:nowrap; opacity:0; pointer-events:none; }
+.main-menu .mm-wave .mw-note.show { animation:mw-note 2.6s ease-out both; }
+@keyframes mw-note { 0% { opacity:0; } 8% { opacity:1; } 75% { opacity:1; } 100% { opacity:0; } }
+/* parent / child rows on any boxed main-menu submenu: .mi-head a title row, .mi-sub the row under
+   it, bracketed back to its parent (as on the Sound Test). Either one may be the selectable row. */
+.main-menu .mm-sub .mi.mi-sub { margin-left:132px; margin-top:-6px; font-size:28px; }
+.main-menu .mm-sub .mi.mi-sub::after { left:-74px; top:auto; bottom:50%; width:46px; height:calc(50% + 1px); margin-top:0; border-left:3px solid var(--edge,#8c6a2e); border-bottom:3px solid var(--edge,#8c6a2e); background:none; }
+.main-menu .mm-sub .mi.mi-sub.on::after, .main-menu .mm-sub .mi.on + .mi.mi-sub::after { border-left-color:rgb(var(--hi,246,220,140)); border-bottom-color:rgb(var(--hi,246,220,140)); }
+.main-menu .mm-sub .mi.mi-head:has(+ .mi-sub.on) { color:rgb(var(--hi,246,220,140)); }
+/* Options › Sound: the volume bar row */
+.main-menu .mm-sub .mi.mi-vol { display:flex; align-items:center; gap:16px; font-style:normal; }
+.main-menu .mi-vol .vol-bar { position:relative; display:inline-block; width:300px; height:18px; transform:skewX(-22deg); border:2px solid rgba(var(--hi,246,220,140),.55); background:rgba(0,0,0,.45); }
+.main-menu .mi-vol .vol-bar i { position:absolute; left:0; top:0; bottom:0; background:linear-gradient(90deg,rgba(var(--a,180,140,255),.9),rgb(var(--hi,246,220,140))); }
+.main-menu .mi-vol.on .vol-bar { border-color:rgb(var(--hi,246,220,140)); box-shadow:0 0 10px rgba(var(--hi,246,220,140),.45); }
+.main-menu .mi-vol .vol-pc { min-width:3.2em; font-size:24px; }
+/* Developer trial: the three letter slots, and the console greeting */
+.dev-trial-slots { position:absolute; top:100px; left:0; right:0; text-align:center; font:700 40px/1 Consolas,"Courier New",monospace; color:#e9dcf6; letter-spacing:10px; text-shadow:0 0 12px #7a3cff; }
+.dev-trial .dev-console-msg { font:400 30px/1.35 Consolas,"Courier New",monospace; color:#9fe8a8; margin-bottom:10px; white-space:normal; }
+.main-menu .mm-sub .mi.mi-sub::after { background:none !important; }   /* section themes paint .mi.on::after: the bracket stays a bracket */
+.main-menu .mm-sub .mi.mi-vol { padding-top:10px; padding-bottom:10px; }
+.main-menu .mm-sub .mi.mi-sub { font-size:31px; }
+.main-menu .versus-menu.mm-sub .mi { white-space:nowrap; font-size:32px; }
+.main-menu .versus-menu.mm-sub .mi.mi-sub { font-size:30px; }
+/* the trial's console shares its class name with the ` developer console (dev-console.js): scoped back to the trial's look */
+.dev-trial .dev-console { position:absolute; left:0; right:0; top:0; height:46%; z-index:auto; display:flex; flex-direction:column; justify-content:flex-end; align-items:flex-start;
+ padding:0 26px 22px; box-sizing:border-box; background:rgba(12,12,12,.78); border-bottom:2px solid #6c6c6c; box-shadow:none; font:inherit; color:#e8e8e8; }
+/* marquee menus (KIMenu opts.marquee): one line per row; the highlighted row's long label scrolls (menu.js fitMarquee) */
+.main-menu .menu-marquee .mi .mq { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.main-menu .menu-marquee .mi.mq-run .mq { text-overflow:clip; }
+.main-menu .menu-marquee .mi.mq-run .mq-in { display:inline-block; animation:mq-scroll var(--mq-time,4s) ease-in-out infinite alternate; }
+@keyframes mq-scroll { 0%,18% { transform:translateX(0); } 82%,100% { transform:translateX(var(--mq,0)); } }
+@media (prefers-reduced-motion:reduce) { .main-menu .menu-marquee .mi.mq-run .mq-in { animation-duration:calc(var(--mq-time,4s) * 2); } }
+/* splash: #ui ignores the pointer, so the clickable parts opt back in. Press Start starts the
+   game; a click on the disclaimer or the PSA poster skips it like pad A (splash.js listens on .splash) */
+.splash .sp-start, .splash .sp-disclaimer, .splash .sp-poster { pointer-events:auto; cursor:pointer; }
+.splash .sp-start:hover { filter:brightness(1.25); }
+/* Video Test: the Sound Test's layout; the panel shows the clip's first frame (320x240, kept sharp) */
+.main-menu .mm-thumb .mt-frame { width:560px; height:420px; background:#000; border-top:1px solid rgba(var(--a,180,140,255),.35); border-bottom:1px solid rgba(var(--a,180,140,255),.35); }
+.main-menu .mm-thumb .mt-frame img { display:block; width:100%; height:100%; object-fit:contain; image-rendering:pixelated; }
+.main-menu .mm-thumb .mt-frame img[hidden] { display:none; }
+.main-menu .video-test-menu.mm-sub .mi { white-space:nowrap; font-size:29px; }
+.main-menu .video-test-menu.mm-sub .mi.mi-sub { margin-left:132px; margin-top:-2px; font-size:27px; }
+.main-menu .video-test-menu.mm-sub .mi.mi-sub::after { left:-74px; top:auto; bottom:50%; width:46px; height:calc(50% + 1px); margin-top:0; border-left:3px solid var(--edge,#8c6a2e); border-bottom:3px solid var(--edge,#8c6a2e); background:none !important; }
+/* Sound Test volume: under the waveform, LT / RT on either side (clickable) */
+.main-menu .mm-wave .mw-vol { display:flex; align-items:center; gap:14px; padding:10px 6px 2px; font:700 22px/1 "Bahnschrift","Arial Narrow","Segoe UI",sans-serif; color:var(--ink,#eee); letter-spacing:.06em; }
+.main-menu .mm-wave .mw-vol b { padding:4px 10px; border:2px solid rgba(var(--hi,246,220,140),.85); border-radius:6px; color:rgb(var(--hi,246,220,140)); cursor:pointer; }
+.main-menu .mm-wave .mw-vol b:hover { background:rgba(var(--hi,246,220,140),.18); }
+.main-menu .mm-wave .mw-vol .mw-label { text-transform:uppercase; opacity:.75; font-size:18px; }
+.main-menu .mm-wave .mw-vol .mw-bar { flex:1; white-space:nowrap; text-align:center; }
+/* long info boxes: ▲ (RS) ▼ down the right edge; the right stick scrolls (mainmenu.js placeInfoRS) */
+.main-menu .video-info.scrolls, .main-menu .mm-sub .mbox > .video-info.scrolls { padding-right:58px; }
+.main-menu .info-rs { position:absolute; z-index:33; width:42px; box-sizing:border-box; padding:6px 0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px;
+ color:rgb(var(--hi,246,220,140)); font:800 18px/1 "Bahnschrift","Arial Narrow","Segoe UI",sans-serif; pointer-events:none; }
+.main-menu .info-rs[hidden], .main-menu .video-info[hidden] + .info-rs { display:none; }
+.main-menu .info-rs span { pointer-events:auto; cursor:pointer; font-size:20px; transition:opacity .15s; }
+.main-menu .info-rs b { display:grid; place-items:center; width:34px; height:34px; border:2px solid currentColor; border-radius:50%; font-size:13px; letter-spacing:.02em; }
+.main-menu .info-rs.at-top span:first-child, .main-menu .info-rs.at-end span:last-child { opacity:.25; }
+/* submenu info boxes: a constant height of about two rows (53px rows, 12px apart); longer text scrolls (RS).
+   A shade darker than the rows' bars. */
+.main-menu .mm-sub .mbox > .video-info { height:118px; box-sizing:border-box; overflow:hidden; background:linear-gradient(rgba(0,0,0,.3),rgba(0,0,0,.3)),#21162ef0; }
+.main-menu:has(.menu.sec) .mm-sub .mbox > .video-info { background:linear-gradient(rgba(0,0,0,.35),rgba(0,0,0,.35)),linear-gradient(90deg,var(--bar)); }
+/* Options › Sound: a waveform picture where the dossier was, the info box under it (two rows tall, darker) */
+.main-menu .mm-deco canvas { display:block; width:560px; height:220px; border-top:1px solid rgba(var(--a,180,140,255),.35); border-bottom:1px solid rgba(var(--a,180,140,255),.35);
+ background:repeating-linear-gradient(90deg,rgba(var(--a,180,140,255),.08) 0 1px,transparent 1px 56px); }
+.main-menu .mm-deco > .video-info { position:relative; left:auto; bottom:auto; transform:none; width:auto; margin:12px 0 0; padding:10px 18px; font-size:19px; line-height:1.35;
+ height:118px; box-sizing:border-box; overflow:hidden; background:linear-gradient(rgba(0,0,0,.3),rgba(0,0,0,.3)),#21162ef0; }
+.main-menu:has(.menu.sec) .mm-deco > .video-info { background:linear-gradient(rgba(0,0,0,.35),rgba(0,0,0,.35)),linear-gradient(90deg,var(--bar)); }
+.main-menu .mm-deco > .video-info.scrolls { overflow-y:auto; scrollbar-width:none; pointer-events:auto; padding-right:58px; }
+.main-menu .mm-deco > .video-info.scrolls::-webkit-scrollbar { display:none; }
+/* Online Matches pages: no fighter or dossier. The menu sits on the left, the info box fills a panel on the right */
+.main-menu .mm-online .mbox { right:auto; left:0; width:730px; padding-left:50px; }
+.main-menu .mm-online .mi { margin:5px 20px 5px 50px; padding:5px 30px; font-size:29px; white-space:nowrap; }
+.main-menu .mm-online .mm-art { left:auto; right:0; width:690px; }
+.main-menu .mm-online .mm-online-info { left:0; top:150px; width:690px; padding:14px; }
+.main-menu .mm-online .mm-online-info > .video-info { margin:0; height:auto; min-height:120px; max-height:520px; font-size:23px; line-height:1.4; white-space:pre-line; }
+.main-menu .mm-online .mm-online-info:has(> .video-info[hidden]) { display:none; }
+/* Online Matches: falling green code instead of the fire (js/ui/online-fx.js), and the menu teleports in from jagged pieces */
+.main-menu > .mm-matrix { position:absolute; top:0; left:var(--play-area-gutter,240px); width:calc(100% - 2 * var(--play-area-gutter,240px)); height:100%;
+ image-rendering:pixelated; pointer-events:none; opacity:.75; filter:blur(.4px);
+ /* quieter where the menu and the info panel sit, fuller at the edges and the top */
+ /* and scanlines over the code itself, like the rest of the tape look */
+ -webkit-mask-image:radial-gradient(ellipse 75% 55% at 50% 62%,rgba(0,0,0,.42) 0%,rgba(0,0,0,.65) 60%,#000 100%), repeating-linear-gradient(#000 0 3px,rgba(0,0,0,.45) 3px 5px);
+ -webkit-mask-composite:source-in;
+ mask-image:radial-gradient(ellipse 75% 55% at 50% 62%,rgba(0,0,0,.42) 0%,rgba(0,0,0,.65) 60%,#000 100%), repeating-linear-gradient(#000 0 3px,rgba(0,0,0,.45) 3px 5px);
+ mask-composite:intersect;
+ animation:mx-in .5s ease-out both; }
+@keyframes mx-in { from { opacity:0; filter:brightness(2.4) hue-rotate(-40deg); } to { opacity:.75; filter:blur(.4px); } }
+/* the section's blueprint grid and sweep stay, over the code: only the solid backdrop under the grid turns see-through */
+.main-menu .menu.mm-online > .sec-bg { z-index:0;
+ background:linear-gradient(rgba(var(--a),.09) 2px,transparent 2px) 0 0/80px 80px, linear-gradient(90deg,rgba(var(--a),.09) 2px,transparent 2px) 0 0/80px 80px,
+  linear-gradient(rgba(var(--a),.045) 1px,transparent 1px) 0 0/16px 16px, linear-gradient(90deg,rgba(var(--a),.045) 1px,transparent 1px) 0 0/16px 16px,
+  radial-gradient(ellipse at 35% 50%,rgba(11,36,72,.38),rgba(3,10,24,.5) 75%); }
+.main-menu .mm-shards > .mm-shard > .sec-bg { display:none; }   /* one grid, not a copy in every flying piece */
+.main-menu .menu.mm-teleporting { visibility:hidden; }
+.main-menu .mm-shards > .mm-shard { pointer-events:none; animation:mm-shard-in .62s cubic-bezier(.2,.85,.25,1) both; }
+@keyframes mm-shard-in {
+ 0% { transform:translate(var(--dx),var(--dy)) rotate(var(--rot)) scale(.8); opacity:0; filter:drop-shadow(-10px 0 #ff1744) drop-shadow(10px 0 #18ffff) brightness(1.8); }
+ 18% { opacity:1; }
+ 75% { transform:translate(calc(var(--dx) * -.03),calc(var(--dy) * -.03)) rotate(calc(var(--rot) * -.04)); filter:drop-shadow(-4px 0 #ff1744) drop-shadow(4px 0 #18ffff); }
+ 100% { transform:none; opacity:1; filter:none; } }
+.main-menu .mm-shards.calm > .mm-shard { animation-name:mm-shard-calm; }
+@keyframes mm-shard-calm { 0% { transform:translate(var(--dx),var(--dy)) rotate(var(--rot)) scale(.8); opacity:0; } 30% { opacity:1; } 100% { transform:none; opacity:1; } }
+/* The Vault › Credits (js/ui/credits.js): page tabs, a scrolling roll of roles and names, ▲ RS ▼ when it scrolls */
+.credits-view .mbox { min-width:820px; max-width:90%; }
+.credits-view h1 { margin:0 0 6px; }
+.credits-view .cr-tabs { display:flex; justify-content:center; gap:8px; flex-wrap:wrap; margin:4px 0 10px; }
+.credits-view .cr-tabs span { padding:6px 16px; border:2px solid #a07a32; border-radius:999px; font:700 18px/1.1 "Bahnschrift","Arial Narrow","Segoe UI",sans-serif; letter-spacing:.06em; text-transform:uppercase; color:#d9c39a; background:rgba(40,26,8,.7); cursor:pointer; }
+.credits-view .cr-tabs span.on { color:#2a1a04; background:#ffd982; border-color:#ffe7b0; box-shadow:0 0 12px #ffbe5088; }
+.credits-view .cr-wrap { position:relative; }
+.credits-view .cr-body { height:56vh; overflow-y:auto; scrollbar-width:none; padding:6px 64px 16px; text-align:center; color:#fff1d6; background:linear-gradient(rgba(0,0,0,.35),rgba(0,0,0,.35)),linear-gradient(90deg,#5a3a0ef2,#26180acc); border:1px solid #a07a32; border-radius:10px; }
+.credits-view .cr-body::-webkit-scrollbar { display:none; }
+.credits-view .cr-body h2 { margin:10px 0 14px; font:800 32px/1.1 "Bahnschrift","Arial Narrow","Segoe UI",sans-serif; letter-spacing:.06em; text-transform:uppercase; color:#ffdc82; }
+.credits-view .cr-body h3 { margin:22px 0 8px; font:700 22px/1 "Bahnschrift","Arial Narrow","Segoe UI",sans-serif; letter-spacing:.3em; color:#ffbe50; }
+.credits-view .cr-role { margin:0 0 14px; }
+.credits-view .cr-role b { display:block; margin-bottom:3px; font:700 17px/1.2 "Bahnschrift","Arial Narrow","Segoe UI",sans-serif; letter-spacing:.12em; text-transform:uppercase; color:#ffcf7a; }
+.credits-view .cr-role span { display:block; font:500 21px/1.3 "Segoe UI",sans-serif; }
+.credits-view .cr-close { margin:18px 0 6px; font:italic 600 19px/1.35 "Segoe UI",sans-serif; color:#ffe2a8; }
+.credits-view .cr-rs { position:absolute; top:0; right:6px; bottom:0; width:42px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; color:#ffdc82; font:800 18px/1 "Bahnschrift","Arial Narrow","Segoe UI",sans-serif; }
+.credits-view .cr-rs[hidden] { display:none; }
+.credits-view .cr-rs span { cursor:pointer; font-size:20px; transition:opacity .15s; }
+.credits-view .cr-rs b { display:grid; place-items:center; width:34px; height:34px; border:2px solid currentColor; border-radius:50%; font-size:13px; }
+.credits-view .cr-rs.at-top span:first-child, .credits-view .cr-rs.at-end span:last-child { opacity:.25; }
+.credits-view .records-hint { margin:8px 0 0; color:#d9c39a; font-size:18px; text-align:center; }
+
+.cosmetic-editor {
+  position: absolute;
+  inset: 3% 14%;
+  padding: 24px;
+  overflow: auto;
+  pointer-events: auto;
+  color: #eee;
+  background: #171a22;
+  border: 1px solid #697385;
+}
+.cosmetic-editor header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+.cosmetic-editor h1 { margin: 0 0 .5rem; font: bold 38px system-ui, sans-serif; }
+.cosmetic-editor-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(175px, 1fr); gap: .8rem; }
+.cosmetic-editor canvas { width: 100%; height: auto; touch-action: none; cursor: crosshair; }
+.cosmetic-editor-controls { display: grid; gap: .3rem; font: 22px system-ui, sans-serif; }
+.cosmetic-editor-controls label { display: flex; justify-content: space-between; align-items: center; gap: .35rem; }
+.cosmetic-editor-controls label[hidden] { display: none; }
+.cosmetic-editor-controls select { max-width: 64%; }
+.cosmetic-editor-controls input[type=number] { width: 5rem; }
+.cosmetic-editor-controls input[type=range] { width: 45%; }
+.cosmetic-editor-controls output { color: #a8dcef; }
+.cosmetic-editor button, .cosmetic-editor input, .cosmetic-editor select { font: 20px system-ui, sans-serif; }
+.cosmetic-editor button, .cosmetic-editor select, .cosmetic-editor input[type=number] {
+  color: #f2f4fa;
+  background: #273144;
+  border: 1px solid #667794;
+  border-radius: 4px;
+  padding: 4px 8px;
+}
+.cosmetic-prop-frames { display: flex; justify-content: space-between; gap: 5px; }
+.cosmetic-editor .cosmetic-prop-frames button { width: 56px; height: 56px; image-rendering: pixelated; }
+.cosmetic-editor .cosmetic-prop-frames button[aria-pressed=true] { border: 2px solid #68e8ff; }
+/* credits: names flow side by side, centred (the KI 2013 lists run to hundreds of names) */
+.credits-view .cr-role span { display:inline-block; margin:0 12px; }
+/* credits: a page subtitle under its title (PAGES[].subtitle) */
+.credits-view .cr-body h2:has(+ .cr-sub) { margin-bottom:2px; }
+.credits-view .cr-sub { margin:0 0 14px; font:700 22px/1.2 "Bahnschrift","Arial Narrow","Segoe UI",sans-serif; letter-spacing:.14em; text-transform:uppercase; color:#ffbe50; }
+
+/* Developer pages: Project ARIA wireframe in the ring (mainmenu.js decorate, wire-model.js) */
+.main-menu .mm-sub .mm-aria { position:absolute; left:40px; top:120px; width:640px; height:700px; pointer-events:none; }
+.main-menu .mm-sub .mm-aria canvas { position:absolute; inset:0; width:100%; height:100%; filter:drop-shadow(0 0 6px rgba(40,255,90,.55)); }
+.main-menu .mm-sub .mm-aria .ar-card { position:absolute; left:24px; top:-60px; width:330px; box-sizing:border-box; padding:9px 14px 11px; border:1px solid rgba(60,255,110,.5); border-left:4px solid #3dff7a;
+  background:repeating-linear-gradient(0deg,rgba(60,255,110,.05) 0 1px,transparent 1px 4px),linear-gradient(180deg,rgba(6,26,12,.9),rgba(4,14,8,.84)); box-shadow:0 0 18px rgba(60,255,110,.25);
+  font-family:"Consolas","Lucida Console",monospace; color:#9dffb8; }
+.main-menu .mm-sub .mm-aria .ar-k { font-size:13px; letter-spacing:.14em; opacity:.8; }
+.main-menu .mm-sub .mm-aria .ar-name { font:italic 800 40px/1.05 "Bahnschrift","Arial Narrow","Segoe UI",sans-serif; letter-spacing:.06em; color:#e8fff0; text-shadow:0 0 12px rgba(60,255,110,.6); margin:2px 0 8px; }
+.main-menu .mm-sub .mm-aria .ar-bar { height:12px; border:1px solid rgba(60,255,110,.6); padding:2px; }
+.main-menu .mm-sub .mm-aria .ar-bar i { display:block; height:100%; background:repeating-linear-gradient(90deg,#3dff7a 0 8px,transparent 8px 11px); box-shadow:0 0 8px #3dff7a; }
+.main-menu .mm-sub .mm-aria .ar-pct { margin-top:6px; font-size:18px; letter-spacing:.16em; }
+.main-menu .menu.mm-sub.sec-dev > .mm-art > .mm-aria { z-index:33; }   /* over the RESTRICTED AREA tape, like the dossier */
+/* Ultratech scan over the dossier fighter (menu-scan.js): the canvas is clear except for the glow, screened over the sprite */
+.main-menu .mm-sub .mm-pic .mm-scan { position:absolute; inset:0; width:100%; height:100%; mix-blend-mode:screen; pointer-events:none; filter:drop-shadow(0 0 4px rgba(110,215,255,.7)); }
+
+.main-menu .mm-foot button { appearance:none; border:0; padding:0; background:none; color:inherit; font:inherit; letter-spacing:inherit; }
+.main-menu .mm-foot button:focus-visible { outline:2px solid #f6dc8c; outline-offset:6px; }
+.main-menu .main-options .mm-foot, .main-menu .menu-grid .mm-foot { right:30px; bottom:-78px; }
+
+/* Child connectors leave a small gap below the parent box. */
+.main-menu .sound-test-menu.mm-sub .mi.mi-sub::after,
+.main-menu .video-test-menu.mm-sub .mi.mi-sub::after { height:calc(50% + 5px); }
+
+/* Ultimate health bar preview shares the in-match fill and vector artwork. */
+.main-menu .healthbar-preview-row { pointer-events:none; }
+.main-menu .healthbar-preview { display:flex; flex-direction:column; gap:12px; padding:8px 0; }
+.main-menu .healthbar-preview .nt-health { display:block; width:100%; height:26px; margin:0; }
+.main-menu .healthbar-preview .nt-health-fill { display:block; }
+.main-menu .healthbar-preview .nt-health[data-type="2"] { background:none; border-color:transparent; box-shadow:none; }
+
+.main-menu .ultimate-settings-menu.mm-sub .mi:not(.mi-sub) { font-size:32px; white-space:nowrap; }
+
+.credits-view .cr-attribution { margin:10px auto 16px; max-width:850px; font:400 18px/1.5 "Segoe UI",sans-serif; }
+.credits-view .cr-attribution a, .credits-view .cr-role a { color:#ffe2a8; text-decoration:underline; text-underline-offset:3px; pointer-events:auto; }
+.credits-view .cr-attribution a:focus-visible, .credits-view .cr-role a:focus-visible { outline:2px solid #ffdc82; outline-offset:3px; }
+
+/* Reduce Flashing (Options › Safety; main.js puts .reduce-flashing on <html>): blinking text, low-health strobe, pass
+   warnings and the help prompt hold still. Menus that glitch add their own .steady class (mainmenu.js). */
+.reduce-flashing .sel-join, .reduce-flashing .hud .bar .lv.low, .reduce-flashing .sp-continue, .reduce-flashing .sp-start,
+.reduce-flashing .keyboard-help-prompt, .reduce-flashing .dev-console-caret,
+.reduce-flashing .nt-pass { animation:none !important; }
+
+.fps-readout { position:fixed; top:10px; right:10px; z-index:10000; padding:5px 9px; border-radius:4px; background:#000c; color:#9f9; font:600 14px/1.2 monospace; font-variant-numeric:tabular-nums; pointer-events:none; }
+.fps-readout[hidden] { display:none; }
+
+.native-test .nt-health[data-frame="false"],
+.main-menu .healthbar-preview .nt-health[data-frame="false"] { border-color:transparent; box-shadow:none; }
+
+.nt-air-capture { position:absolute; top:205px; left:0; z-index:4; white-space:nowrap; color:#c6f2ff; font:900 italic 42px/1.1 "Bahnschrift","Arial Narrow","Segoe UI",sans-serif; letter-spacing:.04em; text-shadow:2px 2px 0 #233a82,4px 4px 0 #111226,0 0 12px #457df0; pointer-events:none; }
+.nt-side:nth-child(2) .nt-air-capture { left:auto; right:0; }
+.nt-air-capture[hidden] { display:none; }
+
+/* On-screen pad buttons for mouse players (KIMenu.footer): bottom right of the host, or in the flow with .inline */
+.ui-foot { position:absolute; right:280px; bottom:26px; z-index:95; display:flex; gap:40px; pointer-events:auto; font:italic 800 28px "Bahnschrift","Arial Narrow","Segoe UI",sans-serif; color:#ece4cc; letter-spacing:.04em; }
+.ui-foot.inline { position:static; justify-content:center; gap:34px; margin:12px 0 2px; font-size:24px; }
+.ui-foot button { appearance:none; border:0; padding:0; background:none; color:inherit; font:inherit; letter-spacing:inherit; cursor:pointer; user-select:none; transition:transform .08s, filter .08s; text-shadow:0 2px 2px #000; }
+.ui-foot button:hover { filter:brightness(1.25); } .ui-foot button:active { transform:scale(.94); }
+.ui-foot button:focus-visible { outline:2px solid #f6dc8c; outline-offset:6px; }
+.ui-foot b { display:inline-block; min-width:40px; height:40px; padding:0 8px; box-sizing:border-box; margin-right:12px; border-radius:20px; font:700 22px/40px "Segoe UI",sans-serif; text-align:center; vertical-align:middle; font-style:normal; color:#fff; box-shadow:inset 0 -3px 0 rgba(0,0,0,.35), 0 0 0 2px rgba(255,255,255,.25); }
+.ui-foot b.a { background:#3fae3a; } .ui-foot b.b { background:#d6262d; } .ui-foot b.x { background:#3c9aef; } .ui-foot b.y { background:#e0c43c; }
+.ui-foot b.start, .ui-foot b.lb, .ui-foot b.rb { background:#5a5468; font-size:18px; }
+.ui-foot.fight-foot { opacity:.55; } .ui-foot.fight-foot:hover { opacity:1; }
+.dev-trial .ui-foot { right:40px; }   /* the trial's own 1440px box is already the 4:3 picture */
+/* the select and stage screens: hexes, colours, cards and letters take the mouse */
+.sel .hex, .sel-random, .sel-colors .opt, .dev-letter, .ulk-row { pointer-events:auto; cursor:pointer; }
+.sel .hex.locked { cursor:default; }
+.records-view .mbox, .unlock-list .mbox, .credits-view .mbox { pointer-events:auto; }
+/* boxes that can run past the bottom of the screen keep their Back button at the top right, always in view */
+.credits-view .mbox, .unlock-list .mbox { position:relative; }
+.unlock-list > .ui-foot { right:40px; bottom:26px; }
+.credits-view .cr-tabs .ui-foot { position:static; margin:0 0 0 14px; font-size:20px; }
+.cl-hint .cl-btn { cursor:pointer; pointer-events:auto; } .cl-hint .cl-btn:hover { text-decoration:underline; }
+
+/* Arcade Ladders closet / Records showroom (js/ui/cabinet-stage.js): the cabinets stand where the fighter art was, and
+   the logo steps aside; Start Ladder fades the menu out while the camera pushes into the screen */
+.main-menu.cabinet-view .main-menu-logo { opacity:0; transition:opacity .3s; }
+.main-menu .menu.cabinet-menu .mm-art, .main-menu .menu.cabinet-menu > .sec-bg { display:none; }   /* the section backdrop would cover the scene */
+.main-menu .menu.cabinet-leaving { opacity:0; transition:opacity .35s; pointer-events:none; }
+
+/* the closet's way in (cabinet-stage.js intro): no menu while the door opens; then the panel folds down from its top edge */
+.main-menu.cabinet-entering .menu.cabinet-menu, .main-menu.cabinet-entering .main-menu-music { visibility:hidden; }
+.main-menu .menu.cabinet-unfold .mbox { transform-origin:50% 0; animation:cab-unfold .75s cubic-bezier(.3,.7,.35,1.1) both; }
+.main-menu .menu.cabinet-unfold > :not(.mbox) { animation:cab-fade .3s .3s both; }
+@keyframes cab-unfold { from { transform:perspective(1100px) rotateX(-95deg); opacity:0; } 30% { opacity:1; } to { transform:none; opacity:1; } }
+@keyframes cab-fade { from { opacity:0; } to { opacity:1; } }
+
+/* READY for Ultimate matches (native-test.js stepReadyFX / readyLetterCanvas): KInifed letters in KI 2013-style metal */
+@font-face { font-family:"KInifed"; src:url("../assets/fonts/kinifed.ttf") format("truetype"); font-display:block; }
+.nt-ready { position:absolute; left:0; right:0; top:250px; height:260px; z-index:20; pointer-events:none; --flash:0; }
+.nt-ready[hidden] { display:none; }
+/* Settings > Accessibility > Callout Size (access.js): READY, K.O., the win titles and PLAYER n WINS / DRAW, scaled about
+   their centre (the CSS scale property, apart from the transforms native-test.js animates them with) */
+.nt-ready, .nt-title, .native-test .nt-banner { scale:var(--hud-callout-size, 1); }
+.native-test ~ .cmdl { z-index:30; }   /* the fight's Command List: over READY / K.O. (z-index 20), like the pause menu */
+.nt-ready-word { display:flex; justify-content:center; align-items:center; height:100%; transform-origin:50% 55%; filter:drop-shadow(0 0 calc(var(--flash) * 30px) #eef4ff) drop-shadow(6px 14px 10px #000b); }
+.nt-ready-word span { position:relative; display:inline-block; margin:0 -16px; font:190px/1 "KInifed", "Arial Black", sans-serif; color:transparent; will-change:transform, opacity, filter; --g:-1; }
+.nt-ready-word canvas { display:block; }
+.nt-ready-word.nt-ready-art { align-items:flex-start; padding-top:0; margin-top:-80px; }   /* KI 2013's art: letters top-aligned, R and Y spikes hang below */
+.nt-ready-art span { margin:0; }
+/* K.O. and the win banners (native-test.js stepTitleFX), in the same metal; PLAYER n WINS drops below a win banner */
+.nt-title { position:absolute; left:0; right:0; top:170px; height:300px; z-index:20; pointer-events:none; --flash:0; }
+.nt-title[hidden] { display:none; }
+.nt-title .nt-ready-word span { margin:0; }
+.nt-banner.nt-banner-low { top:auto; bottom:22%; }
+/* PLAYER n WINS / DRAW in arcade.ttf (assets/fonts, from the user's Misc Fonts) */
+@font-face { font-family:"KIArcade"; src:url("../assets/fonts/arcade.ttf") format("truetype"); font-display:block; }
+.native-test .nt-banner { font-family:"KIArcade", "Segoe UI", sans-serif; font-weight:normal; font-style:normal; letter-spacing:4px; }
+.nt-banner-metal { display:inline-block; vertical-align:middle; filter:drop-shadow(4px 10px 8px #000b); }   /* PLAYER n WINS / DRAW in READY's chrome (native-test.js bannerTitle) */
+#stage.hud-hivis .nt-banner:has(.nt-banner-metal) { background:none; }
+.nt-ready-glint { position:absolute; inset:0; -webkit-mask-size:100% 100%; mask-size:100% 100%; mix-blend-mode:screen;
+  background:linear-gradient(110deg, transparent calc(var(--g) * 100% - 16%), #ffffff26 calc(var(--g) * 100% - 6%), #ffffffd9 calc(var(--g) * 100%), #ffffff26 calc(var(--g) * 100% + 6%), transparent calc(var(--g) * 100% + 16%)); }
+.nt-ready-slash { position:absolute; left:calc(50% - 300px); width:600px; top:52%; height:10px; border-radius:5px; opacity:0; background:linear-gradient(90deg, transparent, #f4f8ff 40%, #fff 50%, #f4f8ff 60%, transparent); box-shadow:0 0 24px #e6efff; }
+/* Ultimate Ladder shadows (native-test.js updateHUD / siphonOrb): bubbling purple life bar, siphon orbs */
+.nt-shadow-bubbles { position:absolute; left:0; top:0; bottom:0; z-index:2; overflow:hidden; pointer-events:none; mix-blend-mode:screen; animation:boil-heat .23s ease-in-out infinite alternate;
+  background:linear-gradient(transparent 55%,rgba(200,140,255,.22)); }
+/* the bosses' regen boil (.nt-boil), in lavender */
+.nt-shadow-bubbles::before, .nt-shadow-bubbles::after { content:""; position:absolute; inset:0; background-repeat:repeat; }
+.nt-shadow-bubbles::before { background-image:radial-gradient(circle at 30% 60%,rgba(245,230,255,.12) 0 2.6px,rgba(240,220,255,.85) 3.2px 4.2px,transparent 5px),
+  radial-gradient(circle at 72% 35%,rgba(255,255,255,.9) 0 1.4px,rgba(225,190,255,.35) 2.2px,transparent 3px);
+  background-size:23px 15px,37px 15px; animation:boil-rise 1s linear infinite; }
+.nt-shadow-bubbles::after { background-image:radial-gradient(circle at 50% 50%,rgba(255,255,255,.15) 0 4.4px,rgba(245,230,255,.8) 5px 6px,transparent 6.8px),
+  radial-gradient(circle at 46% 44%,rgba(255,255,255,.9) 0 1.2px,transparent 1.8px);
+  background-size:41px 26px,41px 26px; background-position:11px 0,11px 0; animation:boil-rise2 1.6s linear infinite,boil-pop .8s steps(2) infinite; }
+.nt-shadow-bubbles.steady::before { animation-duration:3s; } .nt-shadow-bubbles.steady::after { animation:boil-rise2 4.8s linear infinite; }
+.nt-shadow-bubbles.steady { animation:none; opacity:.85; }
+.nt-health.nt-shadow-bar { filter:drop-shadow(0 0 6px #9b4dff); }
+.nt-siphon-orb { position:absolute; width:16px; height:16px; border-radius:50%; pointer-events:none; z-index:30;
+  background:radial-gradient(circle,#fff 0 18%,#e0b0ff 40%,#9b4dff 66%,transparent 70%); box-shadow:0 0 12px #b45cff,0 0 26px #7a2cff; }
+
+.native-test .mi.nt-dev-item { color: #ff626c; }
+.nt-getting-started .menu-desc { box-sizing: border-box; width: 760px; height: 160px; overflow: auto; margin: 12px auto; padding: 16px 20px; border: 1px solid #bba97666; border-radius: 6px; background: #16121c; color: #ded1ad; font: 22px/1.45 "Segoe UI", sans-serif; text-align: left; }
+
+.nt-pause-pager { display: flex; align-items: center; justify-content: center; gap: 18px; }
+.nt-pause-pager button { pointer-events: auto; cursor: pointer; border: 1px solid #f4c54a; border-radius: 8px 8px 4px 4px; padding: 2px 10px; background: #282032; color: #f4c54a; font: 700 18px/1.3 "Segoe UI", sans-serif; }
+.nt-pause-pager button:hover, .nt-pause-pager button:focus-visible { background: #f4c54a; color: #18101f; }
+.nt-netplay {
+  position: absolute;
+  z-index: 20;
+  bottom: 1rem;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: .8em;
+  width: max-content;
+  max-width: 94%;
+  padding: .55em .75em;
+  border: 1px solid #545d70;
+  background: #111722ee;
+  color: #f5f6fa;
+  pointer-events: auto;
+}
+.nt-netplay a { color: #91dcff; }
+.nt-netplay output { color: #d6dce8; }
+/* Plain Stage in the classic arcade games (js/game/classic-shapes.js): KI1 breaker pips / KI2 Spinal skulls under the arcade HUD */
+.classic-hud { position:absolute; inset:0; pointer-events:none; z-index:2; }
+.classic-hud[hidden] { display:none; }
+.classic-hud > div { position:absolute; box-sizing:border-box; }
+.classic-hud-pips { display:flex; gap:6px; align-items:center; }
+.classic-hud-pips.side1 { justify-content:flex-end; }
+.classic-hud-pips b { flex:none; width:36px; height:22px; transform:skewX(-28deg); border:2px solid #6b4fa0; background:linear-gradient(#1c1030,#0b0616); }
+.classic-hud-pips b.on { background:linear-gradient(#f2d8ff,#b56cff 40%,#6a1fc0); border-color:#f6e8ff; box-shadow:0 0 10px #a04dff,inset 0 0 4px #fff8; }
+.classic-hud-pips.skulls b { width:22px; height:22px; transform:none; border-radius:45% 45% 30% 30%; border-color:#8d8578; background:#1a1712; }
+.classic-hud-pips.skulls b.on { background:#efe7d2; box-shadow:0 0 8px #fff3c8; border-color:#fff; }
+.classic-hud > [hidden] { display:none; }
+
+/* Dad Fighter Demo (js/game/dad-fighter.js): the 960 x 720 game at 1.5x across the 4:3 play area, KI Ultimate's fight
+   HUD (.native-test classes) over it, the pause menu a KIMenu */
+.dad-fighter{position:absolute;left:240px;top:0;width:1440px;height:1080px;background:#050d1c;}
+.dad-fighter canvas{position:absolute;inset:0;width:1440px;height:1080px;display:block;}
+.dad-fighter .dad-hud{pointer-events:none;}
+.dad-fighter .dad-hud[hidden]{display:none;}
+.dad-fighter .nt-side h2{color:#ffd23c;}
+.dad-fighter .nt-livecount{font:italic 900 34px "Segoe UI",sans-serif;color:#fff0bf;letter-spacing:2px;text-shadow:3px 3px 0 #631d22;}
+.dad-fighter .dad-combo{margin-top:6px;font:italic 900 40px "Segoe UI",sans-serif;color:#fff0bf;letter-spacing:2px;text-shadow:3px 3px 0 #631d22,0 0 10px #000;}
+.dad-fighter .nt-side:nth-child(2) .dad-combo{text-align:right;}
+.dad-fighter .dad-hint{position:absolute;left:0;right:0;bottom:40px;margin:0;text-align:center;font:700 30px "Segoe UI",sans-serif;color:#ffc845;text-shadow:2px 2px 3px #000;}
+.dad-fighter .dad-pause{z-index:30;}
+.dad-fighter .nt-banner{left:0;width:100%;}
+.dad-fighter .dad-commands{position:absolute;inset:60px 90px;z-index:31;padding:30px 50px;overflow:hidden;background:rgba(4,10,28,.94);border:3px solid #ffc845;color:#f3f1e7;font:600 26px "Segoe UI",sans-serif;}
+.dad-fighter .dad-commands h1{margin:0;text-align:center;font:900 44px "Segoe UI",sans-serif;color:#ffc845;letter-spacing:3px;}
+.dad-fighter .dad-commands h2{margin:6px 0 0;text-align:center;font:900 38px "Segoe UI",sans-serif;color:#ffd23c;}
+.dad-fighter .dad-commands .dad-cmd-meter{margin:0 0 8px;text-align:center;color:#73d9ff;font-size:22px;letter-spacing:2px;}
+.dad-fighter .dad-commands h3{margin:14px 0 4px;color:#73d9ff;font-size:24px;letter-spacing:2px;border-bottom:2px solid #1d3a6e;}
+.dad-fighter .dad-commands table{width:100%;border-collapse:collapse;}
+.dad-fighter .dad-commands td{padding:2px 0;}
+.dad-fighter .dad-commands td:first-child{width:38%;color:#fff;}
+.dad-fighter .dad-commands td:last-child{color:#ffeb1a;}
+.dad-fighter .dad-commands .dad-cmd-hint{position:absolute;left:0;right:0;bottom:16px;margin:0;text-align:center;color:#ffc845;font-size:24px;}
+.dad-fighter .dad-combo{white-space:pre-line;}
+.dad-fighter .dad-victory{position:absolute;left:0;right:0;top:480px;margin:0;text-align:center;white-space:pre-line;font:italic 900 46px "Segoe UI",sans-serif;line-height:1.25;color:#ffc845;letter-spacing:3px;text-shadow:3px 3px 0 #631d22,0 0 12px #000;}
+.dad-fighter .dad-victory[hidden]{display:none;}
+.ki-community-link { color:#bce7ff; pointer-events:auto; text-decoration:underline; text-underline-offset:.2em; }
+.ki-community-link:focus-visible { outline:2px solid #fff; outline-offset:4px; }
+.main-menu > .menu-community { position:absolute; z-index:60; top:36px; right:calc(var(--play-area-gutter) + 42px); padding:11px 16px; background:#111827; border:1px solid #7991ad; border-radius:8px; box-shadow:0 4px 16px #0009; font:600 20px/1.2 system-ui; white-space:nowrap; }
+.main-menu > .menu-community[hidden] { display:none; }
+/* Solid black under the bezel, from well past the screen edge (clipped away by #stage) to 10px inside the bezel's
+   inner edge: nothing of the game shows at the screen edge or through the joins of the bezel's sides at any scale. */
+.arcade-frame-backing {
+  position:absolute; z-index:10001; inset:-12px calc(var(--play-area-gutter) - 12px);
+  pointer-events:none; border:36px solid #000;   /* inner edge 10px over the picture, past the bezel */
+}
+.arcade-frame-backing[hidden] { display:none; }
+.arcade-frame-overlay {
+  /* 3px past the visible play area on every side (clipped away by #stage), still 14px wide on screen. Above the
+     video effect (.video-effect, z-index 10000): the bezel is the cabinet, not the screen, so no scanlines on it */
+  position:absolute; z-index:10002; inset:-3px calc(var(--play-area-gutter) - 3px);
+  pointer-events:none;
+  border:17px solid;
+  border-color:#393941 #1a1a20 #101016 #303038;
+  box-shadow:inset 0 0 0 2px #08080b;   /* no blurred inner shadow: it darkened most of the bezel, leaving only its outer edge lit (a stray-looking grey line) */
+}
+.arcade-frame-overlay[hidden] { display:none; }
+.main-menu .online-matches-menu .mi.ultracombo-credit {
+  width:max-content; max-width:100%; box-sizing:border-box; margin-bottom:5px;
+  padding:3px 8px; min-height:0; border:1px solid #555762; border-radius:4px;
+  background:#22232b; color:#a7a7b0; font:500 16px/1.2 system-ui; text-shadow:none; pointer-events:none;
+}
+.main-menu .online-matches-menu.mm-sub .mi.ultracombo-credit::after { width:74px; }
+.main-menu .main-options .mi:has(> .vault-new-dot) { padding-right:48px; }
+.ulk-row:has(> .vault-new-dot) { position:relative; padding-right:36px; }
+.vault-new-dot { position:absolute; z-index:1; right:14px; top:50%; width:9px; height:9px;
+  transform:translateY(-50%); border-radius:50%; background:#ff932b; box-shadow:0 0 8px 2px #ff7700a0;
+  pointer-events:none; animation:vault-dot-breathe 5s ease-in-out infinite alternate; }
+@keyframes vault-dot-breathe { from { opacity:.72; box-shadow:0 0 5px 1px #ff77007a; } to { opacity:1; box-shadow:0 0 10px 3px #ff7700b0; } }
+.reduce-flashing .vault-new-dot { animation:none; }
+@media (prefers-reduced-motion:reduce) { .vault-new-dot { animation:none; } }
+.mi > img.mi-supreme { display:inline-block; height:1.35em; width:auto; margin:-.3em 0 -.3em .35em; vertical-align:middle; pointer-events:none; filter:drop-shadow(0 2px 3px #000a); animation:mi-supreme-bob 1.2s ease-in-out infinite alternate; }
+.main-menu .mm-sub .mi > img.mi-supreme,
+.main-menu .main-options .mi > img.mi-supreme { position:absolute; right:calc(100% + 74px); top:50%; margin:-.675em 0 0; }
+.main-menu .mm-sub .mi.mi-sub > img.mi-supreme { right:calc(100% + 90px); }
+.main-menu .main-options .mi > img.mi-supreme { right:calc(100% + 8px); }
+@keyframes mi-supreme-bob { from { transform:rotate(-8deg) translateY(1px); } to { transform:rotate(6deg) translateY(-2px); } }
+/* Multimedia Center › Classic › Stage Music (mainmenu.js stageMusicGame): the title under the logo, a Stage box, then
+   Normal / Danger / Ending boxes in one column on the left; the description, then the waveform viewer, on the right. Menu coordinates: the menu sits at
+   (240, 272) in the 1920 x 1080 root, 1440 wide. */
+.main-menu .menu.stage-music-screen .mm-art { left:0; top:0; width:100%; height:0; }
+/* the right column lines up with the boxes (mainmenu.js stageMusicGame fit: --sm-info-top / --sm-info-h / --sm-wave-top):
+   the description's top with the Stage box's, the viewer's bottom with the Ending box's */
+.main-menu .menu.stage-music-screen .mm-wave { left:auto; right:0; top:var(--sm-wave-top,274px); width:640px; height:auto; box-sizing:border-box; }
+.main-menu .menu.stage-music-screen .mm-wave canvas { display:block; width:100%; height:150px; }
+.main-menu .menu.stage-music-screen .mm-wave .mw-note { display:none; }
+/* the body like the Online pages: the boxes in a column on the left, the description panel on the right */
+.main-menu .menu.stage-music-screen .mbox { left:0; right:auto; top:-4px; width:1440px; padding-left:50px; box-sizing:border-box; transform:none; }
+/* the title keeps its usual box, centred over the column */
+.main-menu .menu.stage-music-screen .mbox .mt { --sm-slant:calc(48px * 0.404); width:736px; margin-left:calc(-18px - var(--sm-slant)); padding-left:44px; padding-right:44px; box-sizing:border-box; text-align:center; }
+/* slants the other way here; the box (inset 18px each side, 96px tall) is as wide as the Stage box, and its bottom
+   edge, pushed right by the skew (48px x tan 22deg), runs exactly along the Stage box's width */
+.main-menu .menu.stage-music-screen .mbox .mt::before { transform:skewX(22deg); }
+.main-menu .menu.stage-music-screen .mm-list { width:700px; height:auto; max-height:none; overflow:visible; display:flex; flex-direction:column; gap:8px; }
+.main-menu .menu.stage-music-screen .mm-pager { display:none; }
+.main-menu .menu.stage-music-screen .sm-box { position:relative; border:2px solid rgba(var(--hi,246,220,140),.45); background:linear-gradient(180deg,rgba(6,24,28,.82),rgba(4,14,18,.9)); box-shadow:inset 0 0 18px rgba(var(--hi,246,220,140),.08), 0 4px 14px #0009; padding:6px 18px 8px; }
+.main-menu .menu.stage-music-screen .sm-box:has(.mi.on) { border-color:rgb(var(--hi,246,220,140)); box-shadow:0 0 16px rgba(var(--hi,246,220,140),.35), inset 0 0 18px rgba(var(--hi,246,220,140),.12); }
+.main-menu .menu.stage-music-screen .sm-caption, .main-menu .menu.stage-music-screen .mi.sm-head { font:italic 800 17px/1.2 inherit; letter-spacing:.14em; text-transform:uppercase; color:rgba(var(--hi,246,220,140),.85); margin:0 0 4px; padding:0; text-shadow:none; }
+.main-menu .menu.stage-music-screen .mi.sm-head::before, .main-menu .menu.stage-music-screen .mi.sm-head::after { display:none; }
+.main-menu .menu.stage-music-screen .sm-parts { display:flex; flex-direction:column; gap:8px; }
+.main-menu .menu.stage-music-screen .sm-box .mi { margin:2px 0; padding:2px 18px; font-size:23px; line-height:1.25; }
+.main-menu .menu.stage-music-screen .sm-box .mi.mi-sub::after { display:none; }
+.main-menu .menu.stage-music-screen .sm-stagebox .mi { font-size:30px; text-align:center; }
+.main-menu .menu.stage-music-screen .video-info { position:absolute; left:auto; right:0; top:var(--sm-info-top,62px); width:640px; box-sizing:border-box; height:var(--sm-info-h,196px); overflow:hidden; margin:0; padding:14px 18px; font-size:23px; line-height:1.4; white-space:pre-line; }
+.main-menu .menu.stage-music-screen .sm-stagebox .mi::after { display:none; }
+.main-menu .menu.stage-music-screen .mm-wave .mw-foot span:last-child { visibility:hidden; }   /* one screen: no LT / RT pages */
+/* Options › Graphics and Hardware Settings: three sections a page, with slimmer child boxes under each header */
+.main-menu :is(.graphics-menu,.hardware-menu).mm-sub .mi.mi-sub { font-size:24px; padding-top:3px; padding-bottom:3px; margin-top:-4px; margin-left:64px; margin-right:34px; }
+
+/* buttons that show an Xbox trigger icon: the icon is the button */
+.main-menu .mm-wave .mw-vol b, .nt-pause-pager button { padding:0; border:0; background:none; border-radius:.35em; font-size:24px; }
+.main-menu .mm-wave .mw-vol b:hover, .nt-pause-pager button:hover, .nt-pause-pager button:focus-visible { background:none; filter:brightness(1.35); }
+.main-menu .mm-wave .mw-foot .xbox-trigger { font-size:15px; margin:0 .1em; }
+.main-menu .mm-sub .mm-pager .xbox-trigger { font-size:21px; }
+.main-menu .mm-sub .mm-pager .xbox-trigger[data-ui-button-style="xbox"] { padding:.12em .35em 0; color:#fff; }
+
+.stsel .st-astral :is(.st-img,.st-poster,.st-loop,.st-gif) { filter: sepia(.55) hue-rotate(215deg) saturate(1.6) contrast(1.18); }
+/* Ultimate Ladder, rival in the Skull Room: at the corridor's far left wall (KINativeTest.stepSkullEyes) the skull atop the
+   middle pillar opens red eyes, in its sockets: measured on the drawn frame with the camera at the corridor's left end,
+   socket centres (885, 157) and (1030, 157) of the 1920 x 1080 stage; a slow pulse and a blink now and then. */
+.nt-skull-eyes { position:absolute; left:840px; top:117px; width:230px; height:80px; z-index:3; pointer-events:none; }
+.nt-skull-eyes[hidden] { display:none; }
+.nt-skull-eyes b { position:absolute; top:31px; width:40px; height:18px; border-radius:50% 50% 50% 50% / 70% 70% 30% 30%;
+  background:radial-gradient(ellipse at 50% 60%,#fff6e0 0 12%,#ff3a1a 30%,#b00000 62%,transparent 75%);
+  box-shadow:0 0 10px 3px #ff1a0080,0 0 26px 8px #c0000055; animation:nt-skull-eye 2.6s ease-in-out infinite, nt-skull-blink 5.3s steps(1) infinite; }
+.nt-skull-eyes b:first-child { left:25px; transform:rotate(9deg); }
+.nt-skull-eyes b:last-child { left:170px; transform:rotate(-9deg); }
+.nt-skull-eyes.steady b { animation:none; }
+.nt-skull-eyes.taken b { animation:none; filter:brightness(1.8); }
+@keyframes nt-skull-eye { 0%,100% { filter:brightness(.8); } 50% { filter:brightness(1.35); } }
+@keyframes nt-skull-blink { 0%,95.5% { opacity:1; } 96%,98% { opacity:.05; } }
+/* the new challenger card (js/ui/ultimate-ladder.js challenger) */
+.ul-challenger { position:absolute; inset:0 240px; z-index:900; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:26px;
+  background:radial-gradient(ellipse at center,#2a0000e6,#000 70%); pointer-events:none; animation:ul-ch-in .35s ease-out both; }
+.ul-challenger .a { font:900 54px/1 Impact,"Arial Black",sans-serif; letter-spacing:6px; color:#ddd; text-shadow:0 3px 0 #000,0 0 18px #000; }
+.ul-challenger .b { font:900 96px/1 Impact,"Arial Black",sans-serif; letter-spacing:4px; color:#ff2a14; text-shadow:0 4px 0 #400,0 0 30px #ff000099; animation:ul-ch-flash .5s steps(1) infinite; }
+.ul-challenger.steady .b { animation:none; }
+@keyframes ul-ch-in { from { opacity:0; } }
+@keyframes ul-ch-flash { 50% { color:#fff; text-shadow:0 4px 0 #400,0 0 40px #ff0000; } }
+
+/* Character select, Shadow Empowered (select.js empowered()): the chosen Shadow skin's label glows purple in green lettering */
+.sel-colors .opt.empowered, .sel .empowered { color:#5dff7a !important; text-shadow:0 0 6px #b04dff,0 0 12px #8a2be2,0 0 20px #6a00ff; animation:sel-empowered 1.6s ease-in-out infinite; }
+@keyframes sel-empowered { 50% { text-shadow:0 0 9px #c77dff,0 0 18px #9d4edd,0 0 28px #7b2cbf; } }
+@media (prefers-reduced-motion: reduce) { .sel-colors .opt.empowered, .sel .empowered { animation:none; } }
+/* Patch notes (Updates): the notes get all the room under the single Back row instead of the usual 118px info box;
+   fitInfo() caps it above the Press X pill and the A / B legend, and longer notes scroll (RS, wheel, Up / Down) */
+.main-menu .mm-sub.update-notes .mbox > .video-info { height:auto; min-height:118px; white-space:pre-line; }
