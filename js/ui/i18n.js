@@ -1,6 +1,6 @@
 // Translates English UI text as it appears. Switching languages restores source text before applying the next dictionary.
 (function(){'use strict';
-const KEY='kiu.lang',names=Object.freeze({en:'English',es:'Español',it:'Italiano',fr:'Français','zh-Hans':'简体中文',ja:'日本語','pt-BR':'Português (Brasil)',ru:'Русский',de:'Deutsch',ko:'한국어'});
+const KEY='kiu.lang',names=Object.freeze({en:'English',es:'Español',it:'Italiano',fr:'Français','zh-Hans':'简体中文',ja:'日本語','pt-BR':'Português (Brasil)',ru:'Русский',de:'Deutsch',ko:'한국어',nl:'Nederlands'});
 const LANGS=Object.keys(names);
 let lang='en';try{const v=localStorage.getItem(KEY);if(LANGS.includes(v))lang=v;}catch{}
 const FIGHT_CALLOUTS_KEY='kiu.englishFightCallouts';

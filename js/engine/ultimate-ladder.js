@@ -21,7 +21,28 @@ const WORKSHOP = 'ultimate:christmas-workshop';
 const CUSTOM_RIVAL = 'ki2_jago';
 const isCustom = (id) => !/^(ki[12]_|ultimate_santa_)/.test(id);
 const BOSSES = Object.freeze({ 1: 'ki1_eyedol', 2: 'ki2_gargos' });
-const LEVELS = Object.freeze(['Very Easy', 'Easy', 'Normal', 'Hard', 'Very Hard', 'Extreme']);
+const LEVELS = Object.freeze(['Very Easy', 'Easy', 'Normal', 'Hard', 'Very Hard', 'Extreme', 'Extreme+', 'Extreme++', 'Insanity', 'Insanity+']);
+// Beyond Extreme (Ultimate Ladder only, never Survival or versus): the CPU plays at Extreme (its arcade skill is already
+// at the original game's maximum, 50) and the fight itself is stacked against you. Each level opens by clearing the one
+// before it (rewards: 'ultimateLevel:n'), and each keeps everything the levels below it add:
+//   Extreme+   the CPU's hits grow stronger with every rung, most of all in long combos (edge().cpuDamage)
+//   Extreme++  your own hits do 20% less on the first rung, falling to 50% less on the last (edge().playerDamage)
+//   Insanity   the CPU's meter is always full (KI1 pips, KI2 super meter)
+//   Insanity+  every CPU siphons your health like the shadow rival; the rival itself siphons twice as hard
+const EXTREME = 5, TOP = LEVELS.length - 1;
+// The CPU damage scale on each rung (0..9) on Extreme+ and above: 1.2x on the first fight, 3x on Gargos. It is the scale
+// a long combo (3 hits on) gets; the opening hit of a combo gets a third of the extra, the second two thirds, so one stray
+// punch never takes a whole bar, but a long combo on the last fight can (Extreme CPU combos alone take a third of a bar).
+const CPU_DAMAGE = Object.freeze([1.2, 1.4, 1.6, 1.8, 2.0, 2.2, 2.4, 2.6, 2.8, 3.0]);
+// The player's damage scale on each rung on Extreme++ and above: 0.8 on the first fight, 0.5 on Gargos.
+const PLAYER_DAMAGE = Object.freeze([0.8, 0.77, 0.73, 0.7, 0.67, 0.63, 0.6, 0.57, 0.53, 0.5]);
+// The handicaps of one ladder level on one rung, or null below Extreme+.
+function edge(base, rung, kind = 'regular') {
+  if (!Number.isInteger(base) || base <= EXTREME || base > TOP) return null;
+  const r = Math.max(0, Math.min(RUNGS - 1, rung | 0));
+  return Object.freeze({ cpuDamage: CPU_DAMAGE[r], playerDamage: base >= 7 ? PLAYER_DAMAGE[r] : 1, fullMeter: base >= 8,
+    siphon: base >= 9, siphonScale: base >= 9 && (kind === 'rival' || kind === 'mirror') ? 2 : 1 });
+}
 // Rivals (the rival rung, or a boss player's mirror match) wear their Shadow skin, with this skin and select-screen colour
 // (1-based), whatever the player has unlocked; their projectiles draw green.
 const RIVAL_LOOKS = Object.freeze({
@@ -79,13 +100,16 @@ function stageVariants(profile, catalog) {
   return variants;
 }
 function difficulty(base, rung) {
-  if (!Number.isInteger(base) || base < 0 || base > 5) throw new Error('Invalid ladder difficulty');
+  if (!Number.isInteger(base) || base < 0 || base > TOP) throw new Error('Invalid ladder difficulty');
+  base = Math.min(EXTREME, base);   // above Extreme the CPU stays at Extreme; edge() adds the rest
   const step = (r) => r < 3 ? 0 : r < 6 ? 1 : 2, regular = (r) => Math.max(base, Math.min(4, base + step(r)));
   return rung >= 8 ? Math.min(5, regular(RIVAL_RUNG) + 1) : regular(rung);
 }
 function shuffle(list, rng) { const a = list.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 // One run's 10 rungs. player: a KIRoster cast entry (or its id). rng: () => [0, 1).
-function plan(player, { rng = Math.random, difficulty: base = 2, color = player?.defaultColor || 0 } = {}) {
+// cross: Rift Collapse (class Collapse): every opponent comes from the other game. Rungs: 7 opponents (8 for a boss
+// player), the rival (the other game's version; none if your rival is from your own game), then the other game's boss.
+function plan(player, { rng = Math.random, difficulty: base = 2, color = player?.defaultColor || 0, cross = false } = {}) {
   const me = typeof player === 'string' ? byId(player) : byId(player?.id);
   const myKey = me.boss ? null : identity(me.id);
   // rival first, so the regular picks can avoid its identity
@@ -95,9 +119,11 @@ function plan(player, { rng = Math.random, difficulty: base = 2, color = player?
     rival = other || versions(RIVALS[myKey])[0] || byId(CUSTOM_RIVAL);
     if (!rival) throw new Error('No rival for ' + me.id);
   }
+  const away = me.game === 1 ? 2 : 1;
+  if (cross && rival && rival.game !== away) rival = versions(identity(rival.id)).find((c) => c.game === away) || null;
   const used = new Set([myKey, rival && identity(rival.id)].filter(Boolean));
-  const pools = TIERS.map((tier) => shuffle(tier.filter((k) => !used.has(k)), rng));
-  const wanted = me.boss ? [...RUNG_TIERS, 2] : RUNG_TIERS;
+  const pools = TIERS.map((tier) => shuffle(tier.filter((k) => !used.has(k) && (!cross || versions(k).some((c) => c.game === away))), rng));
+  const wanted = me.boss || (cross && !rival) ? [...RUNG_TIERS, 2] : RUNG_TIERS;
   const keys = wanted.map((t) => {
     // nearest tier with someone left: early rungs look later first, late rungs earlier first
     const order = [t, ...[1, 2].flatMap((d) => t === 2 ? [t - d, t + d] : [t + d, t - d])].filter((x) => x >= 0 && x < TIERS.length);
@@ -108,27 +134,31 @@ function plan(player, { rng = Math.random, difficulty: base = 2, color = player?
   // alternate games, opposite the player's first; single-game characters keep their only game
   let game = me.game === 1 ? 2 : 1;
   const rungs = keys.map((key, i) => {
-    const vs = versions(key), ch = vs.find((c) => c.game === game) || vs[0];
+    const vs = versions(key), ch = vs.find((c) => c.game === (cross ? away : game)) || vs[0];
     game = ch.game === 1 ? 2 : 1;
     return { kind: 'regular', char: ch };
   });
-  if (me.boss) {
+  if (cross) {
+    if (rival) rungs.push({ kind: 'rival', char: rival });
+    rungs.push({ kind: 'boss', char: byId(BOSSES[away]) });
+  } else if (me.boss) {
     rungs.push({ kind: 'mirror', char: me });
     rungs.push({ kind: 'boss', char: byId(BOSSES[me.game === 1 ? 2 : 1]) });
   } else {
     rungs.push({ kind: 'rival', char: rival });
     rungs.push({ kind: 'boss', char: byId(BOSSES[1]) }, { kind: 'boss', char: byId(BOSSES[2]) });
   }
-  if (rungs.length !== RUNGS) throw new Error('Ladder must have ' + RUNGS + ' rungs');
+  if (rungs.length !== (cross ? RUNGS - 1 : RUNGS)) throw new Error('Ladder must have ' + RUNGS + ' rungs');
   return Object.freeze(rungs.map((r, rung) => {
-    let c = r.char.defaultColor || 0, stageId = homeStage(r.char), skin = null, recolor = null, skullRoom = false;
+    let c = (globalThis.KIPreferredColors?.color(r.char) ?? (r.char.defaultColor || 0)), stageId = homeStage(r.char), skin = null, recolor = null, skullRoom = false;
     // the bosses are the two shadow lords working together against the other timelines: always in their Shadow skin
-    const look = (r.kind === 'rival' || r.kind === 'mirror' || r.kind === 'boss') && rivalLook(r.char.id);
+    // Rift Collapse (cross): every opponent is a shadow of the other world, in its Shadow skin (ordinary rungs keep their stage)
+    const look = (cross || r.kind === 'rival' || r.kind === 'mirror' || r.kind === 'boss') && rivalLook(r.char.id);
     if (look) {
       ({ skin, recolor } = look); c = look.color;
       // boss Eyedol, the enslaved Shadow Lord: glowing toxic green against his purple / green lair (mirror Eyedol stays purple)
       if (r.kind === 'boss' && r.char.id === 'ki1_eyedol') skin = 'toxic';
-      if (r.kind !== 'boss' && hasStage(RIFT)) stageId = RIFT;
+      if (r.kind !== 'boss' && r.kind !== 'regular' && hasStage(RIFT)) stageId = RIFT;
       if (r.kind === 'rival' && SANTA_RIVALS[me.id] && hasStage(WORKSHOP)) stageId = WORKSHOP;
       else if (r.kind === 'rival' && hasStage(SKULL_ROOM) && rng() < SKULL_CHANCE) { stageId = SKULL_ROOM; skullRoom = true; }
     } else if (r.char.id === me.id && c === color) c = (c + 1) % 6;
@@ -142,7 +172,7 @@ function endingSlot(ch) { if (SANTA_RIVALS[ch.id] || isCustom(ch.id)) return nul
 // (the same set KI2's ladder story flags use, plus Humiliation).
 function finishedOff({ reason, ultra = false, ultimate = false } = {}) { return !!ultra || !!ultimate || ['no-mercy', 'humiliation', 'ring-out'].includes(reason); }
 // What a clear earns (ids, so the screen can show which are new). rival: the rival's fighter id when you finished them off.
-// freeplay false: the $5 Challenge (a $5 bill: the start and each continue cost $1).
+// freeplay false: the $5 Challenge (a $5 bill: the start and each continue cost 50 cents).
 function rewards(ch, { difficulty: base, losses, rival = null, freeplay = true }) {
   const list = SANTA_RIVALS[ch.id] ? [] : [{ id: 'shadow:' + ch.id, label: 'Shadow skin · ' + ch.name }];
   if (rival && rival !== ch.id) { const r = byId(rival); list.push({ id: 'shadow:' + r.id, label: 'Shadow skin · ' + r.name + ' (KI' + r.game + ', rival finished)' }); }
@@ -152,9 +182,19 @@ function rewards(ch, { difficulty: base, losses, rival = null, freeplay = true }
   if (/^ki[12]_fulgore$/.test(ch.id)) list.push({ id: 'labkey:white', label: 'Ultratech Labs keycard · White' });
   // Silver costumes: clear the $5 Challenge at any difficulty. Gold costumes: clear on Extreme, free play or not.
   if (!freeplay) list.push({ id: 'silver', label: 'Silver costumes · $5 Challenge cleared' });
-  if (base === 5) list.push({ id: 'gold', label: 'Gold costumes · Extreme cleared' });
-  if (base === 5 && losses < 3) list.push({ id: 'developer', label: 'Developer Options' });
+  if (base >= EXTREME) list.push({ id: 'gold', label: 'Gold costumes · Extreme cleared' });
+  if (base >= EXTREME && losses < 3) list.push({ id: 'developer', label: 'Developer Options' });
+  // each level past Very Hard's top opens the next: Extreme -> Extreme+ -> Extreme++ -> Insanity -> Insanity+
+  if (base >= EXTREME && base < TOP) list.push({ id: 'ultimateLevel:' + (base + 1), label: LEVELS[base + 1] + ' difficulty · ' + LEVELS[base] + ' cleared' });
   return list;
+}
+// Extreme+ and above (edge()): the per-side damage scales, the CPU's full meter and siphon, on a pick KINativeTest takes.
+function handicap(p, e) {
+  if (!e) return p;
+  p[0] = { ...p[0], damageScale: e.playerDamage };
+  p[1] = { ...p[1], damageScale: e.cpuDamage, comboDamage: true, fullMeter: e.fullMeter || !!p[1].fullMeter,
+    siphon: e.siphon || !!p[1].siphon, siphonScale: e.siphonScale };
+  return p;
 }
 class Run {
   // freeplay false: the $5 Challenge, `cash` dollars at 50 cents a credit (10 credits); the start takes one, each continue
@@ -171,6 +211,7 @@ class Run {
     const p = [{ ...this.player, cpu: false }, { char: byId(r.id), color: r.color, cpu: true, difficulty: r.difficulty, finish: null, skin: r.skin, recolor: r.recolor || null, rival: !!r.skin,
       // the doppelganger (rival / mirror rung) is a corrupted shadow of the time stream: its hits siphon (KINativeTest.stepShadowSiphon)
       siphon: r.kind === 'rival' || r.kind === 'mirror' }];
+    handicap(p, edge(this.difficulty, r.rung, r.kind));
     // the Rift Storm weather (KINativeTest.drawRift) on the rift's own fights only: the corrupted shadow (rival / mirror,
     // level 2) and the Shadow Lords (level 3); the ordinary rungs keep their stage's weather
     p.nativeStage = r.stageId; if (r.kind !== 'regular' && !r.skullRoom) p.weather = riftWeather(r.kind === 'boss' ? 3 : 2);
@@ -184,7 +225,18 @@ class Run {
     const ch = byId(HIDDEN), look = rivalLook(HIDDEN, HIDDEN_SKIN) || rivalLook(HIDDEN);
     const p = [{ ...this.player, cpu: false }, { char: ch, color: look.color, cpu: true, difficulty: 5, finish: null, skin: look.skin, recolor: look.recolor || null,
       rival: true, siphon: true, overpowered: true }];
+    handicap(p, edge(this.difficulty, this.current?.rung ?? 0, 'mirror'));
     p.nativeStage = hasStage(SKULL_ROOM) ? SKULL_ROOM : homeStage(ch); p.toneStage = false;
+    return p;
+  }
+  // A CPU rift invader (js/netplay/rift.js: when no online invader steps in): fighter ch in the black Shadow costume
+  // ('purple': a charcoal body, purple skin, the Shadow aura and voice), a step harder than this rung, in the Rift
+  // Sanctuary's storm. Its result does not count toward the run (only toward the Rift Shard).
+  riftPick(ch) {
+    const r = this.current, color = ch.defaultColor === 8 || !ch.defaultColor ? 0 : ch.defaultColor;
+    const p = [{ ...this.player, cpu: false }, { char: ch, color, cpu: true, difficulty: Math.min(EXTREME, (r?.difficulty ?? 2) + 1), finish: null, skin: 'purple', recolor: null, rival: true }];
+    handicap(p, edge(this.difficulty, r?.rung ?? 0, 'regular'));
+    p.nativeStage = hasStage(RIFT) ? RIFT : homeStage(ch); p.weather = riftWeather(2); p.toneStage = false;
     return p;
   }
   // winner: the winning side (0 = player) or null for a draw. finished: the win was a finisher (finishedOff).
@@ -193,7 +245,7 @@ class Run {
     if (this.cleared) throw new Error('Ladder already cleared');
     if (winner === 0) {
       if (finished) this.finished.push(this.current.id);
-      if (finished && this.current.kind === 'rival') this.rivalFinished = this.current.id; this.rung++; if (this.rung >= RUNGS) { this.cleared = true; this.finishedAt = now; } return this.cleared ? 'cleared' : 'won'; }
+      if (finished && this.current.kind === 'rival') this.rivalFinished = this.current.id; this.rung++; if (this.rung >= this.rungs.length) { this.cleared = true; this.finishedAt = now; } return this.cleared ? 'cleared' : 'won'; }
     this.losses++; return 'lost';
   }
   // a continue: free in free play, else one 50-cent credit while any is left. false = out of cash (game over)
@@ -210,39 +262,87 @@ class Run {
   rivalSkin() { return this.rivalFinished ? 'shadow:' + this.rivalFinished : null; }
   get seconds() { return Math.round(((this.finishedAt ?? Date.now()) - this.startedAt) / 1000); }
 }
+// Rift Collapse (Ultimate Ladder mode; idea by mooch-kun): the rift between the two games' worlds is tearing both apart,
+// and only beating the other world's fighters restores the balance. Every opponent is from the other game (plan cross).
+// The rift's instability (gauge, 0..100) rises all through every fight and carries from fight to fight; fighting well
+// pulls it back down (GAUGE). It reaching 100 ends the run at once. Free continues; a loss only costs the time.
+const GAUGE = Object.freeze({
+  fill: 100 / 480,                    // per second of fighting: full after 8 minutes of fights with no drain at all
+  combo: (hits) => Math.min(4, 0.5 + 0.25 * hits),   // a combo (2+ hits): 1% for 2 hits up to 4% at 14+
+  manual: 0.5,                        // and a combo with a manual link in it
+  breaker: 2,                         // each Combo Breaker you land
+  win: 2,                             // each fight won
+  health: 5,                          // a win with all your health left (in proportion)
+  finisher: 6,                        // a win by finisher: No Mercy, Humiliation, Ultra, Ultimate or Knock-Off
+});
+class Collapse extends Run {
+  constructor(player, opts = {}) {
+    super(player, { ...opts, freeplay: true });
+    this.rungs = plan(player.char, { rng: opts.rng || Math.random, difficulty: this.difficulty, color: player.color, cross: true });
+    this.collapse = true; this.gauge = 0; this.peak = 0; this.drained = 0; this.collapsed = false; this.fightSeconds = 0;
+  }
+  // seconds of live fighting: the rift destabilises. Returns true when it collapses.
+  fill(seconds) { if (this.collapsed || this.cleared) return this.collapsed; this.fightSeconds += seconds; this.gauge = Math.min(100, this.gauge + GAUGE.fill * seconds); this.peak = Math.max(this.peak, this.gauge); if (this.gauge >= 100) this.collapsed = true; return this.collapsed; }
+  // fighting well stabilises it: percent points off (never below 0). Returns the points actually taken off.
+  drain(points) { if (this.collapsed || !(points > 0)) return 0; const was = this.gauge; this.gauge = Math.max(0, this.gauge - points); this.drained += was - this.gauge; return was - this.gauge; }
+  // a fight's end: { won, finished (finishedOff), health (0..1 of your full health left) } -> [[label, points]] taken off
+  settle({ won = false, finished = false, health = 0 } = {}) {
+    if (!won) return [];
+    return [['Victory', GAUGE.win], ['Health left', Math.round(GAUGE.health * Math.max(0, Math.min(1, health)) * 10) / 10], ...(finished ? [['Finisher', GAUGE.finisher]] : [])]
+      .map(([label, n]) => [label, this.drain(n)]).filter(([, n]) => n > 0);
+  }
+}
 // Survival (Ultimate Ladder mode): one fight after another until the player loses once. Opponents are drawn from the
 // ladder's own pool (both games), never the same identity twice running; every 10th fight is Eyedol or Gargos. The CPU
 // climbs one level every 5 wins (to Extreme). The player's health carries over between fights (the screen stores it in
 // `health` and adds a third of a bar after each win: js/ui/ultimate-ladder.js). Blitz codes open on every VS screen.
 class Survival {
   constructor(player, { rng = Math.random, difficulty: base = 2, now = Date.now() } = {}) {
-    if (!Number.isInteger(base) || base < 0 || base > 5) throw new Error('Invalid ladder difficulty');
+    if (!Number.isInteger(base) || base < 0 || base > TOP) throw new Error('Invalid ladder difficulty');
+    base = Math.min(EXTREME, base);   // Survival tops out at Extreme (Extreme+ and above are the ladder's own)
     this.player = player; this.difficulty = base; this.survival = true; this.freeplay = true; this.rng = rng;
     this.wins = 0; this.losses = 0; this.health = null; this.startedAt = now; this.finishedAt = null; this.over = false; this.lastKey = null;
+    this.beaten = []; this.ahead = [];   // the opponents beaten (oldest first) and the rest of this set of 10 after current
     this.draw();
   }
+  // the next opponent, with the rest of its set of 10 drawn ahead (through the boss) for the VS screen's row of portraits
   draw() {
-    const fight = this.wins + 1, me = this.player.char, boss = fight % 10 === 0;
+    const queue = [...this.ahead];
+    const end = Math.ceil((this.wins + 1) / 10) * 10;
+    for (let fight = this.wins + 1 + queue.length; fight <= end; fight++) queue.push(this.make(fight));
+    this.current = queue.shift(); this.ahead = queue;
+  }
+  // fight number `fight` (1-based): every 10th is Eyedol or Gargos; the CPU's level climbs one every 5 wins (to Extreme)
+  make(fight) {
+    const me = this.player.char, boss = fight % 10 === 0;
     const pool = boss ? Object.values(BOSSES).map(byId) : TIERS.flat().filter((k) => k !== this.lastKey).flatMap(versions);
     const ch = pool[Math.floor(this.rng() * pool.length)];
-    let c = ch.defaultColor || 0, skin = null; if (ch.id === me.id && c === this.player.color) c = (c + 1) % 6;
+    let c = (globalThis.KIPreferredColors?.color(ch) ?? (ch.defaultColor || 0)), skin = null; if (ch.id === me.id && c === this.player.color) c = (c + 1) % 6;
     let recolor = null; const look = boss && rivalLook(ch.id); if (look) { ({ skin, recolor } = look); c = look.color; }   // shadow lords, as on the ladder
     this.lastKey = ch.boss ? null : identity(ch.id);
-    this.current = Object.freeze({ rung: this.wins, kind: boss ? 'boss' : 'regular', id: ch.id, game: ch.game, type: ch.type, name: ch.name,
-      color: c, skin, recolor, stageId: homeStage(ch), difficulty: Math.min(5, this.difficulty + Math.floor(this.wins / 5)) });
+    return Object.freeze({ rung: fight - 1, kind: boss ? 'boss' : 'regular', id: ch.id, game: ch.game, type: ch.type, name: ch.name,
+      color: c, skin, recolor, stageId: homeStage(ch), difficulty: Math.min(5, this.difficulty + Math.floor((fight - 1) / 5)) });
   }
   pick() {
     const r = this.current; if (this.over) throw new Error('Survival is over');
     const p = [{ ...this.player, cpu: false }, { char: byId(r.id), color: r.color, cpu: true, difficulty: r.difficulty, finish: null, skin: r.skin, recolor: r.recolor || null, rival: !!r.skin }];
     p.nativeStage = r.stageId; if (r.kind === 'boss') p.weather = riftWeather(3); p.toneStage = r.kind === 'boss'; return p;
   }
+  // a CPU rift invader at Survival's VS screen (js/netplay/rift.js tower): a Shadow-costumed original fighter one level
+  // above the next opponent, on the rift's own stage. Health is not carried into it.
+  riftPick(ch) {
+    const color = ch.defaultColor === 8 || !ch.defaultColor ? 0 : ch.defaultColor;
+    const p = [{ ...this.player, cpu: false }, { char: ch, color, cpu: true, difficulty: Math.min(EXTREME, (this.current?.difficulty ?? this.difficulty) + 1), finish: null, skin: 'purple', recolor: null, rival: true }];
+    p.nativeStage = hasStage(RIFT) ? RIFT : homeStage(ch); p.weather = riftWeather(2); p.toneStage = false;
+    return p;
+  }
   // a win draws the next opponent; a loss or a draw ends the run
   result(winner, now = Date.now()) {
     if (this.over) throw new Error('Survival is over');
-    if (winner === 0) { this.wins++; this.draw(); return 'won'; }
+    if (winner === 0) { this.beaten.push(this.current); this.wins++; this.draw(); return 'won'; }
     this.losses++; this.over = true; this.finishedAt = now; return 'over';
   }
   get seconds() { return Math.round(((this.finishedAt ?? Date.now()) - this.startedAt) / 1000); }
 }
-globalThis.KIUltimateLadder = Object.freeze({ RUNGS, REGULAR, TIERS, RIVALS, SANTA_RIVALS, WORKSHOP, LEVELS, RIVAL_LOOKS, RIFT, SKULL_ROOM, SKULL_CHANCE, identity, homeStage, stageVariants, difficulty, plan, rewards, finishedOff, endingSlot, Run, Survival });
+globalThis.KIUltimateLadder = Object.freeze({ GAUGE, Collapse, RUNGS, REGULAR, TIERS, RIVALS, SANTA_RIVALS, WORKSHOP, LEVELS, EXTREME, TOP, CPU_DAMAGE, PLAYER_DAMAGE, edge, handicap, RIVAL_LOOKS, RIFT, SKULL_ROOM, SKULL_CHANCE, identity, homeStage, stageVariants, difficulty, plan, rewards, finishedOff, endingSlot, Run, Survival });
 })();

@@ -34,6 +34,15 @@ const STYLE = `
 .ul-kind{display:block;font-size:22px;letter-spacing:5px;color:#e8c8ff;text-shadow:0 0 10px #9b4dff,0 2px 0 #000}
 .ul-info{position:absolute;left:1150px;width:520px;top:822px;text-align:center;font-size:34px;letter-spacing:4px;color:#f3e6c8;text-shadow:0 3px 0 #000}.ul-info b{color:#ffcf5a}
 .ul-foot{position:absolute;left:290px;width:520px;top:838px;text-align:center;font-size:22px;opacity:.8;text-shadow:0 2px 0 #000}
+.ul-root.survival .ul-fighter{top:96px}
+.ul-root.survival .ul-info{top:62px}
+.ul-root.survival .ul-column{left:0;top:780px;width:auto;height:100px}
+.ul-root.survival .ul-face,.ul-root.survival .ul-face img{width:100px;height:100px}
+.ul-root.survival .ul-face.done::after{inset:12px}
+.ul-root.survival .ul-slot{left:902px;top:772px;width:116px;height:116px}
+.ul-root.survival .ul-story{display:flex;justify-content:center;align-items:center;gap:36px;font-size:28px;letter-spacing:3px;text-transform:uppercase}
+.ul-root.survival .ul-story b{color:#ffcf5a;font-size:34px;margin-left:10px}
+.ul-root.survival .ul-story .boss b{color:#ff7a5a}
 .ul-side{width:420px;display:flex;flex-direction:column}
 .ul-side .menu{position:static;transform:none;margin-top:24px}
 .ul-results{flex:1;display:flex;gap:40px;align-items:flex-start}
@@ -66,6 +75,12 @@ const STYLE = `
 .ul-root.unstable .ul-bg{animation:ul-rift-glitch 2.6s steps(1) infinite}
 @keyframes ul-rift-glitch{0%,86%,100%{filter:none;transform:none}88%{filter:hue-rotate(140deg) saturate(1.6);transform:translateX(-10px)}91%{filter:invert(.15) hue-rotate(260deg);transform:translateX(8px)}94%{filter:none;transform:translateX(-3px)}}
 .ul-confetti{position:absolute;left:0;top:0;pointer-events:none;z-index:40}
+.ul-gauge{position:absolute;left:50%;bottom:26px;height:40px;transform:translateX(-50%);width:52%;z-index:25;pointer-events:none;display:flex;align-items:center;gap:.7em;white-space:nowrap;font-size:clamp(11px,1.5vw,22px);letter-spacing:3px;color:#e8dcff;text-shadow:0 2px 0 #000}
+.ul-gauge .track{position:relative;flex:1;height:clamp(8px,1.1vw,16px);background:#1a0b28cc;border:2px solid #8a5cff;border-radius:4px;box-shadow:0 0 10px #7a2cff;overflow:hidden}
+.ul-gauge .fill{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#8a5cff,#ff3a8a);transition:width .12s linear}
+.ul-gauge.low{color:#ff9ad0}.ul-gauge.low .track{border-color:#ff3a8a;box-shadow:0 0 14px #ff3a8a}
+.ul-gauge .pop{position:absolute;left:50%;bottom:100%;transform:translateX(-50%);white-space:nowrap;margin-bottom:6px;color:#7dffb0;text-shadow:0 0 10px #2bff8a,0 2px 0 #000;animation:ul-gauge-pop 1.6s ease-out forwards}
+@keyframes ul-gauge-pop{0%{opacity:0;transform:translate(-50%,6px)}12%{opacity:1;transform:translate(-50%,0)}75%{opacity:1}100%{opacity:0;transform:translate(-50%,-10px)}}
 .ul-santa{position:absolute;inset:0;pointer-events:none}
 .ul-santa-text{position:absolute;left:0;right:0;top:90px;text-align:center;font:italic 900 104px/1 Georgia,serif;letter-spacing:3px;color:#fff6e0;-webkit-text-stroke:3px #8a0d1f;text-shadow:0 0 18px #ffcf5a,0 6px 0 #5a0814,0 10px 24px #000;opacity:0;transform:scale(.6);transition:opacity .5s,transform .6s cubic-bezier(.2,1.6,.4,1)}
 .ul-santa.on .ul-santa-text{opacity:1;transform:scale(1)}
@@ -192,10 +207,11 @@ function drawPortal(gl, art, level, rung, t, reduce) {
     gl.draw(art.cracks[i], sh, 0, 1920, 1080, { filter: true, tint: [flick, flick, flick, flick] });
   }
 }
+const SV_PITCH = 124;   // Survival's row of portraits: spacing (stage px)
 const PITCH = 166, SLOT_Y = 640, PROMPT_DELAY = 180;   // frames after the opponent is in before Press A To Fight shows   // column portrait spacing; where the next opponent stops (stage px)
 // free play, or the $5 Challenge with the dollars left
 const purse = (r) => r.freeplay ? 'Free Play' : '$5 Challenge · ' + KIArcadeProfile.money(r.credits) + ' left';
-const FOOT = (r) => 'Losses ' + r.losses + ' &nbsp;·&nbsp; ' + purse(r);
+const FOOT = (r) => 'Losses ' + r.losses + ' &nbsp;·&nbsp; ' + (r.collapse ? 'Rift Collapse' : purse(r));
 
 class LadderScreen {
   constructor(app, run, view = 'tower') {
@@ -212,21 +228,22 @@ class LadderScreen {
   // called by the announcer, and the Fracture narration waits for A (the fight's loading screen is the VS screen). A skips
   // ahead, then starts the fight; B / Start opens the ladder menu.
   tower() {
-    const r = this.run, me = r.player.char, next = r.current, opp = charOf(next.id), n = L.RUNGS;
+    if (this.run.survival) return this.survivalTower();
+    const r = this.run, me = r.player.char, next = r.current, opp = charOf(next.id), n = r.rungs.length;
     const kind = next.kind === 'boss' ? 'SHADOW LORD' : next.kind === 'rival' ? 'CORRUPTED SHADOW' : next.kind === 'mirror' ? 'CORRUPTED SHADOW' : '';
-    const cells = stability(r), low = cells <= 3;
+    const cells = r.collapse ? Math.ceil(r.gauge / 10) : stability(r), low = r.collapse ? r.gauge >= 70 : cells <= 3;
     const faces = r.rungs.map((g, i) => '<div class="ul-face' + (i < r.rung ? ' done' : '') + (i === r.rung ? ' next' : '') + (g.kind === 'boss' ? ' boss' : '') +
       '" style="top:' + ((n - 1 - i) * PITCH) + 'px" data-rung="' + i + '"><img alt="" src="' + esc(charOf(g.id).portraitUrl) + '"></div>').join('');
     const fighter = (cls, ch, line) => '<div class="ul-fighter ' + cls + '"><div class="ul-pose"></div><div class="ul-name">' + esc(ch.name) + '</div><small>' + esc(line) + '</small></div>';
-    this.root.dataset.view = 'tower'; this.root.dataset.game = me.game; this.root.classList.toggle('unstable', low);
+    this.root.dataset.view = 'tower'; this.root.dataset.game = me.game; this.root.classList.toggle('unstable', low); this.root.classList.remove('survival');
     music(this.app);
-    this.root.innerHTML = '<div class="ul-bg"></div><div class="ul-title">ULTIMATE LADDER</div>' +
+    this.root.innerHTML = '<div class="ul-bg"></div><div class="ul-title">' + (r.collapse ? 'RIFT COLLAPSE' : 'ULTIMATE LADDER') + '</div>' +
       fighter('ul-me', me, 'Killer Instinct' + (me.game === 2 ? ' 2' : '')) +
       '<div class="ul-slot"></div><div class="ul-column">' + faces + '</div>' +
-      fighter('ul-opp', opp, 'KI' + opp.game + ' · ' + stageName(next.stageId) + ' · ' + L.LEVELS[next.difficulty]) +
+      fighter('ul-opp', opp, 'KI' + opp.game + ' · ' + stageName(next.stageId) + ' · ' + L.LEVELS[r.difficulty > L.EXTREME ? r.difficulty : next.difficulty]) +   // Extreme+ and up: the run's level (the CPU itself is at Extreme)
       '<div class="ul-info"><b>FIGHT ' + (r.rung + 1) + ' OF ' + n + '</b>' + (kind ? '<span class="ul-kind">' + kind + '</span>' : '') + '</div>' +
       '<div class="ul-foot">' + FOOT(r) + '</div>' +
-      '<div class="ul-rift' + (low ? ' low' : '') + '">TIME STREAM · ' + (cells === RIFT_CELLS ? 'STABLE' : low ? 'COLLAPSING' : 'FRACTURED') + '<div class="bar">' + Array.from({ length: RIFT_CELLS }, (_, i) => '<i' + (i < cells ? ' class="on"' : '') + '></i>').join('') + '</div></div>' +
+      '<div class="ul-rift' + (low ? ' low' : '') + '">' + (r.collapse ? 'RIFT INSTABILITY · ' + Math.floor(r.gauge) + '% · ' + clock(Math.round(r.fightSeconds)) : 'TIME STREAM · ' + (cells === RIFT_CELLS ? 'STABLE' : low ? 'COLLAPSING' : 'FRACTURED')) + '<div class="bar">' + Array.from({ length: RIFT_CELLS }, (_, i) => '<i' + (i < cells ? ' class="on"' : '') + '></i>').join('') + '</div></div>' +
       '<div class="ul-story">' + esc(story(r)) + '<div class="ul-press">Press '+KIInput.prompt('a','hint')+' to fight</div></div>';
     const q = (c) => this.root.querySelector(c);
     this.el = { me: q('.ul-me'), opp: q('.ul-opp'), column: q('.ul-column'), slot: q('.ul-slot'), next: q('.ul-face.next'), info: q('.ul-info'), foot: q('.ul-foot'), story: q('.ul-story') };
@@ -238,11 +255,39 @@ class LadderScreen {
     // start once the portraits are decoded (at most a second's wait), so the column never scrolls empty frames
     this.waiting = 60; Promise.all([...this.root.querySelectorAll('img')].map((img) => img.decode().catch(() => {}))).then(() => { this.waiting = 0; });
   }
+  // Survival's VS screen: the same sequence, with the portraits in a row along the bottom that slides one place left with
+  // each win (the last few beaten crossed out, then the next opponent in the slot, then the rest of this set of 10 to its
+  // boss), and the win streak and the opponents left in the set under it.
+  survivalTower() {
+    const r = this.run, me = r.player.char, next = r.current, opp = charOf(next.id), boss = next.kind === 'boss';
+    const past = r.beaten.slice(-4), row = [...past, next, ...r.ahead], at = past.length, left = r.ahead.length + 1;
+    const best = this.app.arcadeProfile?.ultimate?.().survivalBest?.[me.id] || 0, risk = r.rift?.atRisk || 0;
+    const faces = row.map((g, i) => '<div class="ul-face' + (i < at ? ' done' : '') + (i === at ? ' next' : '') + (g.kind === 'boss' ? ' boss' : '') +
+      '" style="left:' + (i * SV_PITCH) + 'px"><img alt="" src="' + esc(charOf(g.id).portraitUrl) + '"></div>').join('');
+    const fighter = (cls, ch, line) => '<div class="ul-fighter ' + cls + '"><div class="ul-pose"></div><div class="ul-name">' + esc(ch.name) + '</div><small>' + esc(line) + '</small></div>';
+    this.root.dataset.view = 'tower'; this.root.dataset.game = me.game; this.root.classList.add('survival'); this.root.classList.toggle('unstable', boss);
+    music(this.app);
+    this.root.innerHTML = '<div class="ul-bg"></div><div class="ul-title">SURVIVAL</div>' +
+      fighter('ul-me', me, 'Killer Instinct' + (me.game === 2 ? ' 2' : '') + (best ? ' · Best ' + best : '')) +
+      '<div class="ul-slot"></div><div class="ul-column">' + faces + '</div>' +
+      fighter('ul-opp', opp, 'KI' + opp.game + ' · ' + stageName(next.stageId) + ' · ' + L.LEVELS[next.difficulty]) +
+      '<div class="ul-info"><b>FIGHT ' + (r.wins + 1) + '</b>' + (boss ? '<span class="ul-kind">SHADOW LORD</span>' : '') + '</div>' +
+      '<div class="ul-foot"></div>' +
+      '<div class="ul-story"><span>Win streak<b>' + r.wins + '</b></span><span class="' + (boss ? 'boss' : '') + '">' + (boss ? 'Boss fight<b>last of the set</b>' : 'Opponents left<b>' + left + '</b>') + '</span>' +
+      (risk ? '<span>Rift Shards at risk<b>' + risk + '</b></span>' : '') + '<div class="ul-press">Press ' + KIInput.prompt('a', 'hint') + ' to fight</div></div>';
+    const q = (c) => this.root.querySelector(c);
+    this.el = { me: q('.ul-me'), opp: q('.ul-opp'), column: q('.ul-column'), slot: q('.ul-slot'), next: q('.ul-face.next'), info: q('.ul-info'), foot: q('.ul-foot'), story: q('.ul-story') };
+    // the row slides one place left from where the last VS screen left it (the first fight: in from the right)
+    const place = (i) => 960 - 50 - i * SV_PITCH, from = at ? place(at - 1) : 1920, to = place(at), scroll = Math.max(40, Math.round((from - to) / 18));
+    this.anim = { x: true, t: 0, from, to, scroll, stop: 12 + scroll, oppIn: 12 + scroll + 24, done: 12 + scroll + 46, go: 12 + scroll + 46 + 120 };
+    this.hold = false; this.prev = 0xFFFF; this.render();
+    this.waiting = 60; Promise.all([...this.root.querySelectorAll('img')].map((img) => img.decode().catch(() => {}))).then(() => { this.waiting = 0; });
+  }
   render() {
     const a = this.anim, t = a.t, e = this.el, clamp = (x) => Math.max(0, Math.min(1, x)), out = (x) => 1 - Math.pow(1 - clamp(x), 3);
     this.slide = { me: Math.round(-760 * (1 - out(t / 20))), opp: Math.round(780 * (1 - out((t - a.oppIn) / 22))), oppShown: t >= a.oppIn };
     e.me.style.transform = 'translateX(' + this.slide.me + 'px)';
-    e.column.style.transform = 'translateY(' + Math.round(a.from + (a.to - a.from) * out((t - 12) / a.scroll)) + 'px)';
+    e.column.style.transform = (a.x ? 'translateX(' : 'translateY(') + Math.round(a.from + (a.to - a.from) * out((t - 12) / a.scroll)) + 'px)';
     const stopped = t >= a.stop, flashing = stopped && t < a.stop + 24 && !this.app.reduceFlashing && Math.floor((t - a.stop) / 4) % 2 === 0;
     e.slot.classList.toggle('on', stopped); e.next.classList.toggle('flash', flashing); e.next.classList.toggle('lit', stopped);
     const o = out((t - a.oppIn) / 22);
@@ -253,15 +298,16 @@ class LadderScreen {
   nameCall(ch) { const id = globalThis.KISelect?.NAMECALL?.[ch.game]?.[ch.type], p = id && this.app.sfx?.(ch.game); if (p) p.command(id, 'announcer'); }
   openMenu() {
     this.hold = true; const next = charOf(this.run.current.id);
-    this.menu = new KIMenu(this.root, 'LADDER', [
+    const sv = this.run.survival;
+    this.menu = new KIMenu(this.root, sv ? 'SURVIVAL' : 'LADDER', [
       { label: 'Fight · ' + next.name, act: () => fight(this.app) },
-      { label: 'Quit Ladder', act: () => this.confirmQuit() },
-    ], { onCancel: () => this.closeMenu(), subtitle: 'The fight waits for you now. Losses so far: ' + this.run.losses + '.' });
+      { label: sv ? 'Quit Survival' : 'Quit Ladder', act: () => this.confirmQuit() },
+    ], { onCancel: () => this.closeMenu(), subtitle: sv ? 'The fight waits for you now. Wins so far: ' + this.run.wins + '.' : 'The fight waits for you now. Losses so far: ' + this.run.losses + '.' });
   }
   closeMenu() { this.menu?.close(); this.menu = null; this.prev = 0xFFFF; }
   confirmQuit() {
     this.menu?.close();
-    this.menu = new KIMenu(this.root, 'QUIT LADDER?', [
+    this.menu = new KIMenu(this.root, this.run.survival ? 'QUIT SURVIVAL?' : 'QUIT LADDER?', [
       { label: 'No, keep going', act: () => this.closeMenu() },
       { label: 'Yes, quit (run is lost)', act: () => this.app.toMainMenu() },
     ], { onCancel: () => this.closeMenu() });
@@ -270,7 +316,8 @@ class LadderScreen {
     const r = this.run, ch = r.player.char, fresh = new Set([...(r.fresh || []), ...(r.rivalFresh ? [r.rivalSkin()] : [])]);
     const rewards = L.rewards(ch, { difficulty: r.difficulty, losses: r.losses, rival: r.rivalFinished, freeplay: r.freeplay });
     this.root.innerHTML = '<div class="ul-results"><img class="hero" alt="" src="' + esc(ch.portraitUrl) + '"><div>' + this.header('LADDER CLEARED') +
-      '<div class="ul-stats">Difficulty <b>' + L.LEVELS[r.difficulty] + '</b><br>Mode <b>' + (r.freeplay ? 'Free Play' : '$5 Challenge') + '</b><br>Losses <b>' + r.losses + '</b><br>Time <b>' + clock(r.seconds) + '</b></div>' +
+      '<div class="ul-stats">Difficulty <b>' + L.LEVELS[r.difficulty] + '</b><br>Mode <b>' + (r.collapse ? 'Rift Collapse' : r.freeplay ? 'Free Play' : '$5 Challenge') + '</b><br>Losses <b>' + r.losses + '</b><br>Time <b>' + clock(r.seconds) + '</b>' +
+      (r.collapse ? '<br>Rift instability <b>' + Math.floor(r.gauge) + '%</b> (peak ' + Math.floor(r.peak) + '%)<br>Fight time <b>' + clock(Math.round(r.fightSeconds)) + '</b>' : '') + '</div>' +
       '<div class="ul-rewards">' + rewards.map((w) => '<div data-reward="' + esc(w.id) + '">' + esc(w.label) + (fresh.has(w.id) ? '<span class="new">NEW</span>' : '') + '</div>').join('') + '</div></div></div><div class="ul-side"></div>';
     this.menu = new KIMenu(this.root.querySelector('.ul-side'), '', [{ label: 'Main Menu', act: () => this.app.toMainMenu() }], { onCancel: () => this.app.toMainMenu() });
     this.app.playEffect?.('StatsLand'); music(this.app);
@@ -292,15 +339,16 @@ class LadderScreen {
     const gl = this.gl; gl.begin([1920, 1080]); this.t += KIGL.ticks(this);   // real time, not one per picture (KIGL.ticks)
     if (this.view === 'tower' && this.slide && !this.disposed) {
       const r = this.run, me = r.player.char, next = r.current;
-      drawPortal(gl, this.art ||= portalArt(gl, me.game), r.rung / (L.RUNGS - 1), r.rung, this.t, !!this.app.reduceFlashing);
+      const level = r.survival ? (r.wins % 10) / 9 : r.collapse ? Math.min(1, r.gauge / 100) : r.rung / (r.rungs.length - 1);   // Survival: wilder toward each boss
+      drawPortal(gl, this.art ||= portalArt(gl, me.game), level, r.survival ? r.wins % 10 : r.rung, this.t, !!this.app.reduceFlashing);   // Rift Collapse: the portal runs wild with the instability
       const finish = r.player.finish ?? KIRoster.colorFinish(me, r.player.color);
       this.pose(0, me, r.player.color, { char: me, finish, skin: r.player.skin || null, recolor: r.player.recolor || null }, 550 + this.slide.me, 666, false, 1);
       if (this.slide.oppShown) { const opp = charOf(next.id); this.pose(1, opp, next.color, { char: opp, finish: null, skin: next.skin || null, recolor: next.recolor || null, rival: !!next.skin }, 1410 + this.slide.opp, 666, true, 1); }
     }
     gl.end();
   }
-  getMeta(ch) {
-    const dir = this.app.art1x ? ch.dir.replace('_4x', '') : ch.dir; let m = this.meta.get(dir); if (m) return m.obj;
+  getMeta(ch, original = !!this.app.art1x) {
+    const dir = original ? ch.dir.replace('_4x', '') : ch.dir; let m = this.meta.get(dir); if (m) return m.obj;
     m = { obj: null }; this.meta.set(dir, m);
     fetch('arcade/' + dir + '/meta.json', { cache: 'no-cache' }).then((x) => x.json()).then((d) => { const main = new Map(); for (const a of d.anims) if (a.section === 'main') main.set(a.id, a.frames); m.obj = { main }; }).catch(() => { m.obj = { main: new Map() }; });
     return null;
@@ -312,9 +360,10 @@ class LadderScreen {
       if (!model || model.character !== ch) { model?.release(); model = this.models[i] = KIModelFighter.create(gl, ch, 0, this.app.tex, true); model.ready.catch(() => {}); }
       model.setColor(color); model.draw({ animation: 0, time: this.t / 60 }, fx, fy, SCALE, flip); return;
     }
-    const m = this.getMeta(ch); if (!m) return;
+    const original = this.app.originalArt ? this.app.originalArt(ch, color) : !!this.app.art1x;   // per fighter (main.js)
+    const m = this.getMeta(ch, original); if (!m) return;
     const frames = (m.main.get(0) || []).filter((g) => g && g.file && g.w); if (!frames.length) return;
-    const costume = KIRoster.colorBase(ch, color), original = !!this.app.art1x, artScale = original ? 1 : 4, base = original ? ch.dir.replace('_4x', '') : ch.dir, dir = original ? ch.costumeDir(costume).replace('_4x', '') : ch.costumeDir(costume);
+    const costume = KIRoster.colorBase(ch, color), artScale = original ? 1 : 4, base = original ? ch.dir.replace('_4x', '') : ch.dir, dir = original ? ch.costumeDir(costume).replace('_4x', '') : ch.costumeDir(costume);
     for (const g of frames) this.tex.get('arcade/' + (g.blend === 'add' ? base : dir) + '/' + g.file);   // the whole stance, so it animates without gaps
     const g = frames[Math.floor(this.t / 5) % frames.length];
     let tex = this.tex.get('arcade/' + (g.blend === 'add' ? base : dir) + '/' + g.file);
@@ -380,13 +429,16 @@ function confetti(root, bursts) {
   requestAnimationFrame(frame);
 }
 function leave(app) { const s = app.screen; s?.leave?.(); s?.releaseTextures?.(); }
-function show(app, view) { leave(app); app.screen = new LadderScreen(app, app.ladderRun, view); return app.screen; }
+function show(app, view) { leave(app); app.screen = new LadderScreen(app, app.ladderRun, view); if (!view || view === 'tower') globalThis.KIRift?.tower(app, app.screen); return app.screen; }   // Rift Invasions (js/netplay/rift.js): the run's rift and Rift Shard
 // Character select finished (single player): a fresh run with the ladder menu's settings (PLAY > ARCADE LADDERS >
 // ULTIMATE LADDER: difficulty, free play or the $5 Challenge; KIArcadeProfile ultimate()).
 function start(app, pick) {
-  const p = pick[0], u = app.arcadeProfile.ultimate();
-  if (u.survival) { app.ladderRun = new L.Survival({ char: p.char, color: p.color, finish: p.finish || null, skin: p.skin || null, recolor: p.recolor || null, empowered: !!p.empowered }, { difficulty: u.difficulty }); return fight(app); }
-  app.ladderRun = new L.Run({ char: p.char, color: p.color, finish: p.finish || null, skin: p.skin || null, recolor: p.recolor || null, empowered: !!p.empowered }, { difficulty: u.difficulty, freeplay: u.freeplay, cash: KIArcadeProfile.CASH });
+  const p = pick[0], u0 = app.arcadeProfile.ultimate();
+  // a saved level above Extreme that is no longer open (Developer unlocks switched off) plays at Extreme
+  const u = app.metaProfile?.ultimateLevelOpen(u0.difficulty) === false ? { ...u0, difficulty: Math.min(L.EXTREME, u0.difficulty) } : u0;
+  if (u.survival) { app.ladderRun = new L.Survival({ char: p.char, color: p.color, finish: p.finish || null, skin: p.skin || null, recolor: p.recolor || null, empowered: !!p.empowered }, { difficulty: u.difficulty }); return show(app); }
+  app.ladderRun = new (u.collapse ? L.Collapse : L.Run)({ char: p.char, color: p.color, finish: p.finish || null, skin: p.skin || null, recolor: p.recolor || null, empowered: !!p.empowered }, { difficulty: u.difficulty, freeplay: u.freeplay, cash: KIArcadeProfile.CASH });
+  app.ladderRun.finisherRule = !!u.finisherRule;   // Challenge: Ultra or Ultimate Only
   return show(app);
 }
 function fight(app, { hidden = false } = {}) {
@@ -397,6 +449,7 @@ function fight(app, { hidden = false } = {}) {
   app.keepMusic = true; let screen;
   try { screen = app.screen = new KINativeTest(app, hidden ? run.hiddenPick() : run.pick()); } finally { app.keepMusic = false; }
   if (hidden) screen.hiddenSpinal = true;
+  if (run.collapse) screen.ladderTick = () => collapseTick(screen, run);   // Rift Collapse: the instability gauge
   else if (run.current.skullRoom) screen.onSkullSecret = () => challenger(app, screen);
   app.loadingMusicOwner = screen; music(app);
   screen.ready.then(() => {
@@ -419,12 +472,53 @@ function challenger(app, screen) {
   setTimeout(() => { if (app.screen === screen) fight(app, { hidden: true }); }, 4200);
 }
 // the hidden fight's end: a win reveals the Developer Options hint (kept in Unlockable Content > Characters)
+// Rift Collapse (KIUltimateLadder.Collapse): every live fight frame the rift's instability rises; each combo you finish
+// (2+ hits; more for a manual link) and each Combo Breaker you land pulls it back, shown on a gauge at the foot of the screen.
+// Full: the run ends there and then.
+const pct = (n) => (Math.round(n * 10) / 10) + '%';
+function collapseTick(screen, run) {
+  const w = screen.world; if (!w || screen.ladderOutcome !== undefined || run.collapsed) return;
+  const st = screen.collapseState ||= { combos: 0, manual: 0, breaker: null };
+  const live = w.match.phase === 'fight' && !w.match.paused && !w.sceneState?.finisher && !w.sceneState?.ultra;
+  if (live && run.fill(1 / 60)) { paintGauge(screen, run); return collapsed(screen, run); }
+  const s = w.stats?.sides?.[0];
+  if (s) {
+    if (s.combos < st.combos) Object.assign(st, { combos: s.combos, manual: s.manual });   // stats reset (a new round)
+    if (s.combos > st.combos) {
+      const hits = w.stats.lastCombo?.[0]?.hits || 2, manual = s.manual > st.manual;
+      const off = run.drain(L.GAUGE.combo(hits) + (manual ? L.GAUGE.manual : 0));
+      if (off) gaugePop(screen, hits + ' hit' + (manual ? ' manual' : '') + ' combo −' + pct(off));
+      Object.assign(st, { combos: s.combos, manual: s.manual });
+    }
+  }
+  const b = w.sceneState?.breakers?.[0];
+  if (b && b.serial !== st.breaker) { st.breaker = b.serial; const off = run.drain(L.GAUGE.breaker); if (off) gaugePop(screen, 'Combo Breaker −' + pct(off)); }
+  if (screen.t % 6 === 0 || !screen.gaugeEl) paintGauge(screen, run);
+}
+function paintGauge(screen, run) {
+  if (!screen.root) return;
+  if (!screen.gaugeEl?.isConnected) { style(); const el = screen.gaugeEl = document.createElement('div'); el.className = 'ul-gauge'; el.setAttribute('role', 'meter'); el.setAttribute('aria-label', 'Rift instability');
+    el.innerHTML = '<span class="label"></span><div class="track"><div class="fill"></div></div>'; screen.root.appendChild(el); }
+  const g = run.gauge, el = screen.gaugeEl; el.classList.toggle('low', g >= 70);
+  el.querySelector('.label').textContent = 'RIFT INSTABILITY:'; el.querySelector('.fill').style.width = g.toFixed(1) + '%'; el.setAttribute('aria-valuenow', String(Math.floor(g)));
+}
+function gaugePop(screen, text) {
+  if (!screen.gaugeEl) return; screen.gaugeEl.querySelector('.pop')?.remove();
+  const p = document.createElement('div'); p.className = 'pop'; p.textContent = text; screen.gaugeEl.appendChild(p); setTimeout(() => p.remove(), 1700);
+}
+function collapsed(screen, run) {
+  const app = screen.app; screen.ladderOutcome = 'collapsed'; screen.world.match.paused = true; run.finishedAt = Date.now();
+  if (!run.riftSettled) { run.riftSettled = true; globalThis.KIRift?.ladderResult(run, 'collapsed'); }   // the run's Rift Shards at risk are lost
+  screen.showMenu('The Rift Collapses', [{ label: 'New Run', act: () => app.toUltimateLadder() }, { label: 'Main Menu', act: () => app.toMainMenu() }], null,
+    { cls: 'nt-match-options', subtitle: 'The instability reached 100% in fight ' + (run.rung + 1) + ' of ' + run.rungs.length + ', and both worlds fell into the rift. Fight time ' + clock(Math.round(run.fightSeconds)) + '.' + (run.riftLost ? ' ' + run.riftLost + ' Rift Shards at risk were lost.' : '') });
+}
+const gaugeLine = (run) => run.collapse ? ' · Rift instability ' + Math.floor(run.gauge) + '%' : '';
 function hiddenOver(screen) {
   const app = screen.app, run = app.ladderRun, won = screen.world.match.winner === 0; screen.world.match.paused = true;
   if (screen.ladderOutcome === undefined) { screen.ladderOutcome = run.result(0, Date.now(), { finished: false }); if (won) app.metaProfile.unlock('secret:devHint'); }
   const next = [{ label: 'Next Opponent', act: () => show(app) }];
   if (won) screen.showMenu('Hidden Spinal Defeated', next, null, { cls: 'nt-match-options', subtitle: DEV_HINT });
-  else screen.showMenu('Spinal Prevails', next, null, { cls: 'nt-match-options', subtitle: 'The shadow sinks back into the dark, and the way past your rival lies open. Fight ' + run.rung + ' of ' + L.RUNGS + ' cleared.' });
+  else screen.showMenu('Spinal Prevails', next, null, { cls: 'nt-match-options', subtitle: 'The shadow sinks back into the dark, and the way past your rival lies open. Fight ' + run.rung + ' of ' + run.rungs.length + ' cleared.' });
 }
 // KINativeTest.matchOptions in a ladder match: count the result once per match, then offer the next step.
 // Survival: the player's bar and health from the last fight (none before the first)
@@ -436,13 +530,16 @@ function survivalOver(screen) {
     // health carries over, with a third of a bar back (not past a full bar; a lost first bar stays lost)
     if (won) { const full = run.full || a.read(0x54, 2); run.health = { bar: a.read(0x8F), hp: Math.min(full, a.read(0x54, 2) + Math.round(full / 3)) }; }
     screen.ladderOutcome = run.result(won ? 0 : 1);
+    globalThis.KIRift?.ladderResult(run, screen.ladderOutcome);   // Rift Shards: earned, banked at each boss, lost at the end
     if (screen.ladderOutcome === 'over') { const id = run.player.char.id, u = app.arcadeProfile.ultimate(), best = u.survivalBest[id] || 0; run.best = Math.max(best, run.wins); run.newBest = run.wins > best;
       if (run.newBest) app.arcadeProfile.setUltimate({ survivalBest: { ...u.survivalBest, [id]: run.wins } }); }
   }
   screen.world.match.paused = true;
   const quit = { label: 'Quit Survival', act: () => screen.showMenu('Quit Survival?', [{ label: 'No', act: () => survivalOver(screen) }, { label: 'Yes, quit (run is lost)', act: () => app.toMainMenu() }], () => survivalOver(screen), { cls: 'nt-match-options' }) };
-  if (screen.ladderOutcome === 'won') screen.showMenu('Victory', [{ label: 'Next Opponent', act: () => fight(app) }, quit], null, { cls: 'nt-match-options', subtitle: 'Survival · ' + run.wins + (run.wins === 1 ? ' win' : ' wins') + ' · next: ' + run.current.name + ' (' + L.LEVELS[run.current.difficulty] + ')' + (run.current.kind === 'boss' ? ' · BOSS' : '') });
-  else screen.showMenu('Survival Over', [{ label: 'New Run', act: () => app.toUltimateLadder() }, { label: 'Main Menu', act: () => app.toMainMenu() }], null, { cls: 'nt-match-options', subtitle: run.wins + (run.wins === 1 ? ' win' : ' wins') + ' with ' + run.player.char.name + ' · ' + (run.newBest ? 'New best!' : 'Best ' + run.best) + ' · ' + clock(run.seconds) });
+  // Rift Shards (js/netplay/rift.js): this win's, banked at each boss, at risk until the next boss
+  const atRisk = run.rift?.atRisk || 0, shards = run.riftBanked ? ' · ' + run.riftBanked + ' Rift Shards banked' : atRisk ? ' · ' + atRisk + ' Rift Shards at risk (banked at fight ' + (Math.floor(run.wins / 10) + 1) * 10 + ')' : '';
+  if (screen.ladderOutcome === 'won') screen.showMenu('Victory', [{ label: 'Next Opponent', act: () => show(app) }, quit], null, { cls: 'nt-match-options', subtitle: 'Survival · ' + run.wins + (run.wins === 1 ? ' win' : ' wins') + shards + ' · next: ' + run.current.name + ' (' + L.LEVELS[run.current.difficulty] + ')' + (run.current.kind === 'boss' ? ' · BOSS' : '') });
+  else screen.showMenu('Survival Over', [{ label: 'New Run', act: () => app.toUltimateLadder() }, { label: 'Main Menu', act: () => app.toMainMenu() }], null, { cls: 'nt-match-options', subtitle: run.wins + (run.wins === 1 ? ' win' : ' wins') + ' with ' + run.player.char.name + ' · ' + (run.newBest ? 'New best!' : 'Best ' + run.best) + ' · ' + clock(run.seconds) + (run.riftLost ? ' · ' + run.riftLost + ' Rift Shards at risk lost' : '') });
 }
 // Cinematics between fights: each [game, spec] in turn through the arcade ending player (KIEnding, Start skips one),
 // then then(). A boss's death plays when you beat them: Eyedol's Colosseum version (KI1 list B, 8803DBB0; Classic
@@ -528,13 +625,21 @@ function playerEnding(app, run) {
 function matchOver(screen) {
   const app = screen.app, run = app.ladderRun;
   if (screen.hiddenSpinal) return hiddenOver(screen);
+  if (screen.riftCpu) return globalThis.KIRift.cpuOver(screen);   // a CPU rift invader (js/netplay/rift.js)
   if (run?.survival) return survivalOver(screen);
+  if (screen.ladderOutcome === 'collapsed') return collapsed(screen, run);
   if (screen.ladderOutcome === undefined) {
     const w = screen.world, s = w.sceneState || {}, rival = run.current?.kind === 'rival';
     const finished = w.match.winner === 0 && L.finishedOff({ reason: w.match.reason, ultra: !!s.ultra, ultimate: s.ultimateCombo?.side === 0 });
-    screen.ladderOutcome = run.result(w.match.winner, Date.now(), { finished });
-    // a loss takes the next dollar for the continue; none left ends the $5 Challenge
+    // Challenge: Ultra or Ultimate Only (GitHub #8): a win without one counts as a loss
+    screen.finisherMissed = run.finisherRule && w.match.winner === 0 && !(s.ultra || s.ultimateCombo?.side === 0);
+    // Rift Collapse: a win itself, the health left and a finisher steady the rift (KIUltimateLadder.Collapse settle)
+    if (run.collapse) { const a = screen.actors[0], hp = a.read(0x54, 2) + (a.read(0x8F) ? 0 : 0x7800);
+      screen.settled = run.settle({ won: w.match.winner === 0 && !screen.finisherMissed, finished, health: hp / 0xF000 }); paintGauge(screen, run); }
+    screen.ladderOutcome = run.result(screen.finisherMissed ? 1 : w.match.winner, Date.now(), { finished });
+    // a loss takes the next 50-cent credit for the continue; none left ends the $5 Challenge
     if (screen.ladderOutcome === 'lost' && !run.pay()) screen.ladderOutcome = 'over';
+    globalThis.KIRift?.ladderResult(run, screen.ladderOutcome);   // the Rift Shard streak
     // finishing off the rival unlocks the rival's Shadow skin now, whether or not the run is cleared
     if (rival && run.rivalSkin()) { const id = run.rivalSkin(), name = charOf(run.rivalFinished).name; run.rivalFresh = !app.metaProfile.has(id); app.metaProfile.unlock(id); screen.rivalChallenge = { name, fresh: run.rivalFresh }; }
     if (screen.ladderOutcome === 'cleared') run.fresh = app.metaProfile.completeUltimateLadder(run.player.char, { difficulty: run.difficulty, losses: run.losses, rival: run.rivalFinished, freeplay: run.freeplay });
@@ -544,9 +649,9 @@ function matchOver(screen) {
   screen.world.match.paused = true;
   const beaten = bossDeath(run.rungs[run.rung - 1]);
   if (o === 'cleared') { screen.showMenu('Ladder Cleared', [{ label: 'Continue', act: () => cinema(app, [beaten, playerEnding(app, run)].filter(Boolean), () => show(app, 'results')) }], null, { cls: 'nt-match-options' }); keycard(screen); challenge(screen); }
-  else if (o === 'won') { screen.showMenu('Victory', [{ label: 'Next Opponent', act: () => beaten ? cinema(app, [beaten], () => show(app)) : show(app) }, quit], null, { cls: 'nt-match-options', subtitle: 'Fight ' + run.rung + ' of ' + L.RUNGS + ' cleared' }); challenge(screen); }
+  else if (o === 'won') { screen.showMenu('Victory', [{ label: 'Next Opponent', act: () => beaten ? cinema(app, [beaten], () => show(app)) : show(app) }, quit], null, { cls: 'nt-match-options', subtitle: 'Fight ' + run.rung + ' of ' + run.rungs.length + ' cleared' + gaugeLine(run) + (screen.settled?.length ? ' (' + screen.settled.map(([label, n]) => label + ' −' + pct(n)).join(', ') + ')' : '') }); challenge(screen); }
   else if (o === 'over') screen.showMenu('Game Over', [{ label: 'New Run', act: () => app.toUltimateLadder() }, { label: 'Main Menu', act: () => app.toMainMenu() }], null, { cls: 'nt-match-options', subtitle: 'Out of cash: the $5 Challenge is over. The machine spits your $5 bill back out.' });
-  else screen.showMenu('Defeat', [{ label: run.freeplay ? 'Continue · Fight Again' : 'Continue · $1 · Fight Again', act: () => { screen.ladderOutcome = undefined; screen.rematch(); } }, { label: 'Ladder', act: () => show(app) }, quit], null, { cls: 'nt-match-options', subtitle: 'Losses ' + run.losses + ' · ' + (run.freeplay ? 'Continues are unlimited' : KIArcadeProfile.money(run.credits) + ' left after this continue') });
+  else screen.showMenu(screen.finisherMissed ? 'No Finisher' : 'Defeat', [{ label: run.freeplay ? 'Continue · Fight Again' : 'Continue · 50¢ · Fight Again', act: () => { screen.ladderOutcome = undefined; screen.rematch(); } }, { label: 'Ladder', act: () => show(app) }, quit], null, { cls: 'nt-match-options', subtitle: (screen.finisherMissed ? 'Challenge: finish them with an Ultra or an Ultimate. ' : '') + 'Losses ' + run.losses + ' · ' + (run.freeplay ? 'Continues are unlimited' : KIArcadeProfile.money(run.credits) + ' left after this continue') + gaugeLine(run) });
 }
 globalThis.KIUltimateLadderScreen = LadderScreen;
 globalThis.KISantaEnding = SantaEnding;

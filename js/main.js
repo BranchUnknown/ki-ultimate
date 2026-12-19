@@ -32,12 +32,21 @@
     app.airCaptures=!!value;
     try{localStorage.setItem('kiu.airCaptures',value?'1':'0');}catch{}
   };
+  // Dev › Gameplay Tools › Experimental: combos on a fighter at 0 health skip the hit-meter knockdown (off by default)
+  app.zeroHealthCombos=false;try{app.zeroHealthCombos=localStorage.getItem('kiu.zeroHealthCombos')==='1';}catch{}
+  app.setZeroHealthCombos=value=>{app.zeroHealthCombos=!!value;try{localStorage.setItem('kiu.zeroHealthCombos',value?'1':'0');}catch{}};
   app.ringOuts=true;try{app.ringOuts=localStorage.getItem('kiu.ringOuts')!=='0';}catch{}
   app.setRingOuts=value=>{app.ringOuts=!!value;try{localStorage.setItem('kiu.ringOuts',value?'1':'0');}catch{}};
   try {
     app.gl = new KIGL($('gl'));
     app.tex = new KITextures(app.gl, 256);   // GPU memory budget (MB): 4x frames are big; more thrashes small GPUs
     app.input = new KIInput();
+    // Existing Easy Reach profiles get the same defaults once. Later manual changes stay saved.
+    try {
+      const pad=app.input.pad;
+      if(KIAccess.simpleCombat&&pad.SimpleTapCombo?.length&&pad.SimplePunchSpecial?.length&&pad.SimpleKickSpecial?.length&&
+        localStorage.getItem('kiu.easyReachAssists.v1')!=='1')KIOptions.enableEasyReachAssists(app);
+    } catch {}
     app.keyboardHelp = new KIKeyboardHelp(app);
   } catch (e) { fail(e); return; }
 
@@ -64,11 +73,13 @@
   // so 4X only works after copying them back. New key so an old saved '4X' choice doesn't stick.
   // Without 4X art (KITextureSource.available) every request for 4X stays Original.
   app.has4x = () => !globalThis.KITextureSource || KITextureSource.available('upscale');
+  // per fighter: Original art, or 4X with its own 4X art for that colour (a 4X folder may hold only some fighters)
+  app.originalArt = (ch, color = 0) => !!app.art1x || !!(globalThis.KITextureSource && !KITextureSource.covers(ch.costumeDir(globalThis.KIRoster?.colorBase ? KIRoster.colorBase(ch, color) : color)));
   try { app.art1x = localStorage.getItem('kiu.art4x') !== '1'; } catch (e) { app.art1x = true; }
   if (/art1x/.test(location.search)) app.art1x = true;
   if (/art4x/.test(location.search)) app.art1x = false;
   if (!app.has4x()) app.art1x = true;
-  app.setArtMode = original => { app.art1x = !!original || !app.has4x(); try { localStorage.setItem('kiu.art4x', app.art1x ? '0' : '1'); } catch (_) {} if (globalThis.KIDirectStream) KIDirectStream.enabled = app.art1x && app.originalSource === 'stream'; };
+  app.setArtMode = original => { app.art1x = !!original || !app.has4x(); try { localStorage.setItem('kiu.art4x', app.art1x ? '0' : '1'); } catch (_) {} if (globalThis.KIDirectStream) KIDirectStream.enabled = app.originalSource === 'stream'; };
   // Original art comes either straight from the arcade disk images (Direct Stream) or from the dumped PNG folders.
   // Art sources: 'stream' (Direct Stream), 'png' (Original Art, dumped files), 'custom' (Custom Art / Upscales = 4X).
   try { app.originalSource = localStorage.getItem('kiu.originalSource') === 'png' ? 'png' : 'stream'; } catch (_) { app.originalSource = 'stream'; }
@@ -79,12 +90,15 @@
     else app.setArtMode(false);
     app.tex?.dropMatching?.(/arcade\/art\/kinst2?\/fighters/);   // re-decode under the new source
   };
-  if (globalThis.KIDirectStream) KIDirectStream.enabled = app.art1x && app.originalSource === 'stream';
+  // Direct Stream handles only original-art URLs, so it stays on under 4X for fighters without 4X art (app.originalArt)
+  if (globalThis.KIDirectStream) KIDirectStream.enabled = app.originalSource === 'stream';
   try { app.renderScale = Number(localStorage.getItem('kiu.renderScale')) || 1; } catch (_) { app.renderScale = 1; }
-  if (![1, 1.5, 2].includes(app.renderScale)) app.renderScale = 1;
+  // below 1: fewer pixels than the display (softer, much lighter on a weak graphics card); above 1: supersampling
+  app.renderScales = [0.5, 0.75, 1, 1.5, 2];
+  if (!app.renderScales.includes(app.renderScale)) app.renderScale = 1;
   // for this session only (the Slowdown Guard): the saved Resolution setting is unchanged
-  app.sessionRenderScale = value => { if (![1, 1.5, 2].includes(value)) return; app.renderScale = value; fit(); };
-  app.setRenderScale = value => { if (![1, 1.5, 2].includes(value)) return; app.renderScale = value; try { localStorage.setItem('kiu.renderScale', value); } catch (_) {} fit(); };
+  app.sessionRenderScale = value => { if (!app.renderScales.includes(value)) return; app.renderScale = value; fit(); };
+  app.setRenderScale = value => { if (!app.renderScales.includes(value)) return; app.renderScale = value; try { localStorage.setItem('kiu.renderScale', value); } catch (_) {} fit(); };
   const savedNumber=(key,values,fallback)=>{try{const n=Number(localStorage.getItem(key));return values.includes(n)?n:fallback;}catch{return fallback;}};
   app.setCacheBudget=(kind,value)=>{const allowed=kind==='gpu'?[64,128,256,512,1024]:[256,512,1024,2048];if(!allowed.includes(value))return;app.tex[kind==='gpu'?'budget':'ramBudget']=value*1048576;try{localStorage.setItem('kiu.cache.'+kind,value);}catch{}app.tex.trim();app.tex.trimRam();};
   app.setCacheBudget('gpu',savedNumber('kiu.cache.gpu',[64,128,256,512,1024],256));app.setCacheBudget('ram',savedNumber('kiu.cache.ram',[256,512,1024,2048],1024));
@@ -99,6 +113,15 @@
   app.videoOverlay=document.createElement('div');app.videoOverlay.className='video-effect';$('stage').appendChild(app.videoOverlay);
   app.setVideoEffect=value=>{if(!['off','scanlines','crt'].includes(value))return;app.videoEffect=value;app.videoOverlay.dataset.mode=value;try{localStorage.setItem('kiu.videoEffect',value);}catch{}};
   let videoEffect='scanlines';try{videoEffect=localStorage.getItem('kiu.videoEffect')||'scanlines';}catch{}app.setVideoEffect(['off','scanlines','crt'].includes(videoEffect)?videoEffect:'scanlines');   // default: the Arcade display style (options.js)
+  // Scanline look (Options > Display > Scanline Thickness / Spacing / Darkness): CSS variables read by .video-effect. The defaults
+  // (2 px lines every 5 px, 33% dark) are the original overlay. Values are in the 1920x1080 stage's pixels.
+  app.SCANLINE={thick:[1,1.5,2,3,4],gap:[1.5,2,3,4,6],dark:[.2,.33,.45,.6,.75]};app.SCANLINE_DEF={thick:2,gap:3,dark:.33};
+  app.scanline={...app.SCANLINE_DEF};try{const v=JSON.parse(localStorage.getItem('kiu.scanline')||'{}');for(const k in app.SCANLINE)if(app.SCANLINE[k].includes(v[k]))app.scanline[k]=v[k];}catch{}
+  app.setScanline=(k,v)=>{if(!app.SCANLINE[k]?.includes(v))return;app.scanline[k]=v;const st=app.videoOverlay.style,sl=app.scanline;st.setProperty('--sl-line',sl.thick+'px');st.setProperty('--sl-period',(sl.thick+sl.gap)+'px');st.setProperty('--sl-dark',String(sl.dark));try{localStorage.setItem('kiu.scanline',JSON.stringify(sl));}catch{}};
+  app.setScanline('thick',app.scanline.thick);
+  // Options > Display > Start in Fullscreen: a browser only allows full screen after a key press or click, so the first one
+  // goes full screen (unless the window already fills the screen: KI Ultimate.exe opened it full screen, or F11)
+  try{if(localStorage.getItem('kiu.startFullscreen')==='1'){const go=()=>{removeEventListener('keydown',go,true);removeEventListener('pointerdown',go,true);if(document.fullscreenElement||(innerWidth>=screen.width&&innerHeight>=screen.height))return;document.documentElement.requestFullscreen?.().catch(()=>{});};addEventListener('keydown',go,true);addEventListener('pointerdown',go,true);}}catch{}
   const arcadeFrame = document.createElement('div'), arcadeFrameBacking = document.createElement('div');
   arcadeFrame.className = 'arcade-frame-overlay';
   arcadeFrameBacking.className = 'arcade-frame-backing';   // black under the bezel (style.css)
@@ -346,15 +369,18 @@
   const wake = () => { if (actx && actx.state === 'suspended') actx.resume(); };
   window.addEventListener('keydown', wake); window.addEventListener('pointerdown', wake);
   app.toSelect = () => { app.screen?.releaseTextures?.();app.screen = new KISelect(app); };
-  app.toMainMenu=()=>{app.netplay?.dispose();globalThis.KIFighterWarm?.releaseAll();globalThis.KIStagePreviewWarm?.release();app.screen?.leave?.();app.screen?.releaseTextures?.();app.nativeTesting=false;app.versusEngine=null;app.classicGame=null;app.ladderRun=null;app.mode='menu';app.tex?.relax?.();app.screen=new KIMainMenu(app);};
+  app.toMainMenu=()=>{app.netplay?.dispose();globalThis.KIRift?.leftToMenu(app);globalThis.KIFighterWarm?.releaseAll();globalThis.KIStagePreviewWarm?.release();app.screen?.leave?.();app.screen?.releaseTextures?.();app.nativeTesting=false;app.versusEngine=null;app.classicGame=null;app.ladderRun=null;app.mode='menu';app.tex?.relax?.();app.screen=new KIMainMenu(app);};
   app.startMode=(mode,options={})=>{app.sfxStop();app.menuMusic=0;app.mode=mode==='developer'?'training':mode;app.versusEngine=app.mode==='versus'?(options.engine||'ultimate'):null;app.classicGame=app.versusEngine==='classic'?(options.game===2?2:1):null;app.nativeTesting=app.mode==='training'||app.versusEngine==='ultimate';app.toSelect();};
+  app.input.bufferUltra=()=>app.easyFinishers();
+  app.input.easyReachFighter=side=>app.screen?.easyReachFighter?.(side);
   app.easyFinishers=()=>!!app.arcadeProfile.state.finisherShortcuts&&KIEasyFinishers.allowed(app.input);   // Gameplay option; bindings per preset in ui/input.js FINISHERS
   // Ultimate Ladder (js/ui/ultimate-ladder.js): single-player select, then the ladder tower and native fights
   app.toUltimateLadder=()=>{app.sfxStop();app.menuMusic=0;app.mode='ultimate-ladder';app.versusEngine='ultimate';app.classicGame=null;app.nativeTesting=true;app.ladderRun=null;app.toSelect();};
   app.toArcade=(game,options={})=>{app.screen?.releaseTextures?.();app.mode='ladder';app.nativeTesting=false;app.screen=new KIArcade(app,game,options);};
   // after the character select: the stage select; with a stage chosen (rematch / restart keep it): the fight
   app.onPicked = (pick) => {
-    for(const p of pick)if(p.color===undefined)p.color=p.char.defaultColor||0;
+    for(const p of pick)if(p.color===undefined)p.color=globalThis.KIPreferredColors?.color(p.char)??(p.char.defaultColor||0);   // the player's saved default outfit (preferred-colors.js)
+    if(app.riftInvade){KIRift.invadePicked(app,pick);return;}   // Online Matches > Rift Invasion: the invader's fighter (js/netplay/rift.js)
     if(app.mode==='ultimate-ladder'){KIUltimateLadderUI.start(app,pick);return;}
     if(app.netplay&&app.mode==='versus'){app.netplay.picked(pick);return;}   // online room: js/netplay/versus.js picks the stage and runs the fights
     if(app.versusEngine==='classic'&&pick.some(p=>p.char.game!==app.classicGame||p.char.ultimateOnly))throw Error('Classic Versus requires fighters from KI'+app.classicGame);
@@ -390,6 +416,7 @@
     const play = (G.KINativeTest && s instanceof G.KINativeTest && !!s.world && !s.loadError) || (G.KIArcade && s instanceof G.KIArcade) || (G.KIFight && s instanceof G.KIFight) || (G.KIDadFighter && s instanceof G.KIDadFighter);
     return !play;
   }
+  let bufferedScreen=null,bufferedButtons=[0,0];
   function loop(now) {
     const dt = now - last; acc += Math.min(100, dt); last = now;
     if (dt > 1 && dt < 100) displayMs += (dt - displayMs) * .05;
@@ -399,13 +426,30 @@
     try {
       const a = performance.now();
       // at most 2 game frames per display frame: if the machine falls behind, slow down instead of piling up work
-      // Blitz Turbo: a screen's gameSpeed (> 1) shortens the logic step
-      const stepMs = 1000 / 60 / (app.screen?.gameSpeed || 1);
+      const pacedScreen = app.screen;
+      const accessSpeed = pacedScreen?.accessSpeed ?? 1;
+      const stepMs = 1000 / 60 / ((pacedScreen?.gameSpeed || 1) * accessSpeed);
+      const canBuffer = accessSpeed < 1 && !app.devConsole?.open && !app.bugReportOpen && !menuInput(app);
+      if (!canBuffer || bufferedScreen !== pacedScreen) bufferedButtons = [0,0];
+      bufferedScreen = canBuffer ? pacedScreen : null;
+      const directions = KIInput.BTN.Up | KIInput.BTN.Down | KIInput.BTN.Left | KIInput.BTN.Right;
+      const combatAssist=screen=>screen instanceof KIArcade?screen.assistActive:screen instanceof KINativeTest&&!screen.netplay&&!screen.replay;
+      let sampled;
+      if (canBuffer) {
+        // Sample short taps between slower fight frames. Movement still follows the current stick position.
+        sampled = app.input.read(false, combatAssist(pacedScreen), false);
+        bufferedButtons = sampled.map((word,i) => app.input.focused ? bufferedButtons[i] | (word & ~directions) : 0);
+      }
       for (let k = 0; acc >= stepMs && k < 2; k++) {
         if (!app.devConsole?.open && !app.bugReportOpen) {
           const screen = app.screen;
-          const assist = screen instanceof KINativeTest && !screen.netplay && !screen.replay;
-          const pads = app.input.read(menuInput(app), assist);
+          const assist = combatAssist(screen);
+          const menu = menuInput(app);
+          let pads;
+          if (sampled && screen === pacedScreen && !menu) {
+            pads = app.input.repeatAttacks(sampled.map((word,i) => word | bufferedButtons[i]), false);
+            bufferedButtons = [0,0];
+          } else pads = app.input.read(menu, assist, true, !app.screen.menu?.stickPreview);
           globalThis.KINarrator?.chords?.(app, pads);
           if (globalThis.KIPerfGuard?.menu) KIPerfGuard.menu.step(pads); else app.screen.step(pads);
           globalThis.KINarrator?.frame(app, pads);

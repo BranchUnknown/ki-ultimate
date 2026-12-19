@@ -29,7 +29,7 @@ class Profile {
   this.state={hideDev:raw?.hideDev!==false,devUnlocks:raw?.devUnlocks===true,devAll:raw?.devAll===true,unlocks:{},vaultNew:[],endingStates:{},chars:{},ladders:{1:[],2:[]},variants:{},ultimateLadders:{}};
   if(Array.isArray(raw?.vaultNew))this.state.vaultNew=[...new Set(raw.vaultNew.filter(id=>typeof id==='string'&&id!=='cheat:easyFinishers'))];
   // Ultimate Ladder clears per fighter id: clears, best difficulty, fewest losses at that difficulty
-  for(const [id,v]of Object.entries(raw?.ultimateLadders||{}))if(/^(ki[12]_[a-z]+|ultimate_santa_(jago1?|orchid))$/.test(id)&&Number.isInteger(v?.clears)&&v.clears>0&&Number.isInteger(v.best)&&v.best>=0&&v.best<=5&&Number.isInteger(v.losses)&&v.losses>=0)this.state.ultimateLadders[id]={clears:v.clears,best:v.best,losses:v.losses};
+  for(const [id,v]of Object.entries(raw?.ultimateLadders||{}))if(/^(ki[12]_[a-z]+|ultimate_santa_(jago1?|orchid))$/.test(id)&&Number.isInteger(v?.clears)&&v.clears>0&&Number.isInteger(v.best)&&v.best>=0&&v.best<=9&&Number.isInteger(v.losses)&&v.losses>=0)this.state.ultimateLadders[id]={clears:v.clears,best:v.best,losses:v.losses};
   // Entered cheats keep their On / Off state (false = entered, switched off), so the toggle stays listed.
   for(const [id,value]of Object.entries(raw?.unlocks||{}))if(typeof value==='boolean'&&id!=='easyFinishers')this.state.unlocks[id]=value;
   // Older builds used one entitlement for both the code and finisher milestones.
@@ -65,9 +65,10 @@ class Profile {
   this.save();
  }
  // Ultimate Ladder clear (js/engine/ultimate-ladder.js rewards): the fighter's Shadow skin and original ending; an
- // Extreme clear with fewer than 3 losses also shows Developer Options. Returns the reward ids that were new.
+ // Extreme (or higher) clear with fewer than 3 losses also shows Developer Options, and each clear from Extreme up opens
+ // the next level (ultimateLevel:6..9 = Extreme+, Extreme++, Insanity, Insanity+: ultimateLevelOpen). Returns the reward ids that were new.
  completeUltimateLadder(ch,{difficulty,losses,rival=null,freeplay=true}){
-  if(!ch||!/^[a-z][a-z0-9_]*$/.test(ch.id)||!Number.isInteger(difficulty)||difficulty<0||difficulty>5||!Number.isInteger(losses)||losses<0)throw Error('Invalid Ultimate Ladder clear');
+  if(!ch||!/^[a-z][a-z0-9_]*$/.test(ch.id)||!Number.isInteger(difficulty)||difficulty<0||difficulty>9||!Number.isInteger(losses)||losses<0)throw Error('Invalid Ultimate Ladder clear');
   const fresh=[];
   for(const r of KIUltimateLadder.rewards(ch,{difficulty,losses,rival,freeplay})){
    if(r.id==='developer'){if(this.state.hideDev){this.state.hideDev=false;fresh.push(r.id);}continue;}
@@ -77,6 +78,8 @@ class Profile {
   if(prev&&prev.best===rec.best&&difficulty<=prev.best)rec.losses=difficulty===prev.best?Math.min(prev.losses,losses):prev.losses;
   this.state.ultimateLadders[ch.id]=rec;this.evaluate();this.save();return fresh;
  }
+ // Ultimate Ladder levels: Very Easy..Extreme are always open; Extreme+ and above open one at a time (rewards above)
+ ultimateLevelOpen(level){return Number.isInteger(level)&&level>=0&&(level<=5||level<=9&&this.has('ultimateLevel:'+level));}
  // Shadow skins: the global unlock, or this fighter's Ultimate Ladder clear
  shadowFor(ch){return this.has('shadow')||(!!ch&&this.has('shadow:'+ch.id));}
  markVaultNew(id){if(!this.state.vaultNew.includes(id))this.state.vaultNew.push(id);}

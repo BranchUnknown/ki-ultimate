@@ -65,11 +65,12 @@
       // other side follows the opponent's messages. Custom fighters stay offline (the other PC may not have them).
       this.net=app.netplay||null;
       if(this.net){this.local=this.net.side;this.side[this.local].active=true;this.side[this.local^1].active=!!this.net.peer;this.rows[2]=[];}
+      if(app.riftInvade)this.rows[2]=[];   // Rift Invasion: the original KI1 and KI2 fighters only (custom fighters would break the other PC's match)
       this.fx = { glow: this.gl.texture(KIFx.glow(512)), hexes: this.gl.texture(KIFx.hexes(960, 540, 46)), beams: this.gl.texture(KIFx.beams(1024, 512)), fog: this.gl.texture(KIFx.fog(768, 256)) };
       this.build();
       if(this.net){const remote=this.net.remoteSel;if(remote)this.netRemote(remote);this.netSend();}
       KIRoster.ready?.then(() => {
-        if (this.net || !this.root.isConnected || this.rows[2].length === this.bottomRow().length) return;
+        if (this.net || this.app.riftInvade || !this.root.isConnected || this.rows[2].length === this.bottomRow().length) return;
         this.rebuildBottomRow();
       });
       this.snd = {}; this.musicGame = 0;
@@ -135,10 +136,21 @@
       const ui = this.app.ui; ui.innerHTML = '';
       this.root = el('div', 'sel', ui);
       el('div', 'sel-title', this.root, 'Select Your Fighter');
+      // Online Matches › Rift Invasion (js/netplay/rift.js): whose rift this fighter steps into
+      const rift = this.app.riftInvade;
+      if (rift) {
+        const tr = text => globalThis.KILang?.t ? KILang.t(text) : text, b = el('div', 'sel-rift', this.root);
+        el('div', 'tag', b).textContent = tr('Rift Invasion');
+        el('div', 'who', b).textContent = [rift.name || tr('A player'), rift.shard ? tr('Rift Shard') + ' ' + rift.shard : '', globalThis.KIUltimateLadder?.LEVELS?.[rift.level] || '', rift.rung ? tr('Fight') + ' ' + rift.rung : ''].filter(Boolean).join(' · ');
+        el('div', 'how', b).textContent = tr(rift.shard ? 'Choose your fighter. Beat them to take their Rift Shard. You step through at their next VS screen.' : 'Choose your fighter. You step through at their next VS screen.');
+      }
       this.name = [el('div', 'sel-name p1', this.root), el('div', 'sel-name p2', this.root)];
       this.sub = [el('div', 'sel-sub p1', this.root), el('div', 'sel-sub p2', this.root)];
-      const paletteSlots=Math.max(NCOL,...KIRoster.cast.map(colorCount));
-      this.colEl = [0, 1].map((i) => { const d = el('div', 'sel-colors p' + (i + 1), this.root); for (let c = 0; c < paletteSlots; c++) el('div', 'opt', d); el('small','skin-choice',d);return d; });
+      const paletteSlots=Math.max(NCOL,globalThis.KICustomization?.CUSTOM??0,...KIRoster.cast.map(colorCount));
+      this.colEl = [0, 1].map((i) => { const d = el('div', 'sel-colors p' + (i + 1), this.root); for (let c = 0; c < paletteSlots; c++) el('div', 'opt', d); el('small','skin-choice',d);
+        // LB + RB saves the highlighted colour as this fighter's default (saveDefault); the dot marks the saved one
+        if (!this.net && globalThis.KIPreferredColors) el('small','pref-hint',d).innerHTML='<span>Select a color and press</span> '+KIInput.prompt('lb','inline')+' + '+KIInput.prompt('rb','inline')+' <span>to set it as default</span>';
+        return d; });
       this.join = el('div', 'sel-join', this.root);
       KIMenu.promptCopy(this.join, 'Player 2: Press Start', 1);
       this.random = el('div', 'sel-random', this.root, '<div class="rim"></div><div class="in">?</div>');
@@ -189,7 +201,7 @@
     musicLabel() { const m = this.musicGame || this.themeGame; return m === 'custom' ? 'Custom · MX_Select.ogg' : m==='2013'?'KI 2013 character select': m ? 'KI' + m + ' select theme' : '…'; }
     updateOptionsHint() {
       if (!this.optionsHint) return;
-      this.optionsHint.innerHTML = 'Press ' + badge('Y') + ' for options. <small>' + (this.solo ? KIUltimateLadder.LEVELS[this.app.arcadeProfile.ultimate().difficulty] : this.levels[this.cpuDifficulty]) + ' · ' + KIArtSources.label[this.app.artSource()] + ' · ' + this.musicLabel() + (this.watchable() && this.app.cpuVsCpu ? ' · CPU vs CPU' : '') + '</small>';
+      this.optionsHint.innerHTML = 'Press ' + badge('Y') + ' for options. <small>' + (this.app.riftInvade ? '' : (this.solo ? KIUltimateLadder.LEVELS[(u => u.survival ? Math.min(KIUltimateLadder.EXTREME, u.difficulty) : u.difficulty)(this.app.arcadeProfile.ultimate())] : this.levels[this.cpuDifficulty]) + ' · ') + KIArtSources.label[this.app.artSource()] + ' · ' + this.musicLabel() + (this.watchable() && this.app.cpuVsCpu ? ' · CPU vs CPU' : '') + '</small>';
     }
     updateCostumesHint() {
       if (!this.costumesHint) return;
@@ -231,7 +243,7 @@
         {label: 'Original Art' + (source === 'png' ? ' · Selected' : ''), act: () => pack('png'), desc: KIArtSources.desc.png},
         {label: 'Custom Art / Upscales' + (this.app.has4x?.() === false ? ' · Not installed' : source === 'custom' ? ' · Selected' : ''), act: () => pack('custom'), desc: KIArtSources.desc.custom},
         {label: '', act: () => { this.app.setFilter((this.gl.filter + 1) % names.length); repaint(); }},
-        {label: '', act: () => { const values = [1, 1.5, 2]; this.app.setRenderScale(values[(values.indexOf(this.app.renderScale) + 1) % values.length]); repaint(); }},
+        {label: '', act: () => { const values = this.app.renderScales || [1, 1.5, 2]; this.app.setRenderScale(values[(values.indexOf(this.app.renderScale) + 1) % values.length]); repaint(); }},
         {label: 'Done', act: close},
       ];
       const repaint = () => {
@@ -286,11 +298,16 @@
       this.side.forEach((s, i) => {
         const d = this.colEl[i], ch=this.charAt(s.cur), banks=ch?this.banks(i):[], bank=banks[s.bank||0];
         d.classList.toggle('open', s.stage === 1&&!!ch&&banks.reduce((n,b)=>n+b.entries.filter(e=>!e.locked).length,0)>1);
+        const custom=bank?.name==='Custom Colors',columns=custom?Math.max(1,Math.ceil(bank.entries.length/6)):1;
+        d.classList.toggle('multi',columns>1);d.style.setProperty('--color-columns',columns);
         [...d.querySelectorAll('.opt')].forEach((o,c)=>{
+          o.style.gridColumn=columns>1?String(i===0?Math.floor(c/6)+1:columns-Math.floor(c/6)):'';
+          o.style.gridRow=columns>1?String(c%6+1):'';
           const e=bank?.entries[c];
           o.classList.toggle('on',!!e&&c===s.slot);o.hidden=!e;
           o.classList.toggle('locked',!!e?.locked);
           o.classList.toggle('empowered',!!e?.shadow&&c===s.slot&&this.empowered(i));
+          o.classList.toggle('pref',!!ch&&!!globalThis.KIPreferredColors?.matches(ch.id,bank?.name,e));
           o.textContent=e?e.label+(e.empty?' · Empty':e.locked?' · Locked':''):'';
         });
         // the bank's name, with the arrows when there is another bank to go to
@@ -312,16 +329,37 @@
     // health siphon). Offline only: never in online rooms or Classic.
     empowerable(i){return !this.net&&!this.classicGame&&!!this.side[i].shadowSkin&&!!globalThis.KIShadowEmpowered?.open(this.app.metaProfile);}
     empowered(i){return this.empowerable(i)&&!!this.side[i].empowered;}
+    // KI1 clip $1422 turning it on, $1421 turning it off
+    empowerSound(on){const id=on?0x1422:0x1421,p=this.dcs(1);if(p)p.command(id);else this.app.sfxReady?.(1)?.then(q=>{if(this.root?.isConnected)q?.command(id);});}
     // the fighter was just chosen: its default colour in Default Colors
-    startColors(i){const s=this.side[i],banks=this.banks(i),want=this.charAt(s.cur)?.defaultColor||0;s.bank=0;s.empowered=false;
+    // (or the player's saved default outfit for this fighter, preferred-colors.js, when it is still unlocked)
+    startColors(i){const s=this.side[i],banks=this.banks(i),fighter=this.charAt(s.cur),want=fighter?.defaultColor||0;s.bank=0;s.empowered=false;
+      const pref=globalThis.KIPreferredColors?.get(fighter?.id);if(pref){const b=banks.findIndex(x=>x.name===pref.bank),k=b<0?-1:banks[b].entries.findIndex(e=>!e.locked&&!e.empty&&KIPreferredColors.matches(fighter.id,banks[b].name,e));if(k>=0){s.bank=b;s.slot=k;this.entry(i);return;}}
       const k=banks[0].entries.findIndex(e=>e.color===want&&!e.locked);s.slot=k>=0?k:Math.max(0,banks[0].entries.findIndex(e=>!e.locked));this.entry(i);}
+    // LB + RB on the colour list: this colour becomes the fighter's default (again on the default clears it)
+    saveDefault(i){const s=this.side[i],ch=this.charAt(s.cur),bank=this.banks(i)[s.bank||0],e=bank?.entries[s.slot],P=globalThis.KIPreferredColors;if(!P||!ch||!e||e.locked||e.empty)return false;
+      const was=P.matches(ch.id,bank.name,e);if(was)P.clear(ch.id);else P.set(ch.id,{bank:bank.name,label:e.label,color:e.color,skin:e.skin||null,rules:e.rules||null});
+      this.app.playEffect?.(was?'card1':'card4');const o=this.colEl[i].querySelectorAll('.opt')[s.slot];o?.classList.remove('pref-set');void o?.offsetWidth;if(!was)o?.classList.add('pref-set');return true;}
     moveColor(i,delta){const s=this.side[i],list=this.banks(i)[s.bank]?.entries||[];if(!this.usable({entries:list}))return false;
-      do{s.slot=(s.slot+delta+list.length)%list.length;}while(list[s.slot].locked);this.entry(i);return true;}
-    moveBank(i,delta){const s=this.side[i],banks=this.banks(i);if(banks.filter(b=>this.usable(b)).length<2)return false;
+      const custom=this.banks(i)[s.bank]?.name==='Custom Colors'&&list.length>6;
+      const start=custom?Math.floor(s.slot/6)*6:0,count=custom?Math.min(6,list.length-start):list.length;
+      if(!list.slice(start,start+count).some(e=>!e.locked))return false;
+      do{s.slot=start+(s.slot-start+delta+count)%count;}while(list[s.slot].locked);this.entry(i);return true;}
+    moveBank(i,delta){const s=this.side[i],banks=this.banks(i),bank=banks[s.bank];
+      if(bank?.name==='Custom Colors'&&bank.entries.length>6){
+       const column=Math.floor(s.slot/6)+(i===0?delta:-delta);
+       if(column>=0&&column*6<bank.entries.length){
+        const start=column*6,list=bank.entries.slice(start,start+6);
+        const row=Math.min(s.slot%6,list.length-1),target=list[row].locked?list.findIndex(e=>!e.locked):row;
+        if(target<0)return false;
+        s.slot=start+target;this.entry(i);return true;
+       }
+      }
+      if(banks.filter(b=>this.usable(b)).length<2)return false;
       do{s.bank=(s.bank+delta+banks.length)%banks.length;}while(!this.usable(banks[s.bank]));
       const list=banks[s.bank].entries;if(!list[s.slot]||list[s.slot].locked)s.slot=list.findIndex(e=>!e.locked);this.entry(i);return true;}
     shownColor(i) {
-      const s = this.side[i]; let c = s.stage ? s.color : (this.charAt(s.cur)?.defaultColor || 0);
+      const s = this.side[i], f = this.charAt(s.cur); let c = s.stage ? s.color : (globalThis.KIPreferredColors?.color(f) ?? (f?.defaultColor || 0));
       if (i === 1) {       // the same fighter and colour on both sides: P2 gets the next colour
         const o = this.side[0], a = this.charAt(o.cur), b = this.charAt(s.cur);
         if (a && b && a.id === b.id && c === this.shownColor(0)) c = (c + 1) % 6;
@@ -368,7 +406,7 @@
       if (sound && sound.load && !this.navSoundWarm) { this.navSoundWarm = true; sound.load('097d'); }
       const p1 = pads[0], p2 = pads[1];
       if(this.net)return this.netStep(p1);
-      if((p1&~this.side[0].prev&BACK)&&!this.side[0].stage){this.app.toMainMenu();return;}
+      if((p1&~this.side[0].prev&BACK)&&!this.side[0].stage){const rift=!!this.app.riftInvade;this.app.toMainMenu();if(rift)globalThis.KIRift?.openInvadeMenu(this.app.screen);return;}   // a rift invader goes back to the list of open rifts
       if (!this.solo && !this.side[1].active && (p2 & ~this.side[1].prev & B.Start)) {
         const side=this.side[1];side.active=true;side.prev=p2;side.locked=false;side.stage=0;delete side.cpu;
         // Joining takes over the CPU cursor, including during its confirmation
@@ -397,7 +435,8 @@
           if (nw & B.Down) ch = this.moveColor(i,1) || ch;
           if (nw & B.Left) ch = this.moveBank(i,-1) || ch;
           if (nw & B.Right) ch = this.moveBank(i,1) || ch;
-          if ((nw & B.Select) && this.empowerable(i)) { s.empowered = !s.empowered; this.app.playEffect?.(s.empowered ? 'card4' : 'card1'); ch = true; }
+          if ((w & B.R) && (w & B.L) && (nw & (B.R | B.L))) ch = this.saveDefault(i) || ch;   // LB + RB (L1 + R1): pad LB is the R role, RB the L role
+          if ((nw & B.Select) && this.empowerable(i)) { s.empowered = !s.empowered; this.empowerSound(s.empowered); ch = true; }
           if (nw & OK) { s.stage = 2; s.locked = true; if (i === 1 && !this.side[1].active) s.cpu = true; ch = true; }
           else if (nw & BACK) { s.stage = 0; s.skin = s.recolor = s.label = null; s.empowered = false; ch = true; }   // the slot belongs to this fighter
           if (ch) this.refresh();
@@ -536,8 +575,8 @@
     }
 
     // ---- drawing ----
-    getMeta(ch) {
-      const dir = this.app.art1x ? ch.dir.replace("_4x", "") : ch.dir;
+    getMeta(ch, original = !!this.app.art1x) {
+      const dir = original ? ch.dir.replace("_4x", "") : ch.dir;
       let m = this.meta.get(dir);
       if (m) return m.obj;
       m = { obj: null }; this.meta.set(dir, m);
@@ -557,11 +596,12 @@
         const [x,y]=FEET[i];model.setColor(this.modelColor(i));model.draw({animation:0,time:this.t/60},x,y,SCALE,i===1);
         return;
       }
-      const m = this.getMeta(ch); if (!m) return;
+      const color = this.shownColor(i), original = this.app.originalArt ? this.app.originalArt(ch, color) : !!this.app.art1x;   // per fighter (main.js)
+      const m = this.getMeta(ch, original); if (!m) return;
       const frames = (m.main.get(0) || []).filter((g) => g && g.file && g.w);
       if (!frames.length) return;
       // preload the whole stance so it animates without gaps
-      const color = this.shownColor(i), original = !!this.app.art1x, artScale = original ? 1 : 4, base = original ? ch.dir.replace("_4x", "") : ch.dir, dir = original ? ch.costumeDir(color).replace("_4x", "") : ch.costumeDir(color);
+      const artScale = original ? 1 : 4, base = original ? ch.dir.replace("_4x", "") : ch.dir, dir = original ? ch.costumeDir(color).replace("_4x", "") : ch.costumeDir(color);
       for (const g of frames) this.tex.get('arcade/' + (g.blend === 'add' ? base : dir) + '/' + g.file);
       const g = frames[Math.floor(this.t / 5) % frames.length];
       let tex = this.tex.get('arcade/' + (g.blend === 'add' ? ch.dir : dir) + '/' + g.file);

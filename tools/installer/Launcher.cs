@@ -87,11 +87,13 @@ static class KILauncher
             if (server != null) { MessageBox.Show("Microsoft Edge or Google Chrome was not found, so the game opened in your default browser.\n\nClick OK when you are done playing to stop the game's server.", Title); Stop(server); }
             return 0;
         }
+        var settings = LauncherSettings();
         string flags = string.Join(" ", new[] {
             "--app=\"" + url + page + "\"",
             "--user-data-dir=\"" + profile + "\"",
             "--no-first-run", "--no-default-browser-check", "--disable-default-apps",
-            "--start-maximized",
+            // Options > Display > Start in Fullscreen (launcher.json fullscreen: true) opens it full screen instead
+            Fullscreen(settings) ? "--start-fullscreen" : "--start-maximized",
             // graphics: WebGL on the GPU even where the browser's blocklist would turn it off
             "--ignore-gpu-blocklist", "--enable-gpu-rasterization", "--enable-webgl",
             // sound and music start without a click first
@@ -107,7 +109,7 @@ static class KILauncher
         });
         // the graphics card and drawing API chosen in the game (Options > Graphics > Hardware Settings), saved by the
         // game's server in launcher.json: they are browser switches, so they take effect when the window next opens
-        flags += GpuFlags(LauncherSettings());
+        flags += GpuFlags(settings);
         // the profile is the game's alone: leftovers from an earlier session (Edge kept running in the background) are
         // closed, then the profile is marked as past Edge's first run before the browser reads it
         var leftovers = ProfilePids(profile);
@@ -256,13 +258,22 @@ static class KILauncher
     // High by default: left to itself the browser can pick the processor's built-in graphics on a gaming laptop, and the
     // game then runs at a fraction of its speed (players with an RTX 4060 got the AMD Radeon built in beside it). angle: the API the browser draws
     // WebGL with (Direct3D 11 is its own default on Windows). Unknown values are ignored.
+    // Start in Fullscreen (off unless the player turned it on)
+    static bool Fullscreen(Dictionary<string, object> settings)
+    {
+        object v; return settings != null && settings.TryGetValue("fullscreen", out v) && v is bool && (bool)v;
+    }
+
     static string GpuFlags(Dictionary<string, object> settings)
     {
         object v; string flags = "";
         string gpu = settings != null && settings.TryGetValue("gpu", out v) ? v as string : null;
         string angle = settings != null && settings.TryGetValue("angle", out v) ? v as string : null;
-        if (gpu == null || gpu == "high") flags += " --force_high_performance_gpu";
-        else if (gpu == "low") flags += " --force_low_power_gpu";
+        // Chromium's switch is force-high-performance-gpu, with hyphens (gpu/config/gpu_switches.cc). Until 2026-12-19 this
+        // passed --force_high_performance_gpu, which Chromium may not match, so the choice could do nothing (Bug Forum #122:
+        // an RTX 5070 Ti laptop at 40 FPS). Both spellings now; an unknown switch is ignored. Chromium has no low-power
+        // switch, so "low" (saved by older builds) sends nothing, like auto: Windows decides.
+        if (gpu == null || gpu == "high") flags += " --force-high-performance-gpu --force_high_performance_gpu";
         if (angle == "d3d11" || angle == "d3d11on12" || angle == "vulkan" || angle == "gl") flags += " --use-angle=" + angle;
         return flags;
     }

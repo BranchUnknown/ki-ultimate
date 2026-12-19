@@ -147,12 +147,27 @@
     const stun=custom?.move.hit;if(stun&&stun.stun>stun.recordStun&&!mapping.timing&&!choice.air&&!blocked)victim.reactionTiming={numerator:stun.stun,denominator:stun.recordStun};
     if(victim.read(0)===3&&victim.read(0xF5)===255){victim.write(0xF5,1,0);victim.script=victim.definition.game===1?0x88050CEC:0x8804C7C8;}
    }
-   if((!blocked||game===1)&&!absorption.absorptionDamageDisabled){victim.write(0x95,1,victim.finisherDeath?.started&&victim.finisherDeath.kind==='impale'?7:0);victim.write(0x97,1,0);}
+   if((!blocked||game===1)&&!absorption.absorptionDamageDisabled){victim.write(0x95,1,0);victim.write(0x97,1,0);}
    // CPU Gargos's 0.5 hp hold (KI2 damage step 9) lifts only when the ring-out selection 887F9848 points at him: the
    // attack record's +17 bit 7, the same bit that selects a knock-off below.
+   // Extreme+ and above (sideDamage, below): the original combo limiter (KI1: hits past 0x3000 lost in one combo do a
+   // quarter; KI2: the combo scale past 0x1200) stretches by the same scale, so a boosted combo is the whole combo scaled
+   // instead of reaching the limiter early (and a nerfed one reaches it that much sooner).
+   const sideScale=contact.victimIndex<2?context.sideDamage?.[contact.victimIndex^1]:undefined;
+   const sideCap=sideScale>0&&sideScale!==1&&!context.finisher&&!context.ultra?(((victim.read(0xFA,2)<<16)>>16)-Math.round((game===1?(context.humanDifficulty?0x5000:0x3000):0x1200)*(sideScale-1))):undefined;
+   if(sideCap!==undefined)rules.cap=sideCap;
    let damage=victim.read(0xF4)||absorption.absorptionDamageDisabled?Object.freeze({before:victim.read(0x54,2),after:victim.read(0x54,2),damage:0}):KINativeDamage['ki'+game](attacker,victim,record,{...rules,allowBossKO:rules.allowBossKO||!!(record[0x17]&0x80),bossCpu:victim.definition.game===2&&!!context.cpuSides?.[contact.victimIndex],foe:contact.victimIndex<2&&actors[contact.victimIndex^1]||owner,scale:combo.scale,count:context.count===undefined?this.frame*33333:context.count});
    // Blitz Heavy Hitters: the hit takes that much more (not finishers, Ultras or no-KO holds; CPU Gargos keeps his 0.5 hp hold)
    if(context.blitzDamage>1&&damage.damage>0&&!context.finisher&&!context.ultra&&!context.noKO&&Number.isFinite(damage.rawAfter)){const extra=Math.round(damage.damage*(context.blitzDamage-1)),hold=victim.definition.game===2&&victim.read(0)===11&&!!context.cpuSides?.[contact.victimIndex]&&victim.read(0x8F)&&!(record[0x17]&0x80)?0x80:-Infinity,raw=Math.max(hold,damage.rawAfter-extra);victim.write(0x54,2,Math.max(0,raw));damage=Object.freeze({...damage,after:Math.max(0,raw),rawAfter:raw,damage:damage.before-Math.max(0,raw)});}
+   // Ultimate Ladder Extreme+ and above (KIUltimateLadder.edge): each side's hits scale by sideDamage[attacker side]. Above
+   // 1 (the CPU) the extra grows with the combo: a third of it on a combo's first hit, two thirds on the second, all of it
+   // from the third (comboDamage[side]); below 1 (the player) every hit does that much less. Same exclusions as above.
+   {const side=contact.victimIndex^1,k0=sideScale;
+    if(k0>0&&k0!==1&&damage.damage>0&&!context.finisher&&!context.ultra&&!context.noKO&&Number.isFinite(damage.rawAfter)){
+     const k=k0>1&&context.comboDamage?.[side]?1+(k0-1)*Math.min(1,Math.max(1,combo.count|0)/3):k0;
+     const hold=victim.definition.game===2&&victim.read(0)===11&&!!context.cpuSides?.[contact.victimIndex]&&victim.read(0x8F)&&!(record[0x17]&0x80)?0x80:-Infinity;
+     const raw=Math.min(damage.before,Math.max(hold,damage.rawAfter-Math.round(damage.damage*(k-1))));
+     victim.write(0x54,2,Math.max(0,raw));damage=Object.freeze({...damage,after:Math.max(0,raw),rawAfter:raw,damage:damage.before-Math.max(0,raw)});}}
    if(!blocked&&!absorbed&&victim.rallyTimer)delete victim.rallyTimer;
    if(bubble){
     if(!blocked&&!absorbed){
@@ -184,7 +199,9 @@
    // closes the combo: every later custom hit misses until the victim recovers.
    const easyChain=context.easyCombos&&!context.cpuSides?.[contact.ownerIndex]&&!context.finisher&&!context.ultra&&!blocked&&!absorbed&&choice.id!==null;
    const exempt=limited&&!!customMove?.ignoresComboCap;if(exempt)victim.customComboCap=2;
-   if(limited&&!exempt&&!context.infiniteJuggles&&!easyChain&&victim.read(0x54,2)&&!victim.read(0xF4)&&!absorption.absorptionDamageDisabled){
+   // The hit-meter knockdown also ends a combo on a victim at 0 health (both bars, as the arcade's HitDetect does), so a
+   // combo there cannot run forever; finishers and Ultras are left alone. Dev toggle Zero-Health Infinites restores the old skip.
+   if(limited&&!exempt&&!context.infiniteJuggles&&!easyChain&&(victim.read(0x54,2)||!context.zeroHealthCombos&&!context.finisher&&!context.ultra)&&!victim.read(0xF4)&&!absorption.absorptionDamageDisabled){
     if(custom&&!victim.customComboCap)victim.customComboCap=1;
     if((record[6]<<24>>24)<3){
      record=attacker.definition.defaultHitRecord();

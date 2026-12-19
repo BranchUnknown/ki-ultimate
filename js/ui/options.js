@@ -19,6 +19,20 @@ const displayStyle=app=>Object.keys(DISPLAY_STYLES).find(k=>{const d=DISPLAY_STY
 function setDisplayStyle(app,key){const d=DISPLAY_STYLES[key];if(!d)return;setContrast(d.contrast);setBrightness(d.brightness);app.setVideoEffect(d.overlay);app.setArcadeFrame?.(d.frame);}
 if(typeof document!=='undefined')applyContrast();
 class Options {
+ static enableEasyReachAssists(app){
+  KIAccess.setSimpleCombat(KIAccess.simpleCombat|1);
+  KIAccess.setSimpleSpecials(true);
+  app.metaProfile.setUnlock('easyCombos',true);
+  app.arcadeProfile.state.finisherShortcuts=true;
+  app.arcadeProfile.save();
+  try{localStorage.setItem('kiu.easyReachAssists.v1','1');}catch{}
+ }
+ static gameSpeedItem(paint){
+  const A=KIAccess,rates=A.GAME_SPEEDS;
+  const adjust=d=>{const i=rates.indexOf(A.gameSpeed);A.setGameSpeed(rates[Math.max(0,Math.min(rates.length-1,i+d))]);paint();};
+  return {label:()=> 'Game Speed · '+arrows(Math.round(A.gameSpeed*100)+'%'),adjust,act:()=>adjust(A.gameSpeed===1?1-rates.length:1),
+   desc:'Slows offline fights and Training, including the round timer. Use Left or Right to adjust from 50% to 100%.'};
+ }
  constructor(owner){this.owner=owner;this.app=owner.app;this.open();}
  show(title,items,back=()=>this.open(),subtitle,extra=false){const o=typeof extra==='object'?extra:{quiet:extra};this.owner.menu?.close();this.owner.menu=new KIMenu(this.owner.root,title,items,{onCancel:back,subtitle,...o});}   // extra: quiet, or {quiet, cls, onPress}
  open(selection=0){
@@ -45,17 +59,31 @@ class Options {
   bright=d=>{setBrightness(brightnessLevel()+d*BRIGHTNESS.step);paint();},contrast=d=>{const i=CONTRAST.findIndex(c=>c[0]===contrastLevel());setContrast(CONTRAST[(i+d+CONTRAST.length)%CONTRAST.length][0]);paint();},
   overlays=[['off','Off'],['scanlines','Scanlines'],['crt','CRT mask + scanlines']],
   overlay=d=>{const i=overlays.findIndex(o=>o[0]===app.videoEffect);app.setVideoEffect(overlays[(i+d+overlays.length)%overlays.length][0]);paint();},
+  // scanline look (main.js setScanline): Left / Right steps through each list; the rows apply to both overlays
+  SL_NAMES={thick:['Hairline','Thin','Medium','Thick','Heavy'],gap:['Tight','Narrow','Normal','Wide','Wider'],dark:['Light','Medium','Dark','Darker','Darkest']},
+  slName=k=>{const i=app.SCANLINE[k].indexOf(app.scanline[k]);return SL_NAMES[k][i];},
+  slStep=(k,d)=>{const l=app.SCANLINE[k],i=l.indexOf(app.scanline[k]);app.setScanline(k,l[Math.min(l.length-1,Math.max(0,i+d))]);paint();},
+  slRow=(k,title,desc)=>({label:()=> title+' · '+arrows(slName(k)),adjust:d=>slStep(k,d),act:()=>{const l=app.SCANLINE[k],i=l.indexOf(app.scanline[k]);app.setScanline(k,l[(i+1)%l.length]);paint();},desc}),
   arcadeFrame=()=>{app.setArcadeFrame(!app.arcadeFrame);paint();},
   wideOn=()=>globalThis.KINativeStage?.widescreen?.()||false,
   // Widescreen (js/render/native-stage.js): the bezel would cover the new side picture, so turning it on turns the bezel off
+  // Start in Fullscreen: saved for the game (first key or click goes full screen, main.js) and for KI Ultimate.exe, which
+  // opens the window full screen from the start (launcher.json fullscreen, Launcher.cs). Off by default.
+  fullOn=()=>{try{return localStorage.getItem('kiu.startFullscreen')==='1';}catch{return false;}},
+  startFull=()=>{const on=!fullOn();try{localStorage.setItem('kiu.startFullscreen',on?'1':'0');}catch{}
+   fetch('api/launcher/settings',{method:'POST',cache:'no-store',headers:{'X-KI-Ultimate':'1','Content-Type':'application/json'},body:JSON.stringify({fullscreen:on})}).catch(()=>{});paint();},
   widescreen=()=>{const on=!wideOn();try{localStorage.setItem('kiu.widescreen',on?'1':'0');}catch{}if(on&&app.arcadeFrame)app.setArcadeFrame(false);paint();};
   this.show('DISPLAY',[
    {label:()=> 'Display Style · '+arrows(DISPLAY_STYLES[displayStyle(app)]?.label||'Custom'),adjust:style,act:()=>style(1),desc:'Arcade: high contrast, a little extra brightness, scanlines and the cabinet bezel. Modern: normal contrast and brightness, no overlay, no bezel.'},
    {label:()=> 'Brightness · '+arrows(Math.round(brightnessLevel()*100)+'%'),adjust:bright,act:()=>this.calibrate(),desc:'Left / Right adjusts. Press A for the calibration screen: raise or lower it until the logo is barely visible.'},
    {label:()=> 'Contrast · '+arrows(CONTRAST.find(c=>c[0]===contrastLevel())[1]),adjust:contrast,act:()=>contrast(1)},
    {label:()=> 'Overlays · '+arrows(overlays.find(o=>o[0]===app.videoEffect)?.[1]||app.videoEffect),adjust:overlay,act:()=>overlay(1)},
+   slRow('thick','Scanline Thickness','How thick each dark line is. Default: Medium. Needs an overlay turned on.'),
+   slRow('gap','Scanline Spacing','How much picture shows between the lines. Default: Normal. Needs an overlay turned on.'),
+   slRow('dark','Scanline Darkness','How dark the lines are. Default: Medium. Needs an overlay turned on.'),
    {label:'Graphics',act:()=>this.graphics()},
    {label:()=> 'Arcade Frame · '+arrows(app.arcadeFrame?'On':'Off'),adjust:arcadeFrame,act:arcadeFrame,desc:'Show a cabinet bezel around the 4:3 game area.'},
+   {label:()=> 'Start in Fullscreen · '+arrows(fullOn()?'On':'Off'),adjust:startFull,act:startFull,desc:'Open the game full screen every time. With KI Ultimate.exe it takes effect the next time the game opens. F11 still switches at any time.'},
    {label:()=> 'Widescreen (Beta) · '+arrows(wideOn()?'On':'Off'),adjust:widescreen,act:widescreen,desc:'Ultimate engine: show more of the stage either side of the 4:3 fight, rebuilt from the stage camera views. Display only: the fight plays exactly the same.'}
   ],()=>this.open(1));this.owner.menu.i=selection;this.owner.menu.paint();}
  // Brightness calibration: the Ultratech logo drawn just above black. Left / Right until it is barely visible; A / B done.
@@ -117,23 +145,38 @@ class Options {
    {label:()=> 'Clock Size · '+arrows(sizeName(A.CLOCK_SIZES,A.hudClock)),adjust:clock,act:()=>clock(A.hudClock===A.CLOCK_SIZES.at(-1)[0]?-99:1),desc:'How big the round clock is in Ultimate fights. Left makes it smaller, right bigger; Normal is the usual size.'},
    {label:()=> 'Callout Size · '+arrows(sizeName(A.CALLOUT_SIZES,A.hudCallouts)),adjust:callouts,act:()=>callouts(A.hudCallouts===A.CALLOUT_SIZES.at(-1)[0]?-99:1),desc:'How big READY, K.O., the win titles (SUPREME, AWESOME, ULTIMATE) and PLAYER WINS are in Ultimate fights. Left makes them smaller, right bigger; Normal is the usual size.'},
    {label:()=> 'Screen Shake · '+arrows(A.SHAKE.find(s=>s[0]===A.shake)[1]),adjust:shake,act:()=>shake(1),desc:'How much the picture shakes on heavy hits, stage falls and finishers (Ultimate matches and Training).'},
+   Options.gameSpeedItem(paint),
    {label:()=> 'Hold to Repeat · '+arrows(A.holdRepeat?'On':'Off'),adjust:hold,act:hold,desc:'Hold to repeat attacks: holding an attack button presses it again about ten times a second, so nothing needs rapid tapping. Fights only; menus are unaffected.'},
    {label:()=> 'Fighter Panning · '+arrows(A.PANNING.find(p=>p[0]===A.panning)[1]),adjust:pan,act:()=>pan(1),desc:'Each fighter'+'’s voice and own sounds come from where they stand: left of the screen in the left speaker. Wide pans all the way to each side. Impacts, the announcer and music stay centred. Ultimate fights and Training.'},
    {label:()=> 'Side Callouts · '+arrows(A.SIDE_CALLS.find(p=>p[0]===A.sideCalls)[1]),adjust:side,act:()=>side(1),desc:'Says Left! or Right! when the chosen player switches sides, so a cross-up can be heard: Left means you are now on the left of the screen. Off by default.'},
    {label:()=> 'Fighter Shapes · '+arrows(A.SHAPES.find(p=>p[0]===A.shapes)[1]),adjust:shapes,act:()=>shapes(1),desc:'For low vision: each fighter as a solid shape, Player 1 dark blue and Player 2 bright red, and every attack as a block coloured by its strength: light blue quick, yellow medium, pink-red fierce, edged in white. Overlay draws them over the fighters; Blocks replaces the fighters with them and darkens the stage. Ultimate fights, Training and the classic arcade games.'},
    {label:()=> 'Plain Stage · '+arrows(A.plainStage?'On':'Off'),adjust:plain,act:plain,desc:'Fights on a black background: no stage art, props or weather. Tall yellow lines mark the stage edges and orange lines on the ground mark where a knock-off can happen. In Ultimate fights the turning 3D camera is off, so the fighters stay on one line. Pairs with Fighter Shapes. Ultimate fights, Training and the classic arcade games (there, the stage, its props and the fighter sprites are removed; the arcade HUD and hit effects stay).'},
    {label:()=> 'Fighter Silhouettes · '+arrows(A.silhouettes?'On':'Off'),adjust:silhouette,act:silhouette,desc:'Solid fighter colors on a black stage in Ultimate fights and Training.'},
-   {label:()=> 'Player 1 Silhouette · '+arrows(A.silhouetteColor(0)[1]),adjust:colors[0],act:()=>colors[0](1)},
-   {label:()=> 'Player 2 Silhouette · '+arrows(A.silhouetteColor(1)[1]),adjust:colors[1],act:()=>colors[1](1)},
+   ...[0,1].map(side=>({label:()=> 'Player '+(side+1)+' Silhouette · '+arrows(A.silhouetteColor(side)[1]),adjust:colors[side],
+    act:()=>globalThis.KIColorWheel?this.colorWheel(side,this.owner.menu.i):colors[side](1),
+    desc:'Left / Right picks a ready-made color. A opens a color wheel to choose any color you can see best.'})),
    {label:()=> 'Opponent Proximity · '+arrows(A.VOLUMES.find(v=>v[0]===A.proximity)[1]),adjust:proximity,act:()=>proximity(1),desc:'A stereo tone pulses faster and higher as the opponent approaches in Ultimate fights and Training.'},
    ...[['jump','Opponent Jump Cue'],['shot','Projectile Cue'],['wall','Corner Cue'],['ledge','Ring-Out Edge Cue']].map(([cue,label])=>{
     const adjust=cycle(A.VOLUMES,()=>A.cueVolume(cue),v=>A.setCueVolume(cue,v));
     return {label:()=>label+' · '+arrows(A.VOLUMES.find(v=>v[0]===A.cueVolume(cue))[1]),adjust,act:()=>adjust(1)};
    }),
    {label:()=> 'Simplified Specials · '+arrows(A.simpleSpecials?'On':'Off'),adjust:specials,act:specials,desc:'Press the Taunt binding with or without a direction for specials in offline Ultimate fights and Training.'},
-   {label:()=> 'Simplified Combat · '+arrows(['Off','Player 1','Player 2','Both Players'][A.simpleCombat]),adjust:d=>{A.setSimpleCombat((A.simpleCombat+d+4)%4);paint();},act:()=>{A.setSimpleCombat((A.simpleCombat+1)%4);paint();},desc:'One-press Combo, Special and Powered Move in offline Ultimate fights and Training. Set their bindings in Controls > Custom Mapping. Powered moves depend on the fighter and available meter.'},
+   {label:()=> 'Simplified Combat · '+arrows(['Off','Player 1','Player 2','Both Players'][A.simpleCombat]),adjust:d=>{A.setSimpleCombat((A.simpleCombat+d+4)%4);paint();},act:()=>{A.setSimpleCombat((A.simpleCombat+1)%4);paint();},desc:'One-press Combo, Special and Powered Move in offline Ultimate fights and Training. The Easy Reach combo, special and Ultra buttons also work in KI1 and KI2 Arcade. Set their bindings in Controls > Custom Mapping. Powered moves depend on the fighter and available meter.'},
    {label:()=> 'Mirror Match Pitch · '+arrows(A.mirrorPitch?'On':'Off'),adjust:mirror,act:mirror,desc:'When both players pick the same fighter, the second one'+'’s voice and sounds play 3 semitones lower so you can tell them apart by ear.'}
   ],()=>this.open(4));this.owner.menu.i=selection;this.owner.menu.paint();}
+ // Settings > Accessibility > Player 1 / 2 Silhouette, A: the color wheel (color-wheel.js). Hue, Saturation and Brightness
+ // are rows (Left / Right); the mouse can click or drag on the wheel. Use This Color saves it as the side's Custom color.
+ colorWheel(side,back){const A=globalThis.KIAccess,W=globalThis.KIColorWheel,paint=()=>this.owner.menu.paint();
+  const [h,s,v]=W.rgbToHsv(W.fromHex(A.silhouetteCustom(side))),c={h:Math.round(h/5)*5%360,s:Math.round(s*20)/20,v:Math.max(.25,Math.round(v*20)/20)};
+  const pct=x=>Math.round(x*100)+'%',clamp=(x,lo,hi)=>Math.round(Math.min(hi,Math.max(lo,x))*100)/100,done=()=>this.safety(back);
+  this.show('PLAYER '+(side+1)+' COLOR',[
+   {label:()=> 'Hue · '+arrows(c.h+'° · '+W.name(c.h,c.s,c.v)),adjust:d=>{c.h=(c.h+d*10+360)%360;},act:()=>{c.h=(c.h+10)%360;paint();}},
+   {label:()=> 'Saturation · '+arrows(pct(c.s)),adjust:d=>{c.s=clamp(c.s+d*.1,0,1);},act:()=>{c.s=c.s>=1?0:clamp(c.s+.1,0,1);paint();}},
+   {label:()=> 'Brightness · '+arrows(pct(c.v)),adjust:d=>{c.v=clamp(c.v+d*.1,.25,1);},act:()=>{c.v=c.v>=1?.25:clamp(c.v+.1,.25,1);paint();}},
+   {label:'Use This Color',act:()=>{A.setSilhouetteCustom(side,W.toHex(W.hsvToRgb(c.h,c.s,c.v)));done();}},
+   {label:'Cancel',act:done},
+  ],done,'Left / Right changes the highlighted row, or click and drag on the wheel. The square shows the color on black, as the silhouettes are drawn.');
+  W.mount(this.owner.menu,c,paint);}
  // Settings > Accessibility > Screen Reader (narrator.js): on / off, voice or the player's own screen reader, voice, rate,
  // volume, descriptions, positions; Export Narration Phrases for custom recordings
  screenReader(selection=0){const N=globalThis.KINarrator,s=()=>N.settings,paint=()=>this.owner.menu.paint(),
@@ -271,21 +314,380 @@ class Options {
    if(w.playing&&w.dur){let t=w.player.ctx.currentTime-w.playing.at;if(w.playing.loop)t%=w.dur;else if(t>w.dur)w.playing=null;
     if(w.playing){const x=Math.round(t/w.dur*W);ctx.fillStyle='rgba(0,0,0,.4)';ctx.fillRect(x,0,W-x,H);ctx.fillStyle='#fff';ctx.fillRect(x-1,0,3,H);}}
    w.panel.classList.toggle('playing',!!w.playing);this.waveTick=requestAnimationFrame(tick);};this.waveTick=requestAnimationFrame(tick);}
- controls(){const input=this.app.input,styles=Object.keys(KIInput.BUTTON_STYLES),changeStyle=d=>{
+ controls(selection=0){const input=this.app.input,styles=Object.keys(KIInput.BUTTON_STYLES),changeStyle=d=>{
   input.setButtonStyle(styles[(styles.indexOf(input.buttonStyle)+d+styles.length)%styles.length]);this.owner.menu.paint();
- };this.show('CONTROLS MAPPING',[
+ },
+ // each stick on its own: Movement, Easy Finishers or Off (input.js setStickRole)
+ ROLE_NAMES={move:'Movement',finishers:'Easy Finishers',off:'Off'},
+ stickRow=(stick,title)=>{const roles=KIInput.STICK_ROLES,step=d=>{input.setStickRole(stick,roles[(roles.indexOf(input.sticks[stick])+d+roles.length)%roles.length]);this.controls(this.owner.menu.i);};
+  return {label:()=>title+' · '+arrows(ROLE_NAMES[input.sticks[stick]]),adjust:step,act:()=>step(1),
+   info:'Movement: the stick moves your fighter. Easy Finishers: its four directions are the Easy Finisher shortcuts (when Easy Finishers are on). Off: the stick does nothing in fights. Menus always follow the left stick.'};};
+ this.show('CONTROLS MAPPING',[
   {label:'Preset · '+this.app.input.presetName,disabled:true},
   {label:'SNES Style',act:()=>{this.app.input.setPreset('SNES');this.controls();}},
   {label:'Modern',act:()=>{this.app.input.setPreset('Modern');this.controls();}},
+  {label:'Guided Setup',act:()=>this.guidedMenu(),info:'Set up a controller one button at a time, with a picture showing which button each attack is on.'},
   {label:'Custom Mapping',act:()=>this.custom()},
+  stickRow('left','Left Stick'),stickRow('right','Right Stick'),
   {label:'Controller Assignment',act:()=>this.assign(),info:'Choose which connected controller is Player 1, Player 2 and so on.'},
   {label:()=> 'UI Buttons · '+arrows(KIInput.BUTTON_STYLES[input.buttonStyle]),adjust:changeStyle,act:()=>changeStyle(1),
    info:'Choose Xbox, PlayStation, Nintendo Switch Pro, Detect, or Keyboard prompts. Detect follows the controller or keyboard in use.'},
   {label:'Pad Test · Start',act:()=>this.owner.startPadTest?.(),info:'Lights up each button on the controller as you press it. Start begins the test from anywhere on this page; Start + Select together end it.'},
-  {label:'Restore Default Keyboard Controls',act:()=>{this.app.input.resetDefaults();this.app.input.setPreset('SNES');this.controls();}},
+  {label:'Apply Xbox Simplified Combat Layout',act:()=>{input.setXboxCombat();Options.enableEasyReachAssists(this.app);this.bindings('pad',0);},info:'For offline Ultimate and KI1 / KI2 Arcade. X starts a combo and each tap continues it. Y performs a punch special and B a kick special. Hold forward or back for alternate specials when available. Includes the Xbox finisher shortcuts.'},
+  {label:'Apply Xbox Easy Reach 2 Layout',act:()=>this.easyReach2(),info:'For offline Ultimate and KI1 / KI2 Arcade. Tap X to start and advance the combo. Y varies medium follow-ups and B prefers heavy enders. A blocks. RB changes special strength, RT performs Ultra (with a direction, Ultimate). RT + a face button: finishers and extra specials. The right stick moves.'},
+  {label:'Apply Xbox Finisher Layout',act:()=>{input.setXboxFinishers();const profile=this.app.arcadeProfile;profile.state.finisherShortcuts=true;profile.save();this.bindings('pad',0);},info:'RB performs Ultra. A during a combo performs Ultimate. Hold Right, Down or Left and press A for No Mercy 1, 2 or 3. Hold Up and press A for Humiliation.'},
+  {label:'Restore Default Controller Controls',act:()=>this.confirmReset('controller'),info:'Puts every controller button, the Easy Finisher shortcuts and both sticks back to the SNES Style defaults.'},
+  {label:'Restore Default Keyboard Controls',act:()=>this.confirmReset('keyboard'),info:'Puts both keyboard layouts back to their defaults. Controller buttons are not changed.'},
   {label:'Back',act:()=>this.open(2)}
  ],()=>this.open(2),'Modern: X = light punch · Y = medium punch · RB = heavy punch · A = light kick · B = medium kick · RT = heavy kick. Presets change controller buttons; keyboard bindings can be edited separately.');
-  this.owner.menu?.el?.classList.add('controls-menu');}   // the controller picture with button callouts (mainmenu.js decorate, menu-controller.js)
+  this.owner.menu?.el?.classList.add('controls-menu');if(selection){this.owner.menu.i=selection;this.owner.menu.paint();}}   // the controller picture with button callouts (mainmenu.js decorate, menu-controller.js)
+ confirmReset(kind){const input=this.app.input,row=this.owner.menu?.i||0,back=()=>this.controls(row);
+  this.show(kind==='controller'?'RESET CONTROLLER?':'RESET KEYBOARD?',[
+   {label:'Yes, Restore Defaults',act:()=>{if(kind==='controller')input.resetController();else input.resetKeyboard();back();}},
+   {label:'Cancel',act:back}],back,kind==='controller'?'Every controller button, Easy Finisher shortcut and stick setting goes back to the SNES Style defaults.':'Both keyboard layouts go back to their defaults.');}
+ // Guided Setup (Options › Controls): one step per game action over a picture of the controller. Rebind: the button the
+ // action is on now is lit and keeps it if pressed. From scratch: no hint, just "set your button for [glyph]". Directions
+ // take a stick (any axis, for N64 style sticks) or the D-pad. Nothing changes until the last step; B / Escape cancels.
+ guidedMenu(selection=0){const input=this.app.input,pics=['snes','xbox'];this.guidePic||=KIMenuController.which(input.presetName);
+  const pic=d=>{this.guidePic=pics[(pics.indexOf(this.guidePic)+d+pics.length)%pics.length];this.owner.menu.paint();};
+  this.show('GUIDED SETUP',[
+   {label:'Rebind My Current Layout',act:()=>this.guided('rebind'),info:'Goes through every action with the button it is on now lit up. Press that button to keep it, or another to move the action there.'},
+   {label:'Easy Reach',act:()=>this.easyReach(),info:'Set up offline Ultimate and Classic Arcade around a few buttons you can comfortably reach. Start with the Xbox layout or choose your own buttons.'},
+   {label:'Easy Reach 2',act:()=>this.easyReach2(()=>this.guidedMenu(2)),info:'A fixed Xbox layout built around combos: X starts and advances them, Y adds medium follow-ups, B prefers heavy enders, and A blocks for you. Shows the whole layout before anything changes.'},
+   {label:'Set Every Button From Scratch',act:()=>this.guided('fresh'),info:'Goes through every action and asks you to press the button you want for it.'},
+   {label:()=> 'Picture · '+arrows(this.guidePic==='snes'?'SNES':'Xbox'),adjust:pic,act:()=>pic(1),info:'Which controller picture the setup shows.'},
+   {label:'Back',act:()=>this.controls(3)}],()=>this.controls(3),'Press each button when asked. Escape on the keyboard cancels at any step.');
+  this.owner.menu.i=selection;this.owner.menu.paint();}
+ guidedPanel(){
+  const owner=this.owner;
+  owner.menu?.close();owner.menu=null;
+  if(owner.infoHint)owner.infoHint.hidden=true;
+  if(owner.infoBox)owner.infoBox.hidden=true;
+  const panel=document.createElement('div');panel.className='guided-setup';owner.root.appendChild(panel);
+  return panel;
+ }
+ // Easy Reach 2: one fixed Xbox layout, shown in full before it is applied
+ easyReach2(back=()=>this.controls()){
+  const input=this.app.input,leave=()=>back();
+  const layout=[
+   ['X','Tap to start and advance a combo, including from a jump-in'],['Y','Punch special; during a combo, a medium linker, manual or auto-double as available'],['B','Kick special; during a combo, prefers a heavy ender'],
+   ['A','Block: guards high or low for you while held'],['RB','Change special strength (Quick, Medium, Fierce)'],
+   ['RT','Ultra during a combo; with a direction, Ultimate'],['RT + Y','Humiliation (when allowed); otherwise an extra special'],
+   ['RT + X / A / B','No Mercy 1 / 2 / 3 (when allowed); otherwise an extra special'],['RT + two face buttons','Powered special (KI2 meter)'],
+   ['Y + B, X + A, A + B','Fighter-specific specials'],['X + Y, X + B, A + Y','Additional specials where assigned'],
+   ['X + Y + A + B','Combo breaker; held while dizzy, shakes it off'],['R3','Select'],['Right stick','Move (the left stick is off)']];
+  this.show('EASY REACH 2',[
+   {label:'Apply Layout',act:()=>{input.setXboxCombat2();Options.enableEasyReachAssists(this.app);
+    this.show('EASY REACH 2 READY',[{label:'Custom Mapping',act:()=>this.bindings('pad',0)},{label:'Back to Controls',act:()=>this.controls()}],()=>this.controls(),
+     'Easy Reach 2 is saved. Simplified Combat, Simplified Specials, Easy Combos and Easy Finishers are on. Applying Easy Reach or another layout switches it off.');}},
+   ...layout.map(([button,what])=>({label:button+' · '+what,disabled:true})),
+   {label:'Cancel',act:leave}],leave,'Nothing changes until Apply Layout. A fighter without a projectile, teleport or reflect uses another special on that pair.');
+ }
+ easyReach(){
+  const input=this.app.input,draft=input.padSnapshot(),bindings={SimpleTapCombo:2,SimplePunchSpecial:3,SimpleKickSpecial:1,NoMercy:0,Ultra:5,Ultimate:0,SimpleStrength:draft.sticks.right==='move'?10:11};
+  let strengthCustom=false;
+  const steps=[
+   ['SimpleTapCombo','Auto Combos','Press once to start. Tap again to continue. The fight briefly slows during the combo to give you more time.'],
+   ['SimplePunchSpecial','Punch Special','Press this button for a punch special. Hold forward or back for another punch special when available.'],
+   ['SimpleKickSpecial','Kick Special','Press this button for a kick special. Hold forward or back for another kick special when available.'],
+   ['NoMercy','No Mercy Finishers','Hold Right, Down or Left for No Mercy 1, 2 or 3. Hold Up for Humiliation.'],
+   ['Ultra','Ultra','Press this button during a combo. An early press waits for the first legal Ultra opening.'],
+   ['Ultimate','Ultimate','Press it during a combo for Ultimate. It can share the No Mercy button.'],
+   ['SimpleStrength','Changing Attack Strength','A stick click is suggested. Each press cycles Quick / Light, Medium and Fierce / Heavy.']
+  ];
+  const name=button=>button===10?'L3':button===11?'R3':KIInput.padLabel(button,'xbox');
+  const movementPicture=()=>movementStick()==='left'?'LS':movementStick()==='right'?'RS':'DPad';
+  const B=KIInput.BTN,directions=[['Up',B.Up],['Left',B.Left],['Right',B.Right],['Down',B.Down]];
+  let panel;
+  const view=()=>panel||=this.guidedPanel();
+  const stopCapture=()=>{this.capturing=false;input.capture=null;input.down.clear();};
+  const leaveSetup=()=>{stopCapture();panel?.remove();panel=null;};
+  const cancel=()=>{leaveSetup();this.guidedMenu(1);};
+  const diagram=(towardRight)=>{
+   const stick=movementStick(),pad=KIMenuController.PADS.xbox,point=pad.pts[movementPicture()];
+   const visual=document.createElement('div');visual.className='easy-reach-visual';
+   const stage=document.createElement('div');stage.className='easy-reach-picture-stage';
+   const picture=document.createElement('div');picture.className='easy-reach-picture';
+   const image=document.createElement('img');image.src=pad.img;image.alt='Xbox controller';picture.appendChild(image);
+   const ring=document.createElement('span');ring.className='easy-reach-ring';
+   ring.style.left=point[0]*100+'%';ring.style.top=point[1]*100+'%';
+   ring.setAttribute('aria-hidden','true');picture.appendChild(ring);
+   if(stick){
+    const hardware=KIInput.STICK_AXES[stick],pair=axes[stick];
+    const vector=code=>{
+     const index=hardware.indexOf(Number(code.slice(1,-1))),sign=code.endsWith('-')?-1:1;
+     return index===0?[sign,0]:index===1?[0,sign]:null;
+    };
+    const right=vector(towardRight||pair[0]),down=vector(pair[1]);
+    if(right){
+     const angle=-Math.atan2(right[1],right[0])*180/Math.PI;
+     const reflected=!towardRight&&down&&right[0]*down[1]-right[1]*down[0]<0;
+     picture.style.transform=(reflected?'scaleY(-1) ':'')+'rotate('+angle+'deg)';
+     picture.dataset.rotation=String(angle);
+    }
+   }
+   stage.appendChild(picture);visual.appendChild(stage);
+   const compass=document.createElement('div');compass.className='easy-reach-compass';compass.setAttribute('aria-label','Movement directions');
+   for(const [direction,bit]of directions){
+    const marker=document.createElement('span');marker.dataset.direction=direction.toLowerCase();marker.dataset.bit=bit;
+    marker.textContent=direction;compass.appendChild(marker);
+   }
+   visual.appendChild(compass);
+   return visual;
+  };
+  const lightDirections=(menu,word)=>{
+   for(const marker of menu.easyReachVisual.querySelectorAll('[data-direction]'))marker.classList.toggle('active',!!(word&+marker.dataset.bit));
+  };
+  const showStage=(title,items,back,description,towardRight)=>{
+   const overlay=view();
+   this.show(title,items.map(item=>item.label==='Back'?{...item,label:'Previous Step'}:item),back,description,{cls:'easy-reach-stage-menu'});
+   overlay.classList.add('easy-reach-stages');
+   const menu=this.owner.menu;
+   menu.easyReachVisual=diagram(towardRight);
+   overlay.replaceChildren(menu.easyReachVisual,menu.el);
+  };
+  const thresholds={...draft.thresholds},axes={...draft.axes};
+  const opposite=code=>code.slice(0,-1)+(code.endsWith('+')?'-':'+');
+  const movementStick=()=>movement==='Left Stick'?'left':movement==='Right Stick'?'right':null;
+  const percent=value=>Math.round(value*100)+'%';
+  let movement=draft.sticks.left==='move'?'Left Stick':draft.sticks.right==='move'?'Right Stick':'D-pad';
+  const apply=()=>{
+   const pad=input.xboxCombatPad(bindings),sticks={left:movement==='Left Stick'?'move':'off',right:movement==='Right Stick'?'move':'off'};
+   for(const direction of ['Up','Down','Left','Right'])pad[direction]=KIInput.DEFAULT_PAD[direction].slice();
+   const stick=movementStick(),pair=axes[stick];
+   for(const action of KIInput.FINISHERS){
+    if(pair)pad[action]=pad[action].map(code=>typeof code==='string'?code.replace(/:a([01])([+-])$/,(_,axis,sign)=>':'+(sign==='+'?pair[+axis]:opposite(pair[+axis]))):code);
+    else pad[action]=pad[action].filter(code=>typeof code!=='string'||!/:a[01][+-]$/.test(code));
+   }
+   input.restorePad({...draft,pad,sticks,thresholds,axes});input.setEasyReach2(false);
+   Options.enableEasyReachAssists(this.app);
+   const openMapping=()=>{leaveSetup();this.bindings('pad',0);};
+   const openControls=()=>{leaveSetup();this.controls();};
+   showStage('EASY REACH READY',[
+    {label:'Custom Mapping',act:openMapping},
+    {label:'Back to Controls',act:openControls}
+   ],openControls,'Easy Reach is saved. Simplified Combat, Simplified Specials, Easy Combos and Easy Finishers are on.');
+  };
+  const review=()=>showStage('REVIEW EASY REACH',[
+   {label:'Apply Layout',act:apply},
+   ...steps.map(([action,label],i)=>({label:label+' · '+name(bindings[action]),act:()=>step(i)})),
+   {label:'Movement · '+movement,act:()=>movementStep()},
+   {label:'Confirm Directions',act:()=>confirmDirections()},
+   {label:'Extra Special Chords',act:()=>chordGuide()},
+   ...(movementStick()?[{label:'Stick Sensitivity · '+percent(thresholds[movementStick()])+' tilt',act:()=>sensitivityStep()}]:[]),
+   {label:'Cancel',act:cancel}
+  ],cancel,'Only Apply Layout saves the setup.');
+  const movementStep=(note='')=>{
+   showStage('SET YOUR MOVEMENT STICK',[
+    ...['Left Stick','Right Stick','D-pad'].map(choice=>({label:choice+(choice===movement?' · Current':''),act:()=>{
+     movement=choice;
+     if(!strengthCustom){
+      const clicks=choice==='Right Stick'?[10,11]:[11,10];
+      bindings.SimpleStrength=clicks.find(click=>steps.every(([action])=>action==='SimpleStrength'||bindings[action]!==click))??bindings.SimpleStrength;
+     }
+     if(movementStick())orientationStep();else confirmDirections();
+    }})),
+    {label:'Back',act:()=>step(steps.length-1)},{label:'Cancel',act:cancel}
+   ],()=>step(steps.length-1),[note,'Choose the stick you can reach comfortably. The D-pad also works with either stick selected.'].filter(Boolean).join(' '));
+  };
+  const chordGuide=()=>{
+   const {SimpleTapCombo:x,SimplePunchSpecial:y,SimpleKickSpecial:b,Ultimate:a}=bindings;
+   showStage('EXTRA SPECIAL CHORDS',[
+    {label:name(x)+' + '+name(y)+' · Extra Punch 1',disabled:true},
+    {label:name(a)+' + '+name(x)+' · Extra Punch 2',disabled:true},
+    {label:name(a)+' + '+name(b)+' · Extra Kick 1',disabled:true},
+    {label:name(b)+' + '+name(y)+' · Extra Kick 2',disabled:true},
+    {label:'Back',act:review}
+   ],review,'Press both buttons together. Hold forward or back for more moves. An unused slot performs a quick-strength special.');
+  };
+  const orientationStep=()=>{
+   showStage('ADJUST STICK AXIS / TILT',[
+    {label:'Keep Current Axes',act:()=>sensitivityStep()},
+    {label:'Calibrate Stick Axes',act:()=>axisCapture()},
+    {label:'Reset to Standard Axes',act:()=>{const stick=movementStick();axes[stick]=KIInput.defaultStickAxes(stick);sensitivityStep();}},
+    {label:'Back',act:()=>movementStep()},{label:'Cancel',act:cancel}
+   ],()=>movementStep(),'Hold the controller as you play, including sideways. Show the game which way you want to move right and down.');
+  };
+  const axisCapture=(right,note='')=>{
+   this.capturing=true;input.capturePrev=null;
+   const receive=value=>{
+    this.capturing=false;input.capture=null;input.down.clear();
+    if(value.key==='Escape'){cancel();return;}
+    if(value.button===8||!value.axis){orientationStep();return;}
+    if(!right){axisCapture(value.axis);return;}
+    if(right.slice(0,-1)===value.axis.slice(0,-1)){axisCapture(right,'Choose a different axis for Down.');return;}
+    axes[movementStick()]=[right,value.axis];sensitivityStep();
+   };
+   Object.assign(receive,{pad:true,axes:true,axisThreshold:.25,buttons:i=>i===8});input.capture=receive;
+   showStage(right?'TILT TOWARD DOWN':'TILT TOWARD RIGHT',[
+    {label:'Cancel Capture',act:()=>receive({})},{label:'Cancel Setup',act:cancel}
+   ],()=>receive({}),[note,'Hold the controller as you play. Center the stick, then tilt it in the direction you want. Press View to cancel the capture.'].filter(Boolean).join(' '),right);
+  };
+  const sensitivityStep=()=>{
+   const stick=movementStick(),rates=KIInput.STICK_THRESHOLDS;
+   const adjust=delta=>{
+    const index=rates.indexOf(thresholds[stick]);
+    thresholds[stick]=rates[Math.max(0,Math.min(rates.length-1,index+delta))];
+    this.owner.menu.paint();
+   };
+   showStage('ADJUST STICK DEADZONE',[
+    {label:()=> 'Movement starts past '+percent(thresholds[stick])+' tilt',adjust,act:()=>adjust(-1)},
+    {label:'Use Default (50%)',act:()=>{thresholds[stick]=.5;this.owner.menu.paint();}},
+    {label:'Calibrate Stick Axes',act:()=>orientationStep()},
+    {label:'Continue',act:()=>confirmDirections()},{label:'Back',act:()=>orientationStep()},{label:'Cancel',act:cancel}
+   ],()=>orientationStep(),'Tilt the '+movement.toLowerCase()+' to test it. Use D-pad Left or Right to adjust. Lower percentages need less movement.');
+   const menu=this.owner.menu;
+   menu.stickPreview=true;
+   const display=document.createElement('p');
+   display.className='menu-subtitle';
+   menu.el.querySelector('.menu-subtitle').after(display);
+   const B=KIInput.BTN;
+   const names=[['Left',B.Left],['Right',B.Right],['Up',B.Up],['Down',B.Down]];
+   const update=()=>{
+    if(this.owner.menu!==menu||!display.isConnected)return;
+    const pad=input.players()[0],word=KIInput.stickMovement(pad,stick,thresholds[stick],axes[stick]);
+    lightDirections(menu,word);
+    const [x,y]=KIInput.stickPosition(pad,stick,axes[stick]);
+    const active=names.filter(([,bit])=>word&bit).map(([label])=>label).join(' + ');
+    const status=pad?'Horizontal '+percent(x)+' · Vertical '+percent(y)+' · '+(active||'No movement'):
+     'Connect a controller assigned to Player 1 to test the stick.';
+    if(display.textContent!==status)display.textContent=status;
+    requestAnimationFrame(update);
+   };
+   update();
+  };
+  const confirmDirections=()=>{
+   const stick=movementStick(),B=KIInput.BTN,dirs=[['Left',B.Left,14],['Right',B.Right,15],['Up',B.Up,12],['Down',B.Down,13]];
+   const goal=B.Left|B.Right|B.Up|B.Down;
+   let seen=0,active=0;
+   showStage('CONFIRM LEFT, RIGHT, UP AND DOWN',[
+    {label:'Continue to Review',disabled:true,act:review},
+    ...(stick?[{label:'Recalibrate Stick',act:()=>axisCapture()},{label:'Adjust Deadzone',act:()=>sensitivityStep()}]:[]),
+    {label:'Skip Direction Check',act:review},{label:'Back',act:()=>stick?sensitivityStep():movementStep()},{label:'Cancel',act:cancel}
+   ],()=>stick?sensitivityStep():movementStep(),'Move in each direction. Check that the highlighted direction matches the way you intended to move.');
+   const menu=this.owner.menu;
+   menu.stickPreview=true;
+   const status=menu.easyReachVisual.querySelector('.easy-reach-compass');
+   status.classList.add('easy-reach-directions');status.setAttribute('role','status');
+   const update=()=>{
+    if(this.owner.menu!==menu||!status.isConnected)return;
+    const pad=input.players()[0];
+    const word=stick?KIInput.stickMovement(pad,stick,thresholds[stick],axes[stick]):
+     dirs.reduce((bits,[,bit,button])=>pad?.buttons[button]?.pressed?bits|bit:bits,0);
+    if(word!==active){
+     active=word;
+     lightDirections(menu,word);
+     // Check cardinal directions individually so hitting a diagonal cannot confirm two steps.
+     if(dirs.some(([,bit])=>word===bit))seen|=word;
+     for(const item of status.children){
+      const label=directions.find(([,bit])=>bit===+item.dataset.bit)[0];
+      const text=label+((seen&+item.dataset.bit)?' ✓':'');
+      if(item.textContent!==text)item.textContent=text;
+     }
+     if(seen===goal&&menu.items[0].disabled){
+      menu.items[0].disabled=false;
+      menu.rows[0].classList.remove('disabled');menu.rows[0].setAttribute('aria-disabled','false');
+      menu.i=0;menu.paint();
+     }
+    }
+    requestAnimationFrame(update);
+   };
+   update();
+  };
+  const step=(index,note='')=>{
+   if(index>=steps.length){stopCapture();movementStep(note);return;}
+   const [action,label,description]=steps[index],pad=KIMenuController.PADS.xbox;
+   const buttonPanel=view();
+   this.owner.menu?.close();this.owner.menu=null;
+   buttonPanel.classList.remove('easy-reach-stages');
+   const point=pad.pts[pad.names[bindings[action]]];
+   buttonPanel.innerHTML='<div class="gs-title">EASY REACH · '+(index+1)+' / '+steps.length+'</div>'+
+    '<div class="gs-pad"><img src="'+pad.img+'" alt="Xbox controller">'+
+    (point?'<div class="gs-ring" style="left:'+point[0]*100+'%;top:'+point[1]*100+'%"></div>':'')+'</div>'+
+    '<div class="gs-what">Set your button for <b>'+label+'</b></div>'+
+    '<div class="gs-now"></div><div class="gs-note" role="status"></div><div class="gs-keys"></div>';
+   buttonPanel.querySelector('.gs-now').textContent=description;
+   buttonPanel.querySelector('.gs-note').textContent=note;
+   const buttons=buttonPanel.querySelector('.gs-keys');
+   const add=(label,act)=>{
+    const button=document.createElement('button');button.type='button';button.textContent=label;button.onclick=act;buttons.appendChild(button);
+   };
+   const next=message=>{KIMenu.onMove?.();step(index+1,message);};
+   const keep=()=>next();
+   const back=()=>index?step(index-1):cancel();
+   add('Keep '+name(bindings[action]),keep);
+   if(!index)add('Use Xbox Defaults',()=>{stopCapture();if(movementStick())sensitivityStep();else confirmDirections();});
+   else add('Previous Step',back);
+   add('Cancel Setup',cancel);
+   const hints=document.createElement('div');hints.className='gs-now';
+   hints.textContent='Press the button you want. Menu keeps the highlighted button. View goes back. Escape cancels.';
+   buttonPanel.appendChild(hints);
+   this.capturing=true;input.capturePrev=null;
+   const receive=value=>{
+    const button=value.button;
+    if(value.key==='Escape'){cancel();return;}
+    if(value.key==='Enter'||button===9){keep();return;}
+    if(button===8){back();return;}
+    if(button===undefined){step(index,note);return;}
+    const shares=other=>[action,other].includes('NoMercy')&&[action,other].includes('Ultimate');
+    const taken=steps.find(([other])=>other!==action&&!shares(other)&&bindings[other]===button);
+    if(taken&&steps.some(([other])=>other!==action&&bindings[other]===bindings[action])){
+     step(index,name(button)+' is already used for '+taken[1]+'. Choose another button.');return;
+    }
+    if(taken){
+     const previous=bindings[action];
+     for(const [other]of steps)if(other!==action&&bindings[other]===button&&!shares(other))bindings[other]=previous;
+    }
+    if(action==='SimpleStrength'||taken?.[0]==='SimpleStrength')strengthCustom=true;
+    bindings[action]=button;
+    next(taken?taken[1]+' moved to '+name(bindings[taken[0]])+'.':'');
+   };
+   Object.assign(receive,{pad:true,buttons:i=>i<=11||i>=16});
+   input.capture=receive;
+  };
+  step(0);
+ }
+ guided(mode){const owner=this.owner,input=this.app.input,BTN=KIInput.BTN,before=input.padSnapshot(),pad=KIMenuController.PADS[this.guidePic||'snes'];
+  const icon=(k,s)=>globalThis.KIMoveIcons?.button(k,s)||k+s;
+  const STEPS=[['Up','Up','dir'],['Down','Down','dir'],['Left','Left','dir'],['Right','Right','dir'],
+   ['R','Quick Punch',icon('P','Q')],['Y','Medium Punch',icon('P','M')],['X','Fierce Punch',icon('P','F')],
+   ['L','Quick Kick',icon('K','Q')],['B','Medium Kick',icon('K','M')],['A','Fierce Kick',icon('K','F')],
+   ['Start','Pause / Menu'],['Select','Select / View'],['Taunt','Taunt (Ultimate)',null,true]]
+   .concat(this.app.easyFinishers?.()?FINISH_ACTIONS.map(([a,l])=>[a,l,null,true]):[]);
+  const out=JSON.parse(JSON.stringify(before.pad)),sticks=Object.assign({},before.sticks),used=new Map();let i=0,note='';
+  const el=this.guidedPanel();
+  // where a binding sits on the picture (fractions of the image), or null
+  const spot=code=>{if(typeof code==='number'){if(code>=12&&code<=15)return pad.pts.DPad;const n=pad.names[code];return n&&pad.pts[n]||null;}
+   const s=KIInput.stickOf(code);return s==='left'?(pad.pts.LS||pad.pts.DPad):s==='right'?(pad.pts.RS||null):null;};
+  const nameOf=code=>{if(typeof code==='number'){if(code>=12&&code<=15)return ['D-pad ↑','D-pad ↓','D-pad ←','D-pad →'][code-12];return pad.names[code]||KIInput.bindingName(code);}return KIInput.bindingName(code);};
+  const finish=ok=>{this.capturing=false;input.capture=null;input.down.clear();el.remove();
+   if(ok){// a stick bound in its usual directions just moves (its role); bound any other way, its role is Off and the bindings drive it
+    for(const [stick,[x,y]] of Object.entries(KIInput.STICK_AXES)){const std={Left:'a'+x+'-',Right:'a'+x+'+',Up:'a'+y+'-',Down:'a'+y+'+'};
+     const dirs=['Up','Down','Left','Right'],mine=dirs.filter(d=>out[d].some(c=>KIInput.stickOf(c)===stick));if(!mine.length)continue;
+     if(dirs.every(d=>out[d].includes(std[d]))){sticks[stick]='move';for(const d of dirs)out[d]=out[d].filter(c=>c!==std[d]);}else sticks[stick]='off';}
+    input.restorePad({pad:out,sticks,preset:'Custom'});}
+   this.controls(3);};
+  const paint=()=>{const [action,label,glyph,optional]=STEPS[i],cur=(mode==='rebind'?before.pad[action]:[])||[],at=cur.map(spot).find(Boolean);
+   const what=glyph==='dir'?'<span>Push</span> <b>'+label+'</b> <span>on the stick or D-pad you want to move with</span>':'<span>Set your button for</span> '+(glyph?'<span class="gs-glyph">'+glyph+'</span> ':'')+'<b>'+label+'</b>';
+   el.innerHTML='<div class="gs-title">GUIDED SETUP · '+(i+1)+' / '+STEPS.length+'</div><div class="gs-pad"><img src="'+pad.img+'" alt="">'+(at?'<div class="gs-ring" style="left:'+at[0]*100+'%;top:'+at[1]*100+'%">'+(glyph&&glyph!=='dir'?'<span class="gs-ring-glyph">'+glyph+'</span>':'')+'</div>':'')+'</div>'+
+    '<div class="gs-what">'+what+'</div>'+(mode==='rebind'&&cur.length?'<div class="gs-now"><span>Now</span>: '+cur.map(nameOf).join(', ')+' · <span>press it again to keep it</span></div>':'')+
+    '<div class="gs-note">'+note+'</div><div class="gs-keys">'+(optional?'<span>Start (as just set) skips this one</span>':'')+'<span>Escape cancels</span></div>';
+   arm();};
+  const arm=()=>{this.capturing=true;input.capturePrev=null;const cap=v=>{
+    if(v.key!==undefined){if(v.key==='Escape'){finish(false);return;}arm();return;}
+    const code=v.button!==undefined?v.button:v.axis;if(code===undefined){arm();return;}
+    const [action,label,glyph,optional]=STEPS[i];
+    if(optional&&out.Start?.includes(code)&&used.get(code)==='Start'){if(mode==='fresh')out[action]=[];next();return;}
+    const other=used.get(code);if(other&&!(action==='Taunt'&&other==='Select')){note=nameOf(code)+' · '+KILang.t('Already used')+': '+KILang.t(STEPS.find(s=>s[0]===other)[1])+' · '+KILang.t('Press another button.');paint();return;}
+    // the new list: the pressed control; a direction set from a stick keeps its D-pad button (when free) so both work
+    let codes=[code];if(glyph==='dir'&&typeof code!=='number'){const dp=KIInput.DEFAULT_PAD[action][0];if(!used.has(dp))codes.push(dp);}
+    // the control leaves any action it had before (outside this setup), as Custom Mapping does
+    const shared=k=>(action==='Taunt'&&k==='Select')||(action==='Select'&&k==='Taunt');   // Taunt shares Select's button by default
+    for(const k in out)if(k!==action&&!shared(k)&&Array.isArray(out[k]))out[k]=out[k].filter(c=>!codes.includes(c));
+    out[action]=codes;codes.forEach(c=>used.set(c,action));next();};
+   cap.pad=true;cap.axes=true;input.capture=cap;};
+  const next=()=>{note='';i++;if(i>=STEPS.length){finish(true);return;}KIMenu.onMove?.();paint();};
+  paint();}
  // Controller Assignment: one row per connected controller, Left / Right (or A) moves it to another
  // player slot, swapping with whoever had it. A dot shows while that controller has a button held, so you can tell which is
  // which. Matches use P1 and P2; P3 and up wait on standby. Rebuilds itself when a controller connects or disconnects.
@@ -309,13 +711,36 @@ class Options {
   this.show('P'+(at()+1)+' CONTROLLER',[
    {label:'Make Player 1',disabled:at()===0,act:()=>{input.setPlayer(key,0);back();}},
    {label:'Make Player 2',disabled:at()===1||n<2,act:()=>{input.setPlayer(key,1);back();}},
-   {label:'Forget This Controller',act:()=>{input.forgetPad(key);this.assign(0);},info:'Removes it from the list and drops its saved player slot. If it is a real controller, pressing a button on it brings it back after the others. Use this on a copy left behind after unplugging and replugging.'},
+   {label:'Forget This Controller',act:()=>{input.forgetPad(key);this.assign(0);},info:'Removes it from the list and drops its saved player slot, and keeps it out in later sessions too (handy for a virtual controller such as vJoy). Pressing a button on it brings it back after the others. Also use this on a copy left behind after unplugging and replugging.'},
    {label:'Back',act:back}],back,name);}
  custom(){this.show('CUSTOM MAPPING',[{label:'Controller',act:()=>this.bindings('pad',0)},{label:'Player 1 Keyboard',act:()=>this.bindings('key',0)},{label:'Player 2 Keyboard',act:()=>this.bindings('key',1)},{label:'Back',act:()=>this.controls()}],()=>this.controls());}
- // with Easy Finishers on, the controller list also maps the six finisher shortcuts (a button or a right-stick direction)
- bindings(kind,player){const input=this.app.input,fin=kind==='pad'&&!!this.app.easyFinishers?.(),assist=[['SimpleCombo','Combo (Simplified Combat)'],['SimpleSpecial','Special (Simplified Combat)'],['SimplePower','Powered Move (Simplified Combat)']];this.show(kind==='pad'?'CUSTOM CONTROLLER':'PLAYER '+(player+1)+' KEYBOARD',ACTIONS.concat(assist,fin?FINISH_ACTIONS:[]).map(([action,label])=>({label:label+' · '+(kind==='pad'?(input.pad[action]||[]).map(KIInput.bindingName).join(', ')||'none':input.keys[player][action].join(', ')||'none'),act:()=>{
-  this.capturing=true;const capture=value=>{this.capturing=false;input.capture=null;input.down.clear();if(kind==='pad'&&value.button!==undefined)input.setPad(action,value.button);if(kind==='pad'&&value.axis)input.setPad(action,value.axis);if(kind==='key'&&value.key&&value.key!=='Escape')input.setKey(player,action,value.key);this.bindings(kind,player);};const stick=kind==='pad'&&FINISH_ACTIONS.some(f=>f[0]===action);capture.pad=kind==='pad';capture.axes=stick;input.capturePrev=null;input.capture=capture;
-  this.show('PRESS '+(kind==='pad'?(stick?'A BUTTON OR RIGHT STICK':'A CONTROLLER BUTTON'):'A KEY'),[{label:'Cancel',act:()=>capture({})}],()=>capture({}),'Mapping '+label+'. Escape cancels. Press and release the desired '+(stick?'button, or push the right stick.':'button.'));
+ finisherBinding(action,label,back){
+  const input=this.app.input;
+  const menu=()=>this.finisherBinding(action,label,back);
+  const save=code=>{input.setPad(action,code);back();};
+  const prompt=(title,accept,axes,buttons,description)=>{
+   this.capturing=true;
+   const capture=value=>{
+    this.capturing=false;input.capture=null;input.down.clear();
+    const code=value.axis??value.button;
+    if(code===undefined)menu();else accept(code);
+   };
+   Object.assign(capture,{pad:true,axes,buttons});input.capturePrev=null;input.capture=capture;
+   this.show(title,[{label:'Cancel',act:()=>capture({})}],()=>capture({}),description);
+  };
+  this.show(label,[
+   {label:'Button or Stick',act:()=>prompt('PRESS A BUTTON OR STICK',save,true)},
+   {label:'Button + Direction',act:()=>prompt('PRESS A BUTTON',button=>
+    prompt('CHOOSE A DIRECTION',direction=>save('chord:'+button+':'+direction),true,i=>i>=12&&i<=15,
+     'Move the stick or press a D-pad direction. In a fight, hold that direction and press the button.'),false,i=>i<12||i>15)},
+   {label:'Back',act:back}
+  ],back);
+ }
+ // Easy Finishers adds six controller shortcuts to Custom Mapping.
+ bindings(kind,player){const input=this.app.input,fin=kind==='pad'&&!!this.app.easyFinishers?.(),assist=[['SimpleCombo','Combo (Simplified Combat)'],['SimpleSpecial','Special (Simplified Combat)'],['SimplePower','Powered Move (Simplified Combat)'],['SimpleTapCombo','Tap Combo (Simplified Combat)'],['SimplePunchSpecial','Punch Special (Simplified Combat)'],['SimpleKickSpecial','Kick Special (Simplified Combat)'],['SimpleStrength','Cycle Special Strength (Simplified Combat)'],['SimpleBlock','Block (Easy Reach 2)']];this.show(kind==='pad'?'CUSTOM CONTROLLER':'PLAYER '+(player+1)+' KEYBOARD',ACTIONS.concat(assist,fin?FINISH_ACTIONS:[]).map(([action,label])=>({label:label+' · '+(kind==='pad'?(input.pad[action]||[]).map(KIInput.bindingName).join(', ')||'none':(input.keys[player][action]||[]).join(', ')||'none'),act:()=>{
+  if(fin&&KIInput.FINISHERS.includes(action)){this.finisherBinding(action,label,()=>this.bindings(kind,player));return;}
+  this.capturing=true;const capture=value=>{this.capturing=false;input.capture=null;input.down.clear();if(kind==='pad'&&value.button!==undefined)input.setPad(action,value.button);if(kind==='pad'&&value.axis)input.setPad(action,value.axis);if(kind==='key'&&value.key&&value.key!=='Escape')input.setKey(player,action,value.key);this.bindings(kind,player);};const stick=kind==='pad';capture.pad=kind==='pad';capture.axes=stick;input.capturePrev=null;input.capture=capture;
+  this.show('PRESS '+(kind==='pad'?(stick?'A BUTTON OR STICK':'A CONTROLLER BUTTON'):'A KEY'),[{label:'Cancel',act:()=>capture({})}],()=>capture({}),'Mapping '+label+'. Escape cancels. Press and release the desired '+(stick?'button, or push a stick.':'button.'));
  }})).concat({label:'Back',act:()=>this.custom()}),()=>this.custom());}
  choices(title,values,value,choose,back){this.show(title,values.map(([v,label])=>({label:label+(v===value?' · Current':''),act:()=>{choose(v);back();}})).concat({label:'Back',act:back}),back);}
  folder(kind,selection=9,afterInstall){
@@ -357,8 +782,8 @@ class Options {
    set(values[(index+direction+values.length)%values.length]);
    this.owner.menu.paint();
   };
-  const resolutionNames={1:'1x Display Resolution',1.5:'1.5x Super Sampling',2:'2x Capped 4k'};
-  const resolution=cycle([1,1.5,2],()=>app.renderScale,value=>app.setRenderScale(value));
+  const resolutionNames={.5:'0.5x Fastest',.75:'0.75x Faster',1:'1x Display Resolution',1.5:'1.5x Super Sampling',2:'2x Capped 4k'};
+  const resolution=cycle(app.renderScales,()=>app.renderScale,value=>app.setRenderScale(value));
   const menuVfx=cycle([0,1],()=>app.menuVfx,value=>app.setMenuVfx(value));
   const smoothing=cycle([0,2,3,1],()=>app.gl.filter,value=>app.setFilter(value));
   const sourceNames={stream:'Direct From Arcade Disk',png:'Dumped Art',custom:'Custom Art'};
@@ -376,7 +801,8 @@ class Options {
   };
   this.show('GRAPHICS',[
    {label:'Resolution',cls:'mi-head',skip:true},
-   {label:()=>arrows(resolutionNames[app.renderScale]),cls:'mi-sub',adjust:resolution,act:()=>resolution(1)},
+   {label:()=>arrows(resolutionNames[app.renderScale]),cls:'mi-sub',adjust:resolution,act:()=>resolution(1),
+    info:'0.5x and 0.75x draw fewer pixels than your display: a softer picture, much lighter on a weak or built-in graphics card. 1.5x and 2x draw more for a sharper one.'},
    {label:'Smoothing Filter',cls:'mi-head',skip:true},
    {label:()=>arrows(SMOOTHING[app.gl.filter]),cls:'mi-sub',adjust:smoothing,act:()=>smoothing(1)},
    {label:'Renderer',cls:'mi-head',skip:true},
@@ -395,7 +821,7 @@ class Options {
    {label:'Hardware Settings',act:()=>this.resources()},
    {label:()=>arrows('Menu VFX · '+(app.menuVfx?'On':'Off')),adjust:menuVfx,act:()=>menuVfx(1),
     info:'Disable the animated flames, smoke and VHS effects behind the menu.'}
-  ],()=>this.display(4),null,{breaks:[0,6,12],marquee:true,cls:'graphics-menu'});   // three sections a page
+  ],()=>this.display(7),null,{breaks:[0,6,12],marquee:true,cls:'graphics-menu'});   // three sections a page
   this.owner.menu.i=selection;this.owner.menu.paint();
  }
  assetFolders(){this.graphics(10);}
@@ -415,10 +841,10 @@ class Options {
    }).catch(()=>{});
   }
   // the launcher's default is the high-performance card (Launcher.cs GpuFlags); auto leaves the choice to the browser
-  const gpuNames={high:'High Performance Card',low:'Power Saving Card',auto:'Browser\'s Choice'},launcherDefault={gpu:'high',angle:'auto'};
+  const gpuNames={high:'High Performance Card',auto:'Browser\'s Choice'},launcherDefault={gpu:'high',angle:'auto'};
   const angleNames={auto:'Automatic',d3d11:'Direct3D 11',d3d11on12:'Direct3D 12',vulkan:'Vulkan',gl:'OpenGL'};
   const launcherRow=(head,key,names,info)=>{
-   const values=Object.keys(names),current=()=>this.launcherCfg?.[key]||launcherDefault[key];
+   const values=Object.keys(names),current=()=>{const v=this.launcherCfg?.[key]||launcherDefault[key];return v in names?v:key==='gpu'?'auto':launcherDefault[key];};   // gpu low (older builds): Chromium has no such switch, so it was the browser's choice all along
    const adjust=direction=>{
     const cfg=this.launcherCfg;if(!cfg)return;
     const value=values[(values.indexOf(current())+direction+values.length)%values.length];
@@ -433,13 +859,13 @@ class Options {
    return [{label:head,cls:'mi-head',skip:true},{label,cls:'mi-sub',adjust,act:()=>adjust(1),info:note}];
   };
   const choice=[
-   ...launcherRow('Use Graphics Card','gpu',gpuNames,()=>'On a PC with two graphics cards, High Performance (the default) is usually the separate card (NVIDIA or AMD) and Power Saving the one built into the processor. Browser\'s Choice leaves it to the browser, which can pick the slower one. Now drawing on '+KIGL.shortName(app.gl.renderer)+'.'),
+   ...launcherRow('Use Graphics Card','gpu',gpuNames,()=>'On a PC with two graphics cards, High Performance (the default) asks for the separate card (NVIDIA or AMD) instead of the one built into the processor. Browser\'s Choice leaves it to Windows and the browser, which can pick the slower one. If the game still draws on the built-in one, set the browser to High performance in Windows Settings › System › Display › Graphics. Now drawing on '+KIGL.shortName(app.gl.renderer)+'.'),
    ...launcherRow('Drawing API','angle',angleNames,()=>'What the browser turns the game\'s WebGL drawing into. Automatic is Direct3D 11, the most tested; try another if the game draws wrongly or slowly on your card.')
   ];
   // read-only rows (what the browser reports): shown, never selected
   const hw={
    card:[{label:'Graphics card',cls:'mi-head',skip:true},
-    {label:()=>KIGL.shortName(app.gl.renderer)+(app.gl.software?' · SOFTWARE RENDERING':''),cls:'mi-sub',skip:true}],
+    {label:()=>KIGL.shortName(app.gl.renderer)+(app.gl.software?' · SOFTWARE RENDERING':globalThis.KIPerfGuard?.card?.wrong?' · FASTER '+KIPerfGuard.card.fastName.toUpperCase()+' CARD UNUSED':''),cls:'mi-sub',skip:true}],   // the wrong-card check: perf-guard.js
    api:[{label:'Graphics API',cls:'mi-head',skip:true},
     {label:()=>app.gl.api+(app.gl.software?' · software':' · accelerated')+' · WebGPU '+(navigator.gpu?(this.gpuAdapter||'checking'):'none'),cls:'mi-sub',skip:true}],
    display:[{label:'Display',cls:'mi-head',skip:true},
@@ -466,13 +892,19 @@ class Options {
    {label:'Edge Smoothing (MSAA)',cls:'mi-head',skip:true},
    {label:()=>arrows((KIGL.msaa()?'On':'Off')+(KIGL.msaa()!==app.gl.msaa?' · reload to apply':'')),cls:'mi-sub',adjust:msaa,act:()=>msaa(1),info:'Smooths the edges of rotated sprites only; the art itself is unaffected. Off saves a little GPU time every frame. Takes effect the next time the page loads.'},
    ...hw.display,...hw.card,...choice,...hw.api,...hw.cpu,
-   // Slowdown Guard (perf-guard.js): drops optional effects for the session when the PC falls behind
+   // Slowdown Guard (perf-guard.js): temporary effects and optional graphics reductions
    {label:'Slowdown Guard',cls:'mi-head',skip:true},
    {label:()=>{const g=globalThis.KIPerfGuard;return arrows(!g?'Not available':(g.enabled()?'On':'Off')+(g.dropped.size?' · '+g.dropped.size+' turned off':''));},cls:'mi-sub',
     adjust:()=>{const g=globalThis.KIPerfGuard;if(g){g.setEnabled(!g.enabled());this.owner.menu.paint();}},act:()=>{const g=globalThis.KIPerfGuard;if(g){g.setEnabled(!g.enabled());this.owner.menu.paint();}},
-    info:()=>{const g=globalThis.KIPerfGuard,names={weather:'stage weather',particles:'Extra hit effects',menuVfx:'menu fire and smoke',upscales:'Upscaled fighter art',supersample:'Supersampling'};
-     return 'When this PC cannot keep up, turns off stage weather, Extra hit effects and the menu fire for the rest of the session, then asks before turning off Upscaled art or Supersampling. Your saved settings never change.'+
-      (g?.dropped.size?' Off this session: '+[...g.dropped].map(n=>names[n]).join(', ')+'.':'');}}
+    info:()=>{const g=globalThis.KIPerfGuard,names={weather:'stage weather',particles:'Extra hit effects',menuVfx:'menu fire and smoke',ladderEffects:'extra ladder effects',upscales:'Upscaled fighter art',supersample:'Supersampling'};
+     return 'Stage weather can turn off during a match. Outside a match, the guard asks first. Effects return after the match.'+
+      (g?.dropped.size?' Currently off: '+[...g.dropped].map(n=>names[n]).join(', ')+'.':'');}},
+   ...(!globalThis.KIPerfGuard?[]:[{
+    label:()=>arrows(KILang.t('Keep Effects On')+' · '+KILang.t(KIPerfGuard.keepEffects?'On':'Off')),cls:'mi-sub',
+    act:()=>{KIPerfGuard.setKeepEffects(!KIPerfGuard.keepEffects);this.owner.menu.paint();},
+    adjust:()=>{KIPerfGuard.setKeepEffects(!KIPerfGuard.keepEffects);this.owner.menu.paint();},
+    info:'Restore effects turned off by the Slowdown Guard and keep them on until the game closes.'
+   }])
   ],()=>this.graphics(12),null,{breaks:[0,6,12,18],cls:'hardware-menu'});
   this.owner.menu.i=selection;this.owner.menu.paint();
  }
@@ -480,6 +912,8 @@ class Options {
   {label:'Freeplay · '+(p.freeplayEnabled?'On':'Off')+(p.earned?'':' · Locked'),disabled:!p.earned,act:()=>{profile.set(game,{freeplayEnabled:!p.freeplayEnabled});this.arcade(game);}},
   {label:'Blood · '+(p.blood?'On':'Off'),act:()=>{profile.set(game,{blood:!p.blood});this.arcade(game);}},
   {label:'Difficulty · '+KIArcadeProfile.LEVELS[p.difficulty],act:()=>this.difficulty(game)},
+  ...(game===1&&globalThis.KIRulesetKI1?[{label:()=>'Ruleset · '+arrows(KIRulesetKI1.LABELS[profile.game(1).ruleset]),adjust:()=>{profile.set(1,{ruleset:profile.game(1).ruleset==='snes'?'arcade':'snes'});this.owner.menu.paint();},act:()=>{profile.set(1,{ruleset:profile.game(1).ruleset==='snes'?'arcade':'snes'});this.owner.menu.paint();},info:'SNES Rules make the arcade game play by two Super Nintendo rules: the CPU no longer hits you harder late in the ladder on high difficulty, and it can no longer react to what you do with the joystick. Everything else stays the arcade game. Applies to KI1 Classic (the arcade ladder and Classic Versus) from the next run.'}]:[]),
+  ...(game===1?[{label:()=>'Movie Speed · '+arrows(KIBoot.movieSpeed()==='arcade'?'Arcade (estimate)':'Emulator (faster)'),info:'How fast KI1 movies play: victory screens, endings, bios and Video Test clips, in Classic and in Ultimate. The emulated board decodes movie pictures faster than the real one, so they ran fast. Arcade slows decoding to an estimate of the real board (no board was available to time it). Emulator plays them as before. Applies to the next movie.',adjust:()=>{KIBoot.setMovieSpeed(KIBoot.movieSpeed()==='arcade'?'fast':'arcade');this.owner.menu.paint();},act:()=>{KIBoot.setMovieSpeed(KIBoot.movieSpeed()==='arcade'?'fast':'arcade');this.owner.menu.paint();}}]:[]),
   {label:'Back',act:()=>this.gameplay(game-1)}
  ],()=>this.gameplay(game-1),'Freeplay must be unlocked by winning on Hard difficulty.'+(game===1?' Win on Medium to unlock Hard; win on Hard to unlock Extra Hard.':'')+' Changes apply to the next arcade run.');}
  difficulty(game){const p=this.app.arcadeProfile.game(game);this.show('KI'+game+' · DIFFICULTY',KIArcadeProfile.LEVELS.map((label,difficulty)=>({label:label+(!KIArcadeProfile.unlocked(game,p,difficulty)?' · Locked':''),disabled:!KIArcadeProfile.unlocked(game,p,difficulty),act:()=>{this.app.arcadeProfile.set(game,{difficulty});this.arcade(game);}})).concat({label:'Back',act:()=>this.arcade(game)}),()=>this.arcade(game));}

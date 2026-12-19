@@ -18,7 +18,7 @@ class MainMenu {
   // menu as a slanted panel on the right with that fighter's eyes in the title bar. All interactive menus get button hints.
   new MutationObserver(list=>{
    for(const r of list)for(const el of r.addedNodes)if(el.classList?.contains('menu')){
-    MainMenu.decorate(el,this);
+    if(!el.classList.contains('easy-reach-stage-menu'))MainMenu.decorate(el,this);
     if(this.labKeysEl)this.labKeysEl.hidden=!el.classList.contains('main-top');
    }
    community.hidden=!this.root.querySelector(':scope > .main-options, :scope > .online-matches-menu, :scope > .online-netplay');
@@ -97,25 +97,38 @@ class MainMenu {
  vaultContentNew(){return this.app.metaProfile.vaultNew('ending:','bio:','pose:','victory:')||
    this.vaultCosmeticsNew('skins')||this.vaultCosmeticsNew('colors');}
  // The Vault: Unlockable Content (Arcade Videos, Cosmetics), Records / Stats and the Cheat Menu.
- bonus(selection=0){this.section='vault';this.cheatListener=null;this.cheatWindow?.remove();this.cheatWindow=null;this.menu?.close();this.menu=new KIMenu(this.root,'THE VAULT',[{label:'Unlockable Content',vaultNew:()=>this.vaultContentNew(),act:()=>this.unlockables()},{label:'Records / Stats',act:()=>this.records()},{label:'Replays',info:'Watch your recent matches again, grouped by mode: Local VS, Local Tournament, Ultimate Ladder and Sparring (a match started in the Training dojo). Keep favourites, and save or open .kireplay files. Each finished match is recorded automatically.',disabled:!globalThis.KIReplays,act:()=>KIReplays.menu(this)},{label:'Cheat Menu',vaultNew:this.vaultMarker('cheat:'),act:()=>this.cheatsMenu()},{label:'Credits',info:'Killer Instinct Ultimate, the KI1 and KI2 arcade staff, and Killer Instinct (2013).',act:()=>this.credits()},{label:'Back',act:()=>this.open(2)}],{onCancel:()=>this.open(2)});this.menu.i=selection;this.menu.paint();}
+ bonus(selection=0){this.section='vault';this.cheatListener=null;this.cheatWindow?.remove();this.cheatWindow=null;this.menu?.close();this.menu=new KIMenu(this.root,'THE VAULT',[{label:'Unlockable Content',vaultNew:()=>this.vaultContentNew(),act:()=>this.unlockables()},{label:'Records / Stats',act:()=>this.records()},{label:'Replays',info:'Watch your recent matches again, grouped by mode: Local VS, Local Tournament, Ultimate Ladder and Sparring (a match started in the Training dojo). Keep favourites, and save or open .kireplay files. Each finished match is recorded automatically.',disabled:!globalThis.KIReplays,act:()=>KIReplays.menu(this)},{label:'Cheat Menu',vaultNew:this.vaultMarker('cheat:'),act:()=>this.cheatsMenu()},{label:'Credits',info:'Killer Instinct Ultimate, the KI1 and KI2 arcade staff, and Killer Instinct (2013).',act:()=>this.credits()},{label:'Back',act:()=>this.open(2)}],{onCancel:()=>this.open(2)});this.menu.i=selection;this.menu.paint();this.unlockCounts();}
  // The Vault › Credits (credits.js): pages per game; back returns to the Credits row
  credits(){this.menu?.close();this.menu=null;this.infoHint.hidden=true;this.infoBox.hidden=true;this.recordsView=new KICredits.View(this.root,()=>{this.recordsView=null;this.bonus(3);});this.infoHint.hidden=false;this.showInfo();}
- unlockables(selection=0){this.menu?.close();this.menu=new KIMenu(this.root,'UNLOCKABLE CONTENT',[{label:'Arcade Videos',vaultNew:this.vaultMarker('ending:','bio:','pose:','victory:'),act:()=>this.bonusVideos()},{label:'Cosmetics',vaultNew:()=>this.vaultCosmeticsNew('skins')||this.vaultCosmeticsNew('colors'),act:()=>this.cosmetics()},{label:'Characters',act:()=>this.unlockCharacters()},{label:'Back',act:()=>this.bonus(0)}],{onCancel:()=>this.bonus(0)});this.menu.i=selection;this.menu.paint();}
+ unlockables(selection=0){this.menu?.close();this.menu=new KIMenu(this.root,'UNLOCKABLE CONTENT',[{label:'Arcade Videos',vaultNew:this.vaultMarker('ending:','bio:','pose:','victory:'),act:()=>this.bonusVideos()},{label:'Cosmetics',vaultNew:()=>this.vaultCosmeticsNew('skins')||this.vaultCosmeticsNew('colors'),act:()=>this.cosmetics()},{label:'Characters',act:()=>this.unlockCharacters()},{label:'Back',act:()=>this.bonus(0)}],{onCancel:()=>this.bonus(0)});this.menu.i=selection;this.menu.paint();this.unlockCounts('Unlockable Content');}
  // Unlockable Content › Characters: one row per boss, its state and how to unlock it
  unlockCharacters(selection=0){this.menu?.close();const p=this.app.metaProfile,row=game=>{const boss=game===1?'Eyedol':'Gargos';return {label:()=>boss+' · '+(p?.has('boss:'+game)?'Unlocked':'Locked'),info:KIMetaProfile.bossHint(game)+'. Clearing a Classic run as either boss on Hard or Extra Hard unlocks both bosses. Once unlocked, '+boss+' is playable in Versus and Training.',act:()=>this.toggleInfo()};};
   const secret=p?.state.unlocks['secret:devHint']===true?[{label:'Hidden Spinal · Defeated',info:globalThis.KIUltimateLadderUI?.DEV_HINT||'',act:()=>{}}]:[];
-  this.menu=new KIMenu(this.root,'CHARACTERS',[row(1),row(2),...secret,{label:'Back',act:()=>this.unlockables(2)}],{onCancel:()=>this.unlockables(2)});this.menu.i=selection;this.menu.paint();}
- bonusVideos(selection=0){this.menu?.close();this.menu=new KIMenu(this.root,'ARCADE VIDEOS',[{label:'Killer Instinct',vaultNew:this.vaultVideoMarker(1),act:()=>this.endings(1)},{label:'Killer Instinct 2',vaultNew:this.vaultVideoMarker(2),act:()=>this.endings(2)},{label:'Back',act:()=>this.unlockables(0)}],{onCancel:()=>this.unlockables(0)});this.menu.i=selection;this.menu.paint();}
+  this.menu=new KIMenu(this.root,'CHARACTERS',[row(1),row(2),...secret,{label:'Back',act:()=>this.unlockables(2)}],{onCancel:()=>this.unlockables(2)});this.menu.i=selection;this.menu.paint();this.unlockCounts('Unlockable Content','Characters');}
+ bonusVideos(selection=0){this.menu?.close();this.menu=new KIMenu(this.root,'ARCADE VIDEOS',[{label:'Killer Instinct',vaultNew:this.vaultVideoMarker(1),act:()=>this.endings(1)},{label:'Killer Instinct 2',vaultNew:this.vaultVideoMarker(2),act:()=>this.endings(2)},{label:'Back',act:()=>this.unlockables(0)}],{onCancel:()=>this.unlockables(0)});this.menu.i=selection;this.menu.paint();this.unlockCounts('Unlockable Content','Arcade Videos');}
  cosmetics(selection=0){this.menu?.close();this.menu=new KIMenu(this.root,'COSMETICS',[
   {label:'Skins',vaultNew:()=>this.vaultCosmeticsNew('skins'),act:()=>this.unlockList('skins',0)},{label:'Colors',vaultNew:()=>this.vaultCosmeticsNew('colors'),act:()=>this.unlockList('colors',1)},
-  {label:'Back',act:()=>this.unlockables(1)}],{onCancel:()=>this.unlockables(1)});this.menu.i=selection;this.menu.paint();}
+  {label:'Back',act:()=>this.unlockables(1)}],{onCancel:()=>this.unlockables(1)});this.menu.i=selection;this.menu.paint();this.unlockCounts('Unlockable Content','Cosmetics');}
+ // Vault unlock counts (unlock-counts.js) for the menu just opened, path = its place in the counts tree: "Unlocked: X / Y"
+ // with a bar under the title, X / Y beside each row that is a group, and the breakdown card in the side panel, which
+ // Y (BTN.X) swaps in for the fighter and dossier (remembered: kiu.vaultUnlocks).
+ unlockCounts(...path){const m=this.menu,el=m?.el,U=globalThis.KIUnlockCounts;if(!el||!U)return;const node=U.find(U.tree(this.app.metaProfile,MainMenu),...path);if(!node)return;m.unlockNode=node;
+  m.items.forEach((it,k)=>{const c=typeof it.label==='string'&&node.children?.find(x=>x.label===it.label),r=m.rows[k];if(!c||!r)return;const n=document.createElement('span');n.className='uc-row-count'+(c.have===c.total?' done':'');n.setAttribute('data-no-i18n','');n.textContent=c.have+' / '+c.total;r.append(n);});
+  const box=el.querySelector('.mbox'),head=document.createElement('div');head.className='uc-head';head.innerHTML=U.line(node)+'<button type="button" class="uc-key">'+KIInput.prompt('y','name')+' <span>Unlock Details</span></button>';
+  head.querySelector('.uc-key').onclick=e=>{e.stopPropagation();this.toggleUnlocks();};const title=box?.querySelector('h1');if(title)title.after(head);else box?.prepend(head);
+  // the side panel is added by decorate() from a MutationObserver, so it is there one microtask later
+  const addCard=()=>{const side=el.querySelector('.mm-art');if(!side)return false;if(!side.querySelector('.mm-unlocks')){const card=document.createElement('div');card.className='mm-unlocks';card.innerHTML=U.card(node);side.appendChild(card);}return true;};
+  if(!addCard())queueMicrotask(()=>{if(!addCard())requestAnimationFrame(addCard);});
+  el.classList.toggle('show-unlocks',this.unlocksShown());}
+ unlocksShown(){try{return localStorage.getItem('kiu.vaultUnlocks')==='1';}catch{return false;}}
+ toggleUnlocks(){const on=!this.unlocksShown();try{localStorage.setItem('kiu.vaultUnlocks',on?'1':'0');}catch{}this.menu?.el?.classList.toggle('show-unlocks',on);KIMenu.onMove?.();}
  // Per-fighter unlock list (unlock-list.js): Shadow skins, or the Silver / Gold colors.
  unlockList(kind,selection){this.app.metaProfile.checkVault(...(kind==='skins'?['shadow']:['silver','gold']));this.menu?.close();this.menu=null;this.infoHint.hidden=true;this.infoBox.hidden=true;this.recordsView=new KIUnlockList.View(this.root,kind,this.app.metaProfile,()=>{this.recordsView=null;this.cosmetics(selection);});this.infoHint.hidden=false;this.showInfo();}
  // Cheat Menu: Enter Code, then the unlocked cheats grouped by kind (cheatItems). Dev builds also show the dev-only rows.
  cheatsMenu(selection=0){this.cheatListener=null;this.cheatWindow?.remove();this.cheatWindow=null;this.menu?.close();
-  this.menu=new KIMenu(this.root,'CHEAT MENU',[{label:'Enter Code',act:()=>this.cheats()},{label:'Unlocked Cheats',vaultNew:this.vaultMarker('cheat:'),act:()=>this.unlockedCheats()},{label:'Back',act:()=>this.bonus(2)}],{onCancel:()=>this.bonus(2),subtitle:'Enter a code to unlock a cheat; it then appears in its group under Unlocked Cheats.'});this.menu.i=selection;this.menu.paint();}
+  this.menu=new KIMenu(this.root,'CHEAT MENU',[{label:'Enter Code',act:()=>this.cheats()},{label:'Unlocked Cheats',vaultNew:this.vaultMarker('cheat:'),act:()=>this.unlockedCheats()},{label:'Back',act:()=>this.bonus(2)}],{onCancel:()=>this.bonus(2),subtitle:'Enter a code to unlock a cheat; it then appears in its group under Unlocked Cheats.'});this.menu.i=selection;this.menu.paint();this.unlockCounts('Cheat Menu');}
  unlockedCheats(selection=0){this.menu?.close();const groups=[['Cosmetics','cosmetics'],['Videos','videos'],['Characters','characters'],['Arcade','arcade'],['Modifiers','modifiers']];
-  this.menu=new KIMenu(this.root,'UNLOCKED CHEATS',[...groups.map(([label,kind],i)=>({label,vaultNew:this.vaultMarker(...KIMetaProfile.VAULT_CHEATS[kind].map(id=>'cheat:'+id)),act:()=>this.cheatGroup(kind,label,i)})),{label:'Back',act:()=>this.cheatsMenu(1)}],{onCancel:()=>this.cheatsMenu(1)});this.menu.i=selection;this.menu.paint();}
+  this.menu=new KIMenu(this.root,'UNLOCKED CHEATS',[...groups.map(([label,kind],i)=>({label,vaultNew:this.vaultMarker(...KIMetaProfile.VAULT_CHEATS[kind].map(id=>'cheat:'+id)),act:()=>this.cheatGroup(kind,label,i)})),{label:'Back',act:()=>this.cheatsMenu(1)}],{onCancel:()=>this.cheatsMenu(1)});this.menu.i=selection;this.menu.paint();this.unlockCounts('Cheat Menu','Unlocked Cheats');}
  cheatGroup(kind,label,selection){this.menu?.close();let items=this.cheatItems(kind);if(!items.some(x=>!x.soon))items=[{label:'No cheats unlocked yet',disabled:true},...items];
   this.menu=new KIMenu(this.root,'CHEATS · '+label.toUpperCase(),items.concat({label:'Back',act:()=>this.unlockedCheats(selection)}),{onCancel:()=>this.unlockedCheats(selection)});}
  cheatItems(kind){const p=this.app.metaProfile,profile=this.app.arcadeProfile,dev=!p.state.hideDev,items=[],paint=()=>this.menu.paint();
@@ -175,7 +188,7 @@ class MainMenu {
    {label:'Character Bios',vaultNew:this.vaultMarker('bio:2:'),info:'The attract-mode biography of each fighter. Win 3 matches in a row as a fighter to unlock theirs.',act:()=>this.ki2Bios(this.menu.i)});
   items.push({label:'Attract',info:'Attract-mode, boot and public service clips from the disk.',disabled:!any,act:()=>this.attractVideos(game,this.menu.i)});
   items.push({label:'Extra',info:'Death scenes, cut content and the credits.',disabled:!any&&!(game===1&&p.sabrewulfAlternate()),act:()=>this.extraVideos(game,this.menu.i)},{label:'Back',act:()=>this.bonusVideos(game-1)});
-  this.menu=new KIMenu(this.root,'KI'+game+' · VIDEOS',items,{onCancel:()=>this.bonusVideos(game-1),subtitle:'Reaching any ending in Classic Ladder unlocks these. Start exits the video.',marquee:true});this.menu.i=Math.min(selection,items.length-1);this.menu.paint();}
+  this.menu=new KIMenu(this.root,'KI'+game+' · VIDEOS',items,{onCancel:()=>this.bonusVideos(game-1),subtitle:'Reaching any ending in Classic Ladder unlocks these. Start exits the video.',marquee:true});this.menu.i=Math.min(selection,items.length-1);this.menu.paint();this.unlockCounts('Unlockable Content','Arcade Videos',game===1?'Killer Instinct':'Killer Instinct 2');}
  // Bonus > Videos > <game> > Attract: PSAs, logos and boot screens (KI1 FMV clips / KI2 disk movies, user-named).
  // Thriller Instinct (KI1 clip 75) is one frame (8 ticks, +6 per repeat): 27 repeats hold it as long as a PSA (166).
  attractVideos(game,selection,index=0){this.menu?.close();
@@ -284,14 +297,25 @@ class MainMenu {
  // Ultimate Ladder settings (KIArcadeProfile ultimate()): difficulty, and free play (on by default) or the $5 Challenge.
  // Rewards (KIUltimateLadder.rewards): Shadow skin + ending always; the $5 Challenge at any difficulty: Silver; Extreme: Gold.
  ultimateOptions(selection=0){const profile=this.app.arcadeProfile,u=()=>profile.ultimate(),L=KIUltimateLadder.LEVELS,paint=()=>this.menu.paint();this.menu?.close();
-  const level=d=>{profile.setUltimate({difficulty:(u().difficulty+d+L.length)%L.length});paint();};
+  // Left / Right through the open levels: Extreme+ and above once earned (KIMetaProfile ultimateLevelOpen), ladder only
+  const open=()=>L.map((_,i)=>i).filter(i=>i<=KIUltimateLadder.EXTREME||!u().survival&&this.app.metaProfile?.ultimateLevelOpen(i));
+  const shown=()=>{const o=open();return o.includes(u().difficulty)?u().difficulty:Math.min(u().difficulty,o.at(-1));};
+  const level=d=>{const o=open(),i=o.indexOf(shown());profile.setUltimate({difficulty:o[(i+d+o.length)%o.length]});paint();};
+  const BEYOND=['','','','','','',
+   'Extreme+: the CPU fights at Extreme, and its hits grow stronger every rung, most of all in long combos. By Gargos one combo can take a whole bar.',
+   'Extreme++: everything in Extreme+, and your own hits do 20% less on the first fight, down to 50% less against Gargos.',
+   'Insanity: everything in Extreme++, and the CPU’s meter is always full.',
+   'Insanity+: everything in Insanity, and every opponent siphons your health like your shadow rival. The rival siphons twice as hard.'];
   // Mode: Free Play, the $5 Challenge or Survival (KIUltimateLadder.Survival)
-  const MODES=['free','cash','survival'],modeOf=()=>u().survival?'survival':u().freeplay?'free':'cash',NAMES={free:'Free Play',cash:'$5 Challenge',survival:'Survival'};
-  const free=(d=1)=>{const m=MODES[(MODES.indexOf(modeOf())+d+3)%3];profile.setUltimate({survival:m==='survival',freeplay:m!=='cash'});paint();};
+  // Rift Collapse (KIUltimateLadder.Collapse): the other game's fighters only, against the rift's instability gauge
+  const MODES=['free','cash','survival','collapse'],modeOf=()=>u().survival?'survival':u().collapse?'collapse':u().freeplay?'free':'cash',NAMES={free:'Free Play',cash:'$5 Challenge',survival:'Survival',collapse:'Rift Collapse'};
+  const free=(d=1)=>{const m=MODES[(MODES.indexOf(modeOf())+d+MODES.length)%MODES.length];profile.setUltimate({survival:m==='survival',collapse:m==='collapse',freeplay:m!=='cash'});paint();};
   this.menu=new KIMenu(this.root,'ULTIMATE LADDER',[
-  {label:()=>u().survival?'Start Survival':'Start Ladder',info:()=>u().survival?'Survival: fight until you lose once. Your health carries over between fights, with a third of a bar back after each win. Every 10th fight is Eyedol or Gargos, and the CPU gets tougher every 5 wins. Blitz codes open on every VS screen.':(u().freeplay?'Free Play: unlimited continues.':'$5 Challenge: you have a $5 bill. The start and each continue cost 50 cents (10 credits); run out and the run is over.')+' Clear it to unlock your fighter’s Shadow skin and original ending'+(u().freeplay?'':', plus the Silver costumes')+(u().difficulty===5?', and on Extreme the Gold costumes':'')+'.',act:()=>this.app.toUltimateLadder()},
-  {label:()=>'Difficulty: < '+L[u().difficulty]+' >',info:'Left / Right picks the CPU difficulty. Later opponents climb above it (up to Very Hard) and Eyedol and Gargos fight one step higher. Clear on Extreme, with or without Free Play, to unlock the Gold costumes.',adjust:level,act:()=>level(1)},
-  {label:()=>'Mode: < '+NAMES[modeOf()]+' >',info:'Left / Right switches. Free Play (the default): unlimited continues. $5 Challenge: ten 50-cent credits for the start and continues. Clear the $5 Challenge at any difficulty to unlock the Silver costumes. Survival: one loss ends the run, with Blitz codes on every VS screen.',adjust:d=>free(d),act:()=>free(1)},
+  {label:()=>u().survival?'Start Survival':'Start Ladder',info:()=>u().collapse?'Rift Collapse: the rift joining the two worlds is tearing them apart. Face only the other game\u2019s fighters to restore the balance, before the rift\u2019s instability fills. It rises all through every fight and carries over; combos, Combo Breakers, wins, health left and finishers bring it down. Free continues, but the clock keeps running. Clear it for your fighter\u2019s Shadow skin and ending.':u().survival?'Survival: fight until you lose once. Your health carries over between fights, with a third of a bar back after each win. Every 10th fight is Eyedol or Gargos, and the CPU gets tougher every 5 wins. Blitz codes open on every VS screen.':(u().freeplay?'Free Play: unlimited continues.':'$5 Challenge: you have a $5 bill. The start and each continue cost 50 cents (10 credits); run out and the run is over.')+' Clear it to unlock your fighter’s Shadow skin and original ending'+(u().freeplay?'':', plus the Silver costumes')+(u().difficulty>=5&&!u().survival?', and on '+L[shown()]+' the Gold costumes'+(shown()<L.length-1?' and '+L[shown()+1]:''):'')+'.',act:()=>this.app.toUltimateLadder()},
+  {label:()=>'Difficulty: < '+L[shown()]+' >',info:()=>BEYOND[shown()]||('Left / Right picks the CPU difficulty. Later opponents climb above it (up to Very Hard) and Eyedol and Gargos fight one step higher. Clear on Extreme, with or without Free Play, to unlock the Gold costumes'+(u().survival?'.':' and the Extreme+ difficulty. Each level above Extreme opens the next: Extreme+, Extreme++, Insanity, Insanity+.')),adjust:level,act:()=>level(1)},
+  {label:()=>'Mode: < '+NAMES[modeOf()]+' >',info:'Left / Right switches. Free Play (the default): unlimited continues. $5 Challenge: ten 50-cent credits for the start and continues. Clear the $5 Challenge at any difficulty to unlock the Silver costumes. Survival: one loss ends the run, with Blitz codes on every VS screen. Rift Collapse: the other game\u2019s fighters only, against the rift\u2019s instability gauge.',adjust:d=>free(d),act:()=>free(1)},
+  // Challenge (GitHub #8): every opponent must be finished with an Ultra or an Ultimate; any other win counts as a loss
+  {label:()=>'Challenge: < '+(u().finisherRule?'Ultra or Ultimate Only':'Off')+' >',info:'Left / Right switches. Ultra or Ultimate Only: every opponent, Eyedol and Gargos included, must be finished with an Ultra Combo or an Ultimate. Any other win counts as a loss (a continue). Ladder only, not Survival.',adjust:()=>{profile.setUltimate({finisherRule:!u().finisherRule});paint();},act:()=>{profile.setUltimate({finisherRule:!u().finisherRule});paint();}},
   {label:'Back',act:()=>this.ladders(2)}
  ],{onCancel:()=>this.ladders(2)});this.menu.i=selection;this.menu.paint();this.cabinetMenu('closet',()=>({focus:'ultimate',view:'room'}));}
  arcadeOptions(game,selection=0){const profile=this.app.arcadeProfile,p=()=>profile.game(game),L=KIArcadeProfile.LEVELS,paint=()=>this.menu.paint();this.menu?.close();
@@ -354,7 +378,10 @@ class MainMenu {
     const packs=await KIRoster.refresh();
     const count=packs.filter(pack=>pack.fighter).length;
     return count===1?'Loaded 1 custom fighter.':`Loaded ${count} custom fighters.`;
-   },'Scanning custom packs…')},
+   },'Scanning custom packs…')},
+   {label:'Fighter Workshop',info:'Sculpt a 3D fighter, fit outfit pieces, and assign animation clips.',act:()=>{
+    window.open('js/ui/fighter-workshop/index.html','_blank','noopener');
+   }},
    {label:'Export Character Pack ZIP',info:'Select the converted character’s folder containing pack.json.',act:()=>{
     const picker=Object.assign(document.createElement('input'),{type:'file',webkitdirectory:true});
     picker.onchange=()=>{if(picker.files.length)run(async()=>{
@@ -391,8 +418,13 @@ class MainMenu {
    // the 'videos' entitlement covers every ending as well (meta-profile.js endingOpen); per-fighter unlocks are kept
    {label:()=> 'All Videos: '+(meta.state.unlocks.videos===true?'On':'Off'),info:'Every ending, variant and video in The Vault.',act:()=>{if(meta.state.unlocks.videos===true){meta.setUnlock('videos',null);meta.setUnlock('endings',null);}else meta.setUnlock('videos',true);paint();}},
    {label:()=> 'Lab Video Test: '+(meta.state.unlocks.labVideoTest===true?'On':'Off'),info:'Opens Video Test in Ultratech Labs › Multimedia Center without Developer access.',act:flip('labVideoTest')},
+   // Ultimate Ladder levels past Extreme (KIUltimateLadder.LEVELS 6..9): each normally opens by clearing the one before it
+   ...[6,7,8,9].map(n=>({label:()=>KIUltimateLadder.LEVELS[n]+' · '+(meta.state.unlocks['ultimateLevel:'+n]===true?'On':'Off'),info:'Opens '+KIUltimateLadder.LEVELS[n]+' in the Ultimate Ladder. Normally earned by clearing the ladder on '+KIUltimateLadder.LEVELS[n-1]+'.',act:flip('ultimateLevel:'+n)})),
    {label:'Lab Unlock Progress',cls:'mi-head',skip:true},
    ...[['red','Red'],['white','White'],['black','Black']].map(([k,label])=>({label:()=>label+' · < '+(meta.labKey(k)?'Yes':'No')+' >',cls:'mi-sub',info:label+' keycard collected. All three open Ultratech Labs.',adjust:keycard(k),act:keycard(k)})));
+  if(key==='netplay')items.push(
+   {label:'Ultimate Rollback Preview',act:()=>location.assign('/?netplay'),info:'Play a local two-browser match with the Ultimate fight screen.'},
+   {label:'Ultimate Netplay Lab',act:()=>window.open('/netplay.html','_blank','noopener'),info:'Run a two-browser rollback test on this PC with simulated connection delay.'});
   if(key==='gameplay')items.push(
    {label:'Tools',info:'Dojo Frame Test, Cosmetic Tracking Editor and Video Test.',act:()=>this.devGameplay('tools')},
    {label:'Experimental',info:'Experimental gameplay switches and costumes.',act:()=>this.devGameplay('experimental')});
@@ -426,6 +458,7 @@ class MainMenu {
   if(globalThis.KIHolidayCosmetics)items.push({label:()=>'Costumes · '+(globalThis.KIHolidayCosmetics?.enabled()?'On':'Off'),info:'Enables holiday costumes and the X costume prompt on character select. Off by default.',act:()=>{KIHolidayCosmetics.setEnabled(!KIHolidayCosmetics.enabled());this.app.playEffect?.('card4');this.menu.paint();}});
   {const u=()=>this.app.metaProfile.state.unlocks,on=()=>KIShadowEmpowered.open(this.app.metaProfile);
    items.push({label:()=>'Shadow Empowered · '+(on()?'On':'Off'),info:'Character select: Select on a Shadow skin plays that fighter as an empowered shadow boss (the shadow bar, shots and health siphon). Normally earned by defeating hidden Spinal. Not available online.',act:()=>{this.app.metaProfile.setUnlock('shadowEmpowered',!on());this.menu.paint();}});}
+  items.push({label:()=> 'Zero-Health Infinites · '+(this.app.zeroHealthCombos?'On':'Off'),info:'Experimental. A fighter at 0 health on either bar can be comboed forever: the full hit meter no longer forces the knockdown. Off by default (the arcade rule: the combo ends when the hit meter fills). Not used online.',act:()=>{this.app.setZeroHealthCombos(!this.app.zeroHealthCombos);this.menu.paint();}});
   items.push({label:()=> 'Air Captures · '+(this.app.airCaptures?'On':'Off'),info:'Experimental Ultimate mechanic. Down + Fierce Punch buffers during an autodouble for a combo launcher. Jump after the launcher and connect a Fierce Kick in midair to return both fighters to standing and continue the combo. Off by default.',act:()=>{this.app.setAirCaptures(!this.app.airCaptures);this.menu.paint();}});
    const toggleJuggles=()=>{profile.state.modifiers.infiniteJuggles=!profile.state.modifiers.infiniteJuggles;profile.save();paint();};
    items.push({label:()=>'Infinite Juggles · '+(profile.state.modifiers.infiniteJuggles?'On':'Off'),adjust:toggleJuggles,act:toggleJuggles});
@@ -635,7 +668,7 @@ class MainMenu {
  // Video menu info: the selected entry's info text in a panel, toggled by X; hidden when the menu has none
  // X (pad Y) more-info box: the menu's subtitle plus the highlighted item's info / desc (main-menu screens show no
  // description text inline), or the open custom view's info (unlock-list.js).
- infoText(){if(this.recordsView){const v=this.recordsView.info;return typeof v==='function'?v():v||'';}const m=this.menu;if(!m)return '';const it=m.items?.[m.i],v=it?.info||it?.desc,t=typeof v==='function'?v():v;
+ infoText(){if(this.recordsView){const v=this.recordsView.info;return typeof v==='function'?v():v||'';}const m=this.menu;if(!m||m.el.classList.contains('easy-reach-stage-menu'))return '';const it=m.items?.[m.i],v=it?.info||it?.desc,t=typeof v==='function'?v():v;
   const subtitle=m.el?.querySelector('.menu-subtitle');
   return [m.subtitle ?? globalThis.KILang?.source(subtitle) ?? subtitle?.textContent,t].filter(Boolean).join('\n\n');}
  // The info box is open by default; X (pad Y) hides / shows it, remembered across visits (localStorage kiu.infoHidden).
@@ -739,7 +772,7 @@ if(this.devTrial){this.devTrial.step();this.prevPad=pad;return;}if(this.shadowPi
   const firstCash=this.app.metaProfile.state.unlocks.startingCash===undefined;
   const unlocked=this.cheatListener.feed(buttons.filter(b=>b!==8));if(unlocked){
    if(unlocked==='startingCash'&&firstCash&&this.app.arcadeProfile.state.cash<=5)this.app.arcadeProfile.setCash(10);
-   this.cheatExitArmed=false;if(unlocked==='dev'||unlocked==='shadowPin')KIMenu.onMove?.();else this.cheatAccepted(unlocked,this.cheatListener.lastHint);this.cheatWindow.animate([{opacity:.3},{opacity:1}],{duration:250});this.cheatLog.replaceChildren();if(unlocked==='dev')this.startDevTrial();else if(unlocked==='shadowPin')this.startShadowPin(this.cheatListener.lastHint);}const exit=this.app.input.down.has('Escape')||buttons.includes(8);if(exit&&this.cheatListener)this.cheatListener.bald=false;if(!exit)this.cheatExitArmed=true;else if(this.cheatExitArmed&&!unlocked)this.cheatsMenu();this.prevPad=pad;return;}if(pad&~this.prevPad&KIInput.BTN.Y&&!this.optionsUI?.capturing&&!this.infoHint.hidden)this.toggleInfo();this.scrollInfo();if(this.padTestStep(pad,this.prevPad)){this.prevPad=pad;return;}this.prevPad=pad;if(this.recordsView){this.recordsView.step(pads);return;}if(this.optionsUI?.capturing){this.app.input.pollCapture();return;}if(!this.menu){this.records();return;}this.menu.step(pads);this.syncInfo();}
+   this.cheatExitArmed=false;if(unlocked==='dev'||unlocked==='shadowPin')KIMenu.onMove?.();else this.cheatAccepted(unlocked,this.cheatListener.lastHint);this.cheatWindow.animate([{opacity:.3},{opacity:1}],{duration:250});this.cheatLog.replaceChildren();if(unlocked==='dev')this.startDevTrial();else if(unlocked==='shadowPin')this.startShadowPin(this.cheatListener.lastHint);}const exit=this.app.input.down.has('Escape')||buttons.includes(8);if(exit&&this.cheatListener)this.cheatListener.bald=false;if(!exit)this.cheatExitArmed=true;else if(this.cheatExitArmed&&!unlocked)this.cheatsMenu();this.prevPad=pad;return;}if(pad&~this.prevPad&KIInput.BTN.Y&&!this.optionsUI?.capturing&&!this.infoHint.hidden)this.toggleInfo();if(pad&~this.prevPad&KIInput.BTN.X&&this.menu?.unlockNode&&!this.optionsUI?.capturing)this.toggleUnlocks();this.scrollInfo();if(this.padTestStep(pad,this.prevPad)){this.prevPad=pad;return;}this.prevPad=pad;if(this.recordsView){this.recordsView.step(pads);return;}if(this.optionsUI?.capturing){this.app.input.pollCapture();return;}if(!this.menu){this.records();return;}this.menu.step(pads);this.syncInfo();}
  // background: KI2's flame wall (boot animation 00, 50 frames of 160 x 120) looping at 20 fps, with music-reactive
  // smoke: soft grey puffs rising off the flames, more / bigger / denser as the music gets louder, a burst on each hit
  // (spectral flux spike). Over it a VHS tracking bar rolls down (its noise lit a little more by the mids) and
@@ -753,7 +786,7 @@ if(this.devTrial){this.devTrial.step();this.prevPad=pad;return;}if(this.shadowPi
   this.levels=new Uint8Array(128);this.energy=0;this.mid=0;this.burst=0;this.smoke=[];this.spawn=0;
  }
  draw(){
-  if(!this.app.menuVfx){
+  if(!this.app.menuVfx||globalThis.KIPerfGuard?.off('menuVfx')){
    const gl=this.app.gl;
    if(this.smoke?.length)this.smoke.length=0;
    gl.begin([1920,1080]);
@@ -889,7 +922,8 @@ if(this.devTrial){this.devTrial.step();this.prevPad=pad;return;}if(this.shadowPi
 MainMenu.DEV_GROUPS=[
  ['arcade','Arcade Test States','Saved Freeplay and win-state flags for the KI1 / KI2 Arcade. They drive the real difficulty and Freeplay locks and apply to the next run.'],
  ['unlocks','Unlocks','Turn on everything the player would normally earn.'],
- ['gameplay','Gameplay Tools','Tools and experimental gameplay settings.']];
+ ['gameplay','Gameplay Tools','Tools and experimental gameplay settings.'],
+ ['netplay','Netplay Tools','Local rollback testing and simulated network conditions.']];
 MainMenu.CHEAT_INFO=Object.freeze({
  silver:'Makes the silver costumes available in fighter select.',
  gold:'Makes the gold costumes available in fighter select.',

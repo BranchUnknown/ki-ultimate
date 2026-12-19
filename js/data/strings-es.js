@@ -118,7 +118,7 @@ globalThis.KIStringsES=Object.assign(globalThis.KIStringsES||{},{
 'LADDER':'TORRE ','TOWER':'TORRE ','LADDER CLEARED':'TORRE COMPLETADA','TOWER CLEARED':'TORRE COMPLETADA','Ladder Cleared':'torre completada','tower cleared':'torre completada','Ladder':'TORRE ','Torre':'TORRE ','No, keep going':'No, continua','Yes, quit (run is lost)':'Sí, abandona (se pierde la partida)',
 'CHALLENGE COMPLETED':'DESAFÍO COMPLETADO','SHADOW LORD':'SEÑOR DE LAS SOMBRAS','CORRUPTED SHADOW':'SOMBRA CORRUPTA','TIME STREAM':'FLUJO TEMPORAL','STABLE':'ESTABLE','COLLAPSING':'COLAPSANDO','FRACTURED':'FRACTURADO',
 'Quit Survival':'Abandonar Supervivencia','Quit Survival?':'¿Abandonar Supervivencia?','Next Opponent':'Siguiente rival','Survival Over':'Supervivencia terminada','New Run':'Nueva partida','New best!':'¡Nuevo récord!','Best':'Mejor',
-'Continue · Fight Again':'Continuar · Luchar de nuevo','Continue · $1 · Fight Again':'Continuar · $1 · Luchar de nuevo','Continues are unlimited':'Continuaciones ilimitadas',
+'Continue · Fight Again':'Continuar · Luchar de nuevo','Continue · 50¢ · Fight Again':'Continuar · 50¢ · Luchar de nuevo','Continues are unlimited':'Continuaciones ilimitadas',
 'Out of cash: the $5 Challenge is over. The machine spits your $5 bill back out.':'Sin dinero: el Desafío de $5 ha terminado. La máquina te devuelve tu billete de $5.',
 'Christmas is saved!':'¡La Navidad está salvada!','BOSS':'JEFE','Developer Options':'Opciones de desarrollador','Shadow skin':'Aspecto Sombra',
 'Silver costumes · $5 Challenge cleared':'Trajes de plata · Desafío de $5 superado','Gold costumes · Extreme cleared':'Trajes de oro · Extremo superado',

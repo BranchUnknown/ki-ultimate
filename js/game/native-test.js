@@ -18,7 +18,8 @@ function program(game){
 }
 const mapping=[['R',1],['Y',2],['X',4],['L',8],['B',16],['A',32],['Up',64],['Down',128],['Left',256],['Right',512]];
 // Openers that lead to a short grounded route against standing KI1 and KI2 dummies.
-const simpleOpeners={1:{1:50,2:40,4:76,6:75,7:47,8:30,9:47,10:23,11:10},2:{2:40,3:65,7:48,9:46,10:50}};
+const ASSIST_STRENGTHS=['Q','M','F'],ASSIST_STRENGTH_NAMES=['Quick / Light','Medium','Fierce / Heavy'];
+const {simpleOpeners}=KINativeTraining;
 // Streamed fighter art (finishers, Ultras, win / draw / taunt / dance poses): the 4X set (ki-arcade
 // tools/upscale_finishers.ps1) once its meta.json exists, which the upscale copies only after the whole set is done;
 // otherwise, and in original-art mode, the original frames.
@@ -221,7 +222,7 @@ class NativeTest {
   if(pick[0]?.char&&pick[1]?.char&&fighterName(pick[0].char)===fighterName(pick[1].char)&&this.audio.shadowSides[0]===this.audio.shadowSides[1]&&globalThis.KIAccess?.mirrorPitch!==false)this.audio.mirrorSide=1;   // Shadow skin voices: flanger + doubled 3 semitones down (dcs.js)
  this.combat=new KINativeCombat();this.combatEnabled=true;this.lastHit=null;this.comboHUD=[{count:0,until:0},{count:0,until:0}];this.hudFrame=0;
   app.sfxStop();app.menuMusic=0;app.ui.innerHTML='';this.root=document.createElement('div');this.root.className='native-test';app.ui.appendChild(this.root);
-  this.root.innerHTML='<div class="nt-match-state">Training</div><div class="nt-breaker-drill" hidden><div class="nt-breaker-prompt">Press '+KIMenu.trigger('LT')+' + '+KIMenu.trigger('RT')+' to change to a new attack</div><p class="nt-breaker-feedback" role="status" hidden></p></div><div class="nt-sides"></div><div class="nt-banner" aria-live="polite" hidden></div><div class="nt-alert" role="status">Loading fighters…</div><button class="nt-pause-open" data-action="open-pause">Start / Esc · Pause</button><div class="nt-footer" role="dialog" aria-label="Pause options" hidden><h1>Paused</h1><p class="nt-note">Ultimate Engine · Development build. Some specials, finishers and 3D stages remain unfinished.</p><button data-action="pause">Resume</button><label><input type="checkbox" data-action="hits" checked> Hit resolution</label> <button data-action="match">Play match</button><button data-action="reset">Reset training</button><button data-action="select">Change fighters</button><button data-action="arcade">Return to existing game</button><div class="nt-debug"></div><p>P1: WASD · N J I / M K O &nbsp; P2: arrows · numpad 4 5 6 / 1 2 3.<br>Start or Esc resumes. Source move tools are available below for development testing.</p></div>';
+  this.root.innerHTML='<div class="nt-match-state"><span class="nt-clock-label">Training</span><div class="nt-practice nt-assist-strength" role="status" hidden></div></div><div class="nt-breaker-drill" hidden><div class="nt-breaker-prompt">Press '+KIMenu.trigger('LT')+' + '+KIMenu.trigger('RT')+' to change to a new attack</div><p class="nt-breaker-feedback" role="status" hidden></p></div><div class="nt-sides"></div><div class="nt-banner" aria-live="polite" hidden></div><div class="nt-alert" role="status">Loading fighters…</div><button class="nt-pause-open" data-action="open-pause">Start / Esc · Pause</button><div class="nt-footer" role="dialog" aria-label="Pause options" hidden><h1>Paused</h1><p class="nt-note">Ultimate Engine · Development build. Some specials, finishers and 3D stages remain unfinished.</p><button data-action="pause">Resume</button><label><input type="checkbox" data-action="hits" checked> Hit resolution</label> <button data-action="match">Play match</button><button data-action="reset">Reset training</button><button data-action="select">Change fighters</button><button data-action="arcade">Return to existing game</button><div class="nt-debug"></div><p>P1: WASD · N J I / M K O &nbsp; P2: arrows · numpad 4 5 6 / 1 2 3.<br>Start or Esc resumes. Source move tools are available below for development testing.</p></div>';
   this.breakerDrill=this.root.querySelector('.nt-breaker-drill');
   this.breakerFeedback=this.breakerDrill.querySelector('.nt-breaker-feedback');
   this.trainingControls=document.createElement('fieldset');this.trainingControls.className='nt-training';
@@ -238,7 +239,9 @@ class NativeTest {
   this.trainingControls.querySelector('[data-training=record]').onclick=()=>{
    if(!this.world?.training)return;const trainer=this.world.trainers[1];
    if(trainer.recording){trainer.endRecord('recording');this.trainingControls.querySelector('[data-training=mode]').value='recording';}
-   else{this.world.resetMatch();this.stage?.reset(this.actors,this.t);trainer.beginRecord();this.syncPause();}
+   // Ultra Setup armed: recording starts from that setup (Player 2 on the final bar at 24 health), not full bars, so a
+   // breaker before the Ultra can be recorded (GitHub #14)
+   else{if(this.world.trainingOptions.ultraSetup&&!this.world.trainingOptions.refillHealth)this.ultraSetup();else{this.world.resetMatch();this.stage?.reset(this.actors,this.t);}trainer.beginRecord();this.syncPause();}
   };
   this.trainingControls.querySelector('[data-training=clear]').onclick=()=>{if(this.world){this.world.trainers[1].record=[];this.world.trainers[1].reset();}};
   this.trainingControls.querySelector('[data-training=positions]').onclick=()=>{if(this.world?.training){const paused=this.world.match.paused;this.world.resetMatch();this.world.match.paused=paused;this.stage?.reset(this.actors,this.t);this.audio.clear();this.syncPause();this.updateHUD();}};
@@ -258,7 +261,7 @@ class NativeTest {
    const title=document.createElement('h2');title.textContent='P'+(i+1)+' · KI'+p.char.game+' '+p.char.name;el.appendChild(title);
    const health=document.createElement('div');health.className='nt-health';health.setAttribute('role','meter');health.setAttribute('aria-label','Player '+(i+1)+' health');health.setAttribute('aria-valuemin','0');health.setAttribute('aria-valuemax','120');const fill=document.createElement('div');fill.className='nt-health-fill';health.appendChild(fill);const spark=document.createElement('div');spark.className='nt-health-spark';spark.setAttribute('aria-hidden','true');spark.hidden=true;health.appendChild(spark);const tip=document.createElement('div');tip.className='nt-health-tip';tip.setAttribute('aria-hidden','true');health.appendChild(tip);el.appendChild(health);
    const lockout=document.createElement('div');lockout.className='nt-lockout';lockout.hidden=true;el.appendChild(lockout);
-   const meter=document.createElement('div');meter.className='nt-meter';el.appendChild(meter);const combo=document.createElement('div');combo.className='nt-combo';el.appendChild(combo);
+   const meter=document.createElement('div');meter.className='nt-meter';el.appendChild(meter);const artSource=document.createElement('span');artSource.className='nt-artsrc';artSource.hidden=true;if(i)title.prepend(artSource);else title.appendChild(artSource);/* beside the name, toward the clock */const combo=document.createElement('div');combo.className='nt-combo';el.appendChild(combo);
    const comboInputs=document.createElement('ol');comboInputs.className='nt-combo-inputs';comboInputs.hidden=true;
    comboInputs.setAttribute('aria-label','Player '+(i+1)+' combo inputs');
    // live hit counter from the third hit, with the combo limit meter (updateHUD)
@@ -270,7 +273,7 @@ class NativeTest {
    const label=document.createElement('label');label.textContent='Source move ID ';const input=document.createElement('input');input.type='number';input.min='0';input.value='0';label.appendChild(input);debug.appendChild(label);
    const run=document.createElement('button');run.textContent='Run move';run.disabled=true;run.onclick=()=>this.runMove(i,Number(input.value));debug.appendChild(run);
    const reset=document.createElement('button');reset.textContent='Recover / idle';reset.disabled=true;reset.onclick=()=>this.reset(i);debug.appendChild(reset);
-   this.root.querySelector('.nt-debug').appendChild(debug);this.root.querySelector('.nt-sides').appendChild(el);return {el,status,input,run,reset,fill,spark,tip,health,meter,combo,lockout,liveCombo,airCapture,comboInputs};
+   this.root.querySelector('.nt-debug').appendChild(debug);this.root.querySelector('.nt-sides').appendChild(el);return {el,status,input,run,reset,fill,spark,tip,health,meter,artSource,combo,lockout,liveCombo,airCapture,comboInputs};
   });
   this.root.querySelector('[data-action="hits"]').onchange=e=>{this.combatEnabled=e.target.checked;this.lastHit=null;this.actors?.forEach((a,i)=>this.reset(i));};
   this.root.querySelector('[data-action="reset"]').onclick=()=>{if(!this.world)return;const paused=this.world.training&&this.world.match.paused;if(!this.world.training)this.world.initialSeed=this.matchSeed();this.world.resetMatch();this.world.match.paused=paused;this.stage?.reset(this.actors,this.t);this.audio.clear();if(!this.world.training)this.music?.restart();this.syncPause();this.updateHUD();};
@@ -350,10 +353,11 @@ class NativeTest {
   this.setLoading('Loading fighter programs and art metadata…');
   const loadFighter=async p=>{
    const ch=p.char;
+   const art1x=this.app.originalArt?this.app.originalArt(ch,p.color||0):!!this.app.art1x;   // per fighter: no 4X art of its own draws original
    const [image,meta,meta1]=await Promise.all([program(ch.game),fetchMatch('arcade/'+ch.dir+'/meta.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw new Error('Fighter art HTTP '+r.status);return r.json();}),fetchMatch('arcade/'+ch.dir.replace('_4x','')+'/meta.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw new Error('Original art metadata HTTP '+r.status);return r.json();})]);
    const finisherBanks=new Map(),secondBanks=new Map();   // second: each bank's second chunk of an id (the 200-entry second table)
    if(ch.game===1){   // every streamed KI1 bank (finishers, Ultras, specials, win poses, dance, acid, splat, roar)
-    const banks=(await streamedArt(1,ch.type,this.app.art1x)).costumes[String(p.color||0)];
+    const banks=(await streamedArt(1,ch.type,art1x)).costumes[String(p.color||0)];
     // Eyedol's fireball No Mercy dissolves its victim in green ashes; anyone else's acid keeps the dissolve palette
     const eyedol=this.pick.some(o=>o!==p&&o.char.type===11);   // KI2 Gargos's fire breath No Mercy too (js/engine/gargos-finishers.js)
     for(const bank of banks){
@@ -379,9 +383,10 @@ class NativeTest {
    for(const ids of secondBanks.values())for(const [id,frames] of ids)if(!second.has(id))second.set(id,frames);
    if(ch.game===2&&KINativeKI2StreamArt.secondaryTables?.[ch.type])KINativeKI2StreamArt.secondaryTables[ch.type].forEach((offset,id)=>second.set(id,KINativeKI2StreamArt.residentSecondary[ch.type][offset]));
    finisherBanks.set('second',new Map([...secondBanks.values()].flatMap(ids=>[...ids])));   // preloaded with the rest
-   return {definition:image.fighter(ch.type),meta,meta1,finisherBanks,secondBanks,second,anyBank,original:new Map(meta1.anims.flatMap(a=>a.frames).filter(g=>g&&g.file).map(g=>[g.offset,g])),main};
+   return {art1x,definition:image.fighter(ch.type),meta,meta1,finisherBanks,secondBanks,second,anyBank,original:new Map(meta1.anims.flatMap(a=>a.frames).filter(g=>g&&g.file).map(g=>[g.offset,g])),main};
   };
   const data=await Promise.all(this.pick.map(loadFighter));
+  data.forEach((d,i)=>this.showArtSource(i,d));
   this.fighterModels=this.pick.map(p=>p.char.model?KIModelFighter.create(this.app.gl,p.char,p.modelColor??p.color,this.app.tex):null);
   // Santa Jago (model.hitEffect 'sweets'): his blood particles become thrown 3D sweets (js/render/sweets-effect.js)
   this.sweetSides=new Set(this.pick.map((p,i)=>p.char.model?.hitEffect==='sweets'?i:-1).filter(i=>i>=0));
@@ -405,7 +410,7 @@ class NativeTest {
    const types=KINativeMorph.choices(ch.game,other.char.type)||[KINative.counterpartType(other.char.type)];data[i].morphs=new Map();
    for(const type of types){const char=KIRoster.cast.find(c=>c.game===ch.game&&c.type===type),morph={data:await loadFighter({char,color:0}),char,color:0};data[i].morphs.set(type,morph);skins.push(morph);}
   }
-  const fighters=[...data.map((d,i)=>({ch:this.pick[i].char,color:this.pick[i].color,meta:d.meta,meta1:d.meta1})),...skins.map(m=>({ch:m.char,color:m.color,meta:m.data.meta,meta1:m.data.meta1}))];
+  const fighters=[...data.map((d,i)=>({ch:this.pick[i].char,color:this.pick[i].color,meta:d.meta,meta1:d.meta1,original:d.art1x})),...skins.map(m=>({ch:m.char,color:m.color,meta:m.data.meta,meta1:m.data.meta1,original:m.data.art1x}))];
   // Hit sparks / blood: each game's boot effect animations its emitters' child scripts use, in its spark palettes
   // (and KI1 Glacius' / Cinder's costume palettes), preloaded like the rest. this.effects: game -> palette -> anim -> frames
   const sparkAssets=[];this.effects=new Map();this.hitArt=new Map();
@@ -430,6 +435,7 @@ class NativeTest {
   const paletteAssets=Object.entries(globalThis.KINativePaletteOverrideFrames||{}).filter(([key])=>fighters.some(f=>key.startsWith(f.ch.game+':'+f.ch.type+':'))).flatMap(([,frames])=>Object.values(frames).map(g=>g.asset));
   const editCatalogs=globalThis.KIAnimationCatalog?await Promise.all(this.pick.map(p=>KIAnimationEdits.hasFor(p.char)?KIAnimationCatalog.load(p.char,p.color||0):null)):[];
   data.forEach((d,i)=>{d.editAnimations=editCatalogs[i]?KIAnimationCatalog.runtime(editCatalogs[i]):null;});
+  if(data.length>1)data.forEach((d,i)=>{try{KIAnimationEdits.warmShakes?.(data[i^1].definition,d.definition);}catch{}});   // edited finisher reactions: whether their sources shake
   const editAssets=editCatalogs.flatMap((c,i)=>c?KIAnimationEdits.assetsFor(this.pick[i].char,c):[]);
   const ki2StreamAssets=globalThis.KINativeArtStreamKI2?KINativeArtStreamKI2.assets(this.pick.filter(p=>p.char.game===2).map(p=>p.char.type)):[];
   const finisherAssets=[...ki2StreamAssets,...editAssets,...sparkAssets,...paletteAssets,...[...data,...skins.map(m=>m.data)].flatMap(d=>[...d.finisherBanks.values(),...d.secondBanks.values()].flatMap(bank=>Array.from(bank.values()).flatMap(frames=>frames.filter(f=>f?.asset).map(f=>f.asset))))];
@@ -469,8 +475,10 @@ class NativeTest {
   if(this.disposed){this.particleColours.release();return;}
   this.particleBudgetBefore=this.app.tex.budget;this.app.tex.budget-=this.particleColours.bytes;this.particleBudgetAfter=this.app.tex.budget;
   this.extraImpacts=new KIExtraImpactParticles.Scene();
-  this.world=new KINativeWorld(data.map(d=>d.definition),{training:true,seed:this.matchSeed(),customFighters,airCaptures:!!this.app.airCaptures,balancedDanger:this.app.balancedDanger!==false,ki2SlowMo:!!this.netplay||this.app.ki2SlowMo!==false,enableRingOutPrototype:this.app.ringOuts!==false,players:this.pick.map(p=>({teleport:!!p.char.teleport,sack:!!p.char.sack,noShadowMoves:!!p.char.noShadowMoves,santaOrchid:!!p.char.santaOrchid,disabledMoves:p.char.disabledMoves,tauntMeter:p.char.tauntMeter|0,cpu:!!p.cpu,difficulty:p.difficulty===undefined?(this.app.cpuDifficulty===undefined?2:this.app.cpuDifficulty):p.difficulty})),onImpact:event=>{this.extraImpacts.emit(event);if(event.victim<2)(this.shapeFlash||=[])[event.victim]={until:event.frame+SHAPE_FLASH,blocked:event.blocked};},onFighterCue:this.fighterCues?this.fighterCues.play.bind(this.fighterCues):undefined,onEvents:(events,frame)=>this.audio.enqueue(events,frame)});
+  this.world=new KINativeWorld(data.map(d=>d.definition),{training:true,seed:this.matchSeed(),customFighters,airCaptures:!!this.app.airCaptures,zeroHealthCombos:!this.netplay&&!!this.app.zeroHealthCombos,balancedDanger:this.app.balancedDanger!==false,ki2SlowMo:!!this.netplay||this.app.ki2SlowMo!==false,enableRingOutPrototype:this.app.ringOuts!==false,players:this.pick.map(p=>({teleport:!!p.char.teleport,sack:!!p.char.sack,noShadowMoves:!!p.char.noShadowMoves,santaOrchid:!!p.char.santaOrchid,disabledMoves:p.char.disabledMoves,tauntMeter:p.char.tauntMeter|0,cpu:!!p.cpu,difficulty:p.difficulty===undefined?(this.app.cpuDifficulty===undefined?2:this.app.cpuDifficulty):p.difficulty})),onImpact:event=>{this.extraImpacts.emit(event);if(event.victim<2)(this.shapeFlash||=[])[event.victim]={until:event.frame+SHAPE_FLASH,blocked:event.blocked};},onFighterCue:this.fighterCues?this.fighterCues.play.bind(this.fighterCues):undefined,onEvents:(events,frame)=>this.audio.enqueue(events,frame)});
   this.world.options.modifiers={...this.app.arcadeProfile?.state.modifiers,...this.app.metaProfile?.matchCheats?.()};
+  // Ultimate Ladder Extreme+ and above (KIUltimateLadder.handicap): each side's damage scale; offline only
+  if(!this.netplay&&this.pick.some(p=>p?.damageScale>0&&p.damageScale!==1))this.world.options.modifiers.sideDamage=[0,1].map(i=>this.pick[i]?.damageScale>0?this.pick[i].damageScale:1),this.world.options.modifiers.comboDamage=[0,1].map(i=>!!this.pick[i]?.comboDamage);
   // KI2 humiliation dance length: frames with art in the streamed bank 195 (trailing slots are padding).
   data.forEach((d,i)=>{this.world.actors[i].humiliationFrames=(d.main.get(195)||[]).filter(f=>f?.file).length;});
   // KI1 880017E4 / KI2 880028D4 share actor slots between props and gameplay.
@@ -915,6 +923,7 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
    this.showMenu('Paused',[
     {label:'Resume',act:()=>this.resume()},
     {label:'Command List',act:()=>this.commandList()},
+    KIOptions.gameSpeedItem(()=>this.menu.paint()),
     {label:'Restart Match',act:()=>this.rematch()},
     ...(this.ladderMatch?[]:[{label:'Character Select',act:()=>this.app.toSelect()}]),
     {label:this.ladderMatch?'Quit Ladder':'Exit To Main Menu',act:()=>this.app.toMainMenu()}
@@ -944,6 +953,7 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
    {label:'Resume',act:()=>this.resume()},
    ...(T?[{label:'Getting Started',act:()=>this.gettingStarted()}]:[]),
    {label:'Command List',act:()=>this.commandList()},...(T&&this.practice?[{label:'Clear Practice Move',act:()=>{this.setPractice(null);this.pauseMenu(0);}}]:[]),
+   KIOptions.gameSpeedItem(()=>this.menu.paint()),
    {label:'Character Select Screen',act:()=>{this.app.nativeTesting=true;this.app.toSelect();}},
    {label:'Exit To Main Menu',act:()=>this.app.toMainMenu()}],
   [{label:'Mode · '+(T?'Training':'Match'),act:()=>this.modeMenu()},
@@ -1077,6 +1087,10 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
   ],back,{cls:'nt-getting-started'});
   this.menu.rows[1].before(this.menu.desc);
  }
+ easyReachFighter(side){
+  if(this.netplay||this.replay||this.pick[side]?.cpu)return null;
+  const actor=this.world?.actors[side];return actor?.customFighter?null:actor?.definition;
+ }
  commandList(back=()=>this.pauseMenu()){
   this.menu?.close();
   const fighters=this.pick.map((p,i)=>{
@@ -1084,6 +1098,7 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
    return moves?{...p.char,commands:{sections:[{name:'Custom Moves',moves}]}}:p.char;
   });
   this.menu=new KICmdList(this.app.ui,fighters,{onCancel:()=>{this.menu.close();this.menu=null;back();},
+   shortcuts:this.netplay||this.replay?null:{input:this.app.input,definition:side=>this.world.actors[side]?.definition},
    pinned:this.practice,onPick:this.versusMatch?null:practice=>{this.setPractice(practice);this.menu.close();this.menu=null;this.resume();}});
  }
  setPractice(p){
@@ -1259,7 +1274,7 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
     live=w.match.phase==='fight'&&!w.sceneState.finisher&&!w.sceneState.ultra&&!w.match.paused;
    if(st.hp===undefined||bar!==st.bar||!live){st.queue=0;Object.assign(st,{hp,bar});continue;}
    const drop=st.hp-hp;
-   if(drop>0&&(victim.read(0x2C,2)&16)){for(let n=0;n<3;n++)setTimeout(()=>this.siphonOrb(s^1,s),n*90);const take=Math.round(drop*NativeTest.SIPHON_SHARE*(this.pick[s].overpowered?2:1));st.queue+=take;st.rate=Math.max(1,Math.ceil(st.queue/NativeTest.SIPHON_TICKS));
+   if(drop>0&&(victim.read(0x2C,2)&16)){for(let n=0;n<3;n++)setTimeout(()=>this.siphonOrb(s^1,s),n*90);const take=Math.round(drop*NativeTest.SIPHON_SHARE*(this.pick[s].overpowered?2:1)*(this.pick[s].siphonScale>0?this.pick[s].siphonScale:1));   /* Insanity+: the rival siphons twice as hard */st.queue+=take;st.rate=Math.max(1,Math.ceil(st.queue/NativeTest.SIPHON_TICKS));
     if(victim.definition.game===2){const m=victim.read(-0x1FB),lost=Math.min(m,NativeTest.SIPHON_METER);victim.write(-0x1FB,1,m-lost);if(shadow.definition.game===2)shadow.write(-0x1FB,1,Math.min(192,shadow.read(-0x1FB)+lost));}}
    let now=victim.read(0x54,2);
    if(st.queue>0&&now>1){const n=Math.min(st.queue,st.rate,now-1);st.queue-=n;now-=n;victim.write(0x54,2,now);if(this.t%7===0)this.siphonOrb(s^1,s);
@@ -1397,6 +1412,22 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
   const m={...this.world.options.modifiers};for(const k of Object.keys(m))if(/^blitz/.test(k))delete m[k];
   this.world.options.modifiers={...m,...KIBlitz.modifiers(list)};if(!on&&code.id==='resistance')this.whiteHealth=null;}
  // Turbo (Blitz): the app's fixed-step loop runs this screen's logic this much faster (main.js)
+ get accessSpeed(){
+  const w=this.world;
+  if(this.netplay||this.replay||!this.loadingComplete||this.vsLoading||this.stageLoading||!w||w.match.paused||this.menu||
+     (!w.training&&!['fight','bar-break','finisher'].includes(w.match.phase)))return 1;
+  let speed=KIAccess.gameSpeed;
+  if((w.training||w.match.phase==='fight')&&!w.sceneState.ultra&&!w.sceneState.finisher&&this.app.input.pad.SimpleTapCombo?.length){
+   for(let i=0;i<2;i++){
+    const actor=w.actors[i],opponent=w.actors[i^1];
+    if(!(KIAccess.simpleCombat&(1<<i))||this.pick[i].cpu||actor.breakerAttack?.kind==='finisher'||!actor.read(0x8D)||!(opponent.read(0x2C)&16))continue;
+    const ultraWindow=this.app.easyFinishers()&&opponent.read(0x8F)&&opponent.read(0x54,2)<=(actor.definition.game===1?0x2000:0x1800);
+    if(ultraWindow)speed=Math.min(speed,.5);
+    else if(this.simpleCombatInput?.[i]?.tapMode&&this.simpleCombatInput[i].combo)speed=Math.min(speed,.75);
+   }
+  }
+  return speed;
+ }
  get gameSpeed(){const m=this.world?.options.modifiers;return (m&&!this.world.match.paused&&!this.vsLoading?(m.blitzSpeed??1)*(m.hyperSpeed?1.5:1):1)*(this.replay&&!this.replay.ended?this.replay.speed:1);}   // replays: their playback speed too
  // Widescreen (native-stage.js widescreen): the scene may draw across the full 16:9 width, not only the 4:3 window
  clipRect(view){const v=view.viewport;return this.wide&&v?[0,v[1],1920,v[3]]:v;}
@@ -1460,6 +1491,19 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
  // timer (sceneState.lightning: 6F at the round start, 40 on a revival, READY below 50): the letters slam in one at
  // a time, a flash and a slash as the last one lands, a glint sweeps the metal, then from 11 down it drifts
  // toward the camera, blurring and fading as the fight starts. Pauses with the game (it only moves when the timer does).
+ // Beside each fighter's name: where the fighter's art comes from. A folder for 4X upscales, a box marked OG for Direct Stream
+ // (decoded from the arcade disk), a folder marked OG for the original art dumps (PNG files).
+ showArtSource(i,d){
+  const el=this.panels?.[i]?.artSource,ch=this.pick[i]?.char;if(!el)return;
+  if(!ch||ch.model||ch.custom||ch.ultimateOnly&&!ch.dir){el.hidden=true;return;}
+  const kind=!d.art1x?'upscale':this.app.originalSource==='stream'&&globalThis.KIDirectStream?.enabled?'stream':'dumps';
+  const folder='<path d="M2 6.5A1.5 1.5 0 0 1 3.5 5H9l2 2h9.5A1.5 1.5 0 0 1 22 8.5v10a1.5 1.5 0 0 1-1.5 1.5h-17A1.5 1.5 0 0 1 2 18.5z"/>';
+  const og='<text x="12" y="16.6" text-anchor="middle">OG</text>';
+  const icon={upscale:folder,stream:'<rect x="3" y="5" width="18" height="15" rx="1.5"/>'+og,dumps:folder+og}[kind];
+  const label={upscale:'4X upscaled art',stream:'Original art, Direct Stream',dumps:'Original art, dumped files'}[kind];
+  el.className='nt-artsrc '+kind;el.title=label;el.setAttribute('aria-label',label);el.setAttribute('role','img');
+  el.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+icon+'</svg>';el.hidden=false;
+ }
  stepReadyFX(){
   const t=this.world?.sceneState.lightning|0,on=t>0&&t<0x50&&!this.recordEntry;
   const ready=globalThis.KILang?.fightCallout('READY')??'READY';
@@ -1501,7 +1545,7 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
   let kind=null,f=0;
   if(live){
    const t=v.elapsed,ko=m.reason==='ko',winner=m.winner,a=winner===null?null:w.actors[winner];
-   const result=winner===null?null:m.reason==='no-mercy'||s.ultimateCombo?.side===winner?'ultimate':m.reason==='humiliation'||s.ultra?'awesome':a&&!a.read(0x8F)?'supreme':null;
+   const result=winner===null?null:s.ultimateCombo?.side===winner?'ultimate':m.reason==='no-mercy'||m.reason==='humiliation'||s.ultra?'awesome':a&&!a.read(0x8F)?'supreme':null;
    const resultFrom=ko?KO_FRAMES:10;
    if(ko&&t<KO_FRAMES){kind='ko';f=t;}else if(result&&t>=resultFrom){kind=result;f=t-resultFrom;}
   }
@@ -1572,7 +1616,7 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
    p.meterFrame=this.t;
    const meterCell=p.meterShown+(!this.app.reduceFlashing&&(this.t&4)?193:0);
    const skullFrame=spinal?((this.t>>>2)&15)+1:0,skull=spinal&&KINativeFrames.select(this.data?.[i]?.main.get(150),skullFrame);
-   let skullURL='';if(skull?.file){const original=!!this.app.art1x,g=original?this.data[i].original.get(skull.offset):skull,ch=this.pick[i].char; if(g)skullURL=g.asset||'arcade/'+(original?ch.costumeDir(this.pick[i].color).replace('_4x',''):ch.costumeDir(this.pick[i].color))+'/'+(original?g.file:g.file.replace(/\.png$/,'.webp'));}
+   let skullURL='';if(skull?.file){const original=!!this.data[i].art1x,g=original?this.data[i].original.get(skull.offset):skull,ch=this.pick[i].char; if(g)skullURL=g.asset||'arcade/'+(original?ch.costumeDir(this.pick[i].color).replace('_4x',''):ch.costumeDir(this.pick[i].color))+'/'+(original?g.file:g.file.replace(/\.png$/,'.webp'));}
    // KI2 fighters: parry / throw icons beside the meter. Green in KI2 vs KI2; struck through (prohibited) against a KI1
    // fighter, where cross-play turns both off (native-input-control.js).
    const crossRules=game===2?(this.world.definitions[0].game!==this.world.definitions[1].game?'off':'on'):'';
@@ -1633,7 +1677,7 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
    const ultimate=this.world.sceneState.ultimateCombo;
    if(ultimate?.side===i&&this.world.t-ultimate.frame<0xA0){
     if(combo.ultimateFrame!==ultimate.frame){combo.ultimateFrame=ultimate.frame;combo.voiceAt=this.t+0xA0-0x58;combo.voice='ultimate';combo.live=false;}
-    if(combo.voiceAt&&this.t>=combo.voiceAt){combo.voiceAt=0;this.playComboVoice('FINAL WARNING',{kind:'sound',game:1,id:0x1594});globalThis.KINarrator?.comboHits(this,i,ultimate.count,false);}
+    if(combo.voiceAt&&this.t>=combo.voiceAt){combo.voiceAt=0;this.playComboVoice('FINAL WARNING',{kind:'sound',game:1,id:0x1594,category:'announcer'});globalThis.KINarrator?.comboHits(this,i,ultimate.count,false);}
     if(this.dadAnnouncer){this.showDadCombo(p,i,ultimate.count,'FINAL WARNING',hitLabel(ultimate.count));return;}
     const key='ultimate:'+ultimate.frame+':'+game;
     if(p.comboKey!==key){p.comboKey=key;p.combo.className='nt-combo ki'+game+(this.app.reduceFlashing?'':' pop');p.combo.innerHTML=this.glyphHTML(game,NativeTest.glyphs(game,'ULTIMATE')+'<br>'+NativeTest.glyphs(game,hitLabel(ultimate.count)));p.combo.setAttribute('aria-label','Ultimate, '+ultimate.count+' hits');}
@@ -1648,7 +1692,7 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
     combo.live=false;if(count===1){combo.count=0;combo.until=0;}}
    if(combo.voiceAt&&this.t>=combo.voiceAt){combo.voiceAt=0;const n=combo.voice;
     // KI2's DCS only has the Ultra calls (1354 / 1358); its regular combo names come from KI1's announcer
-    const voice={kind:'sound',game:a.definition.game===2&&n<10?1:a.definition.game,id:KINativeAudio.COMBO_VOICES[n]};
+    const voice={kind:'sound',game:a.definition.game===2&&n<10?1:a.definition.game,id:KINativeAudio.COMBO_VOICES[n],category:'announcer'};   // the announcer's own channel (KIDCS command)
     this.playComboVoice(n,voice);globalThis.KINarrator?.comboHits(this,i,combo.count,n===10);}   // screen reader: the hit count after the call
    // Combo text in the attacker's own arcade lettering (KI1 hud font, KI2 brush font)
    // The originals name the combo only once it is over; the count may tick up live
@@ -1660,9 +1704,10 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
     p.combo.innerHTML=!shown?'':this.glyphHTML(a.definition.game,NativeTest.glyphs(a.definition.game,hitLabel(shown))+(named?'<br>'+NativeTest.glyphs(a.definition.game,(combo.ultra?'ULTRA':NativeTest.comboName(shown))+' COMBO'):''));
     if(label)p.combo.setAttribute('aria-label',label);else p.combo.removeAttribute('aria-label');}
   });
-  {const state=this.root.querySelector('.nt-match-state'),T=this.world.training;state.textContent=T?'Training':String(m.seconds);state.classList.toggle('nt-timer',!T);
+  {const state=this.root.querySelector('.nt-match-state'),T=this.world.training;state.querySelector('.nt-clock-label').textContent=T?'Training':String(m.seconds);state.classList.toggle('nt-timer',!T);
   // centre the label / timer on the health bars (offset positions, unaffected by the page scale)
   const bar=this.root.querySelector('.nt-health');if(bar&&!this.stateAligned){let y=0;for(let e=bar;e&&e!==this.root;e=e.offsetParent)y+=e.offsetTop;if(y){this.stateAligned=true;state.style.top=(y+bar.offsetHeight/2)+'px';state.style.transform='translate(-50%,-50%)';}}}
+  this.updateAssistStrengthHUD();
   this.updateBreakerDrill();
   const banner=this.root.querySelector('.nt-banner'),ready=!this.world.training&&['intro','bar-break'].includes(m.phase),finished=!this.world.training&&['finish','over'].includes(m.phase);
   // READY is stepReadyFX's alone (the text banner used to show it too whenever the timer had run out with the round
@@ -1717,7 +1762,8 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
   if(!this.world||!this.loadingComplete||this.stageLoading||this.vsLoading)return;
   // watching a replay (js/ui/replays.js): the recorded controller words stand in for the live ones
   const replayFrame=this.replay?KIReplays.frame(this,pads):null;if(this.replay){if(!replayFrame){this.updateHUD();return;}pads=replayFrame.pads;}
-  this.readoutTick++;const word=pads[0]|pads[1],select=word&KIInput.BTN.Select;
+  this.readoutTick++;const word=pads[0]|pads[1],commandMenu=!!globalThis.KICmdList&&this.menu instanceof KICmdList;
+  const select=commandMenu?0:word&KIInput.BTN.Select;
   if(!this.replay&&this.stepSkullEyes(pads))return;
   // A gamepad's Select also carries Taunt (DEFAULT_PAD): there a tap taunts and a half-second hold toggles the
   // readout. Select alone (keyboard) still toggles on press.
@@ -1728,10 +1774,10 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
   const fresh=[0,1].map(i=>pads[i]&KIInput.BTN.Start&&!(this.previousStartPads?.[i]));this.previousStartPads=[0,1].map(i=>pads[i]&KIInput.BTN.Start);
   const sc=this.world.sceneState,winnerSide=sc.finisherWinner;let skipped=false;
   if(this.replay?!!(replayFrame.flags&1):sc.finisherEnding&&!this.world.training&&!this.world.match.paused&&(winnerSide===0||winnerSide===1)&&!this.pick[winnerSide]?.cpu&&fresh[winnerSide]){KINativeFinisherState.skip(this.world);skipped=true;}
-  if(!this.replay&&start&&!this.previousStart&&!skipped&&!this.menu?.el?.matches('.nt-match-options'))this.pause();this.previousStart=start;
+  if(!this.replay&&start&&!this.previousStart&&!skipped&&!commandMenu&&!this.menu?.el?.matches('.nt-match-options'))this.pause();this.previousStart=start;
   const breakerShortcut=(this.breakerPracticeActive()||this.breakerChord)&&this.breakerPracticeShortcut();
-  if(this.world.match.paused&&this.menu&&this.pausePage!=null){const B=KIInput.BTN,pad=(pads[0]|pads[1])>>>0,now=pad&~(this.pausePrev||0);this.pausePrev=pad;if(now&(B.PageUp|B.R)){this.turnPausePage(-1);return;}if(now&(B.PageDown|B.L)){this.turnPausePage(1);return;}}
-  if(this.world.match.paused&&this.menu){this.simpleInput=null;this.simpleCombatInput=null;this.syncPauseAudio();this.menu.step(pads.map((p,i)=>p&~(KIInput.BTN.Select|(this.recordEntry||this.menu.el?.matches('.nt-match-options')?0:KIInput.BTN.Start))));this.updateHUD();return;}
+  if(this.world.match.paused&&this.menu&&!commandMenu&&this.pausePage!=null){const B=KIInput.BTN,pad=(pads[0]|pads[1])>>>0,now=pad&~(this.pausePrev||0);this.pausePrev=pad;if(now&(B.PageUp|B.R)){this.turnPausePage(-1);return;}if(now&(B.PageDown|B.L)){this.turnPausePage(1);return;}}
+  if(this.world.match.paused&&this.menu){this.simpleInput=null;this.simpleCombatInput=null;this.syncPauseAudio();this.menu.step(commandMenu?pads:pads.map(p=>p&~(KIInput.BTN.Select|(this.recordEntry||this.menu.el?.matches('.nt-match-options')?0:KIInput.BTN.Start))));this.updateHUD();return;}
   if(this.suppressUntilRelease&&!((pads[0]|pads[1])&~(KIInput.BTN.Start|KIInput.BTN.Select)))this.suppressUntilRelease=false;
   const held=[0,0];if(!this.suppressUntilRelease)for(let i=0;i<2;i++)for(const [key,bit]of mapping)if(pads[i]&KIInput.BTN[key])held[i]|=bit;
   this.taunt(pads);
@@ -1739,12 +1785,13 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
   // Overcharged (Blitz): special meters stay full - KI1 +BB pips (5 for type 3), KI2 -1FB (192) or type 3's +F3 levels (6)
   this.stepBlitzHealth();   // Blitz Resistance (white health) and Double Edge (health drain)
   // the Ultimate Ladder's hidden challenger (pick.overpowered): the same, always, for that fighter only
-  this.actors.slice(0,2).forEach((a,i)=>{if(!this.pick[i]?.overpowered)return;if(a.definition.game===1)a.write(0xBB,1,a.read(0)===3?5:3);else{if(a.read(0)===3)a.write(0xF3,1,6);a.write(-0x1FB,1,192);}});
+  // and Insanity / Insanity+ (pick.fullMeter): the CPU's meter, the same way
+  this.actors.slice(0,2).forEach((a,i)=>{if(!this.pick[i]?.overpowered&&!(this.pick[i]?.fullMeter&&!this.netplay))return;if(a.definition.game===1)a.write(0xBB,1,a.read(0)===3?5:3);else{if(a.read(0)===3)a.write(0xF3,1,6);a.write(-0x1FB,1,192);}});
   if(this.world.options.modifiers?.blitzOvercharged)for(const a of this.actors.slice(0,2)){if(a.definition.game===1)a.write(0xBB,1,a.read(0)===3?5:3);else if(a.read(0)===3)a.write(0xF3,1,6);else a.write(-0x1FB,1,192);}
   if(this.app.easyFinishers()&&!this.cameraStick){this.easy||=new KIEasyFinishers();const gamepads=this.app.input.players();for(let i=0;i<2;i++){
-   const B=KIInput.BTN;
-   if((i===0&&breakerShortcut)||(pads[i]&(B.SimpleCombo|B.SimpleSpecial|B.SimplePower)))continue;
-   const actor=this.world.actors[i],word=this.easy.frame(i,gamepads[i],actor.definition,(actor.read(0x24)<<24)>>24,!this.pick[i].cpu&&!this.suppressUntilRelease&&(this.world.training||this.world.match.phase==='fight'));if(word>=0)held[i]=word;
+   if((i===0&&breakerShortcut)||(pads[i]&KIInput.ASSIST_MASK))continue;
+   const actor=this.world.actors[i],opponent=this.world.actors[i^1],combo=actor.read(0x8D)>0&&!!(opponent.read(0x2C)&16);
+   const word=this.easy.frame(i,gamepads[i],actor.definition,(actor.read(0x24)<<24)>>24,!this.pick[i].cpu&&!this.suppressUntilRelease&&(this.world.training||this.world.match.phase==='fight'),combo);if(word>=0)held[i]=word;
   }}else this.easy=null;
   if(breakerShortcut)for(const [key,bit] of mapping){
    const buttons=this.app.input.pad?.[key];
@@ -1752,18 +1799,18 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
   }
   // Training: R3 on a player's pad adds one pip / skull / KI2 meter level (testing; source caps)
   if(this.r3Pips&&!KIAccess.simpleSpecials&&this.world.training){const gps=this.app.input.players();for(let i=0;i<2;i++){const down=!!gps[i]?.buttons[11]?.pressed;
-   const B=KIInput.BTN;
-   if(down&&!this.r3Prev?.[i]&&!(pads[i]&(B.SimpleCombo|B.SimpleSpecial|B.SimplePower))){const a=this.actors[i];if(a.definition.game===1)a.write(0xBB,1,Math.min(a.read(0)===3?5:3,a.read(0xBB)+1));else if(a.read(0)===3)a.write(0xF3,1,Math.min(6,a.read(0xF3)+1));else a.write(-0x1FB,1,Math.min(192,a.read(-0x1FB)+48));}
+   if(down&&!this.r3Prev?.[i]&&!(pads[i]&KIInput.ASSIST_MASK)){const a=this.actors[i];if(a.definition.game===1)a.write(0xBB,1,Math.min(a.read(0)===3?5:3,a.read(0xBB)+1));else if(a.read(0)===3)a.write(0xF3,1,Math.min(6,a.read(0xF3)+1));else a.write(-0x1FB,1,Math.min(192,a.read(-0x1FB)+48));}
    (this.r3Prev||=[false,false])[i]=down;}}
   const priorX=this.holidayCosmetics?this.actors.slice(0,2).map(a=>a.read(4,4)|0):null;
   if(!this.replay&&KIAccess.simpleSpecials)this.stepSimpleSpecials(pads,held,breakerShortcut);
   else this.simpleInput=null;
-  if(!this.replay&&KIAccess.simpleCombat)this.stepSimpleCombat(pads,held,breakerShortcut);
+  let comboOpeners;
+  if(!this.replay&&KIAccess.simpleCombat)comboOpeners=this.stepSimpleCombat(pads,held,breakerShortcut);
   else this.simpleCombatInput=null;
   // replays: the recorded engine buttons replace this frame's (playback), or this frame is recorded
-  if(this.replay){held[0]=replayFrame.held[0];held[1]=replayFrame.held[1];this.replay.advance();}else globalThis.KIReplays?.record(this,pads,held,skipped?1:0);
+  if(this.replay){held[0]=replayFrame.held[0];held[1]=replayFrame.held[1];comboOpeners=replayFrame.comboOpeners;this.replay.advance();}else globalThis.KIReplays?.record(this,pads,held,skipped?1:0,comboOpeners);
   this.stepShadowFinisher();this.world.cpuHold=this.shadowFinish?.map(f=>!!f?.hold);
-  this.world.step(held);this.stepUltraSetup();this.stepShadowSiphon();
+  this.world.step(held,comboOpeners);this.stepUltraSetup();this.stepShadowSiphon();this.ladderTick?.();   /* Rift Collapse: KIUltimateLadderUI collapseTick */
   if(priorX)this.holidayMotion=priorX.map((x,i)=>(this.actors[i].read(4,4)|0)-x);
   this.stepAnnouncer();this.extraImpacts?.step(this.world.t,this.wind());this.stepProps();if(!this.customMusic&&!this.gameOverMusic){if(this.world.training&&this.music&&!this.music.stagePlaylist){if(this.music.state==='stopped')this.music.restart();}   // training on an arcade stage: the stage's normal loop (1.0.3, player request); its danger / ending cues follow real matches only
    else this.music?.tick(this.actors,this.music.stagePlaylist?{...this.world.match,paused:this.musicPaused()}:this.world.training?null:this.world.match,this.world.sceneState);}this.stepGameOver();this.stepRecords();if(!this.world.match.paused&&(this.world.training||!this.world.match.freeze)){// 3D stages: a No Mercy or Ultimate finisher (any finisher but Humiliation, 5; Ultras are not finishers) holds the camera
@@ -1803,12 +1850,37 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
    }
   }
  }
+ updateAssistStrengthHUD(){
+  const panel=this.root.querySelector('.nt-assist-strength'),pad=this.app.input.pad,binding=pad.SimpleStrength?.[0];
+  const sides=this.netplay||this.replay||!(pad.SimplePunchSpecial?.length||pad.SimpleKickSpecial?.length)?[]:[0,1].filter(i=>(KIAccess.simpleCombat&(1<<i))&&!this.pick[i]?.cpu);
+  panel.hidden=!sides.length;
+  if(panel.hidden)return;
+  const values=sides.map(i=>this.assistStrength?.[i]??2),key=[binding,...sides,...values].join(',');
+  if(panel.dataset.strength===key)return;
+  panel.dataset.strength=key;
+  const label=binding===undefined?'Unmapped':binding===10?'L3':binding===11?'R3':Number.isInteger(binding)?KIInput.padLabel(binding,'xbox'):KIInput.bindingName(binding);
+  panel.replaceChildren(...sides.map((side,i)=>{
+   const row=document.createElement('span'),strength=values[i],glyph=ASSIST_STRENGTHS[strength];
+   row.setAttribute('aria-label',(sides.length>1?'Player '+(side+1)+' · ':'')+ASSIST_STRENGTH_NAMES[strength]+' special strength · '+label+' cycles strength');
+   row.innerHTML=(sides.length>1?'<span class="np-who">P'+(side+1)+'</span>':'')+
+    KIMoveIcons.button('P',glyph)+KIMoveIcons.button('K',glyph);
+   const badge=document.createElement('span');badge.className='nt-strength-click';badge.textContent=label;row.appendChild(badge);
+   return row;
+  }));
+ }
  stepSimpleCombat(pads,held,breakerShortcut){
-  const w=this.world,B=KIInput.BTN,actions=B.SimpleCombo|B.SimpleSpecial|B.SimplePower;
+  const w=this.world,B=KIInput.BTN,actions=KIInput.ASSIST_MASK&~(B.SimpleStrength|B.BufferedUltra|B.Layer);
+  const specials=B.SimpleSpecial|B.SimplePower|B.SimplePunchSpecial|B.SimpleKickSpecial|KIInput.PUNCH_CHORDS|KIInput.KICK_CHORDS;
   const states=this.simpleCombatInput||=[{},{}];
+  let comboOpeners;
   for(let i=0;i<2;i++){
    const actor=w.actors[i],opponent=w.actors[i^1],pad=pads[i];
    const facing=(actor.read(0x24)<<24)>>24;
+   const strengths=this.assistStrength||=[2,2],strengthDown=this.assistStrengthDown||=[false,false];
+   const click=!!(pad&B.SimpleStrength);
+   if(click&&!strengthDown[i]&&(KIAccess.simpleCombat&(1<<i))&&!this.pick[i].cpu&&!this.suppressUntilRelease)
+    strengths[i]=(strengths[i]+1)%3;
+   strengthDown[i]=click;
    let state=states[i];
    if(state.world!==w||w.t<state.tick||state.definition!==actor.definition){
     state=states[i]={world:w,definition:actor.definition,down:0};
@@ -1816,34 +1888,175 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
    state.tick=w.t;
    const down=pad&actions,pressed=down&~state.down;
    state.down=down;
+   const layerPressed=(pad&B.Layer)&&!state.layer;state.layer=!!(pad&B.Layer);
+   const ki1Layout=this.app.input.easyReach2&&actor.definition.game===1;
+   const ultraDown=!!(pad&B.BufferedUltra)&&!(ki1Layout&&pad&(KIInput.LAYER_FACES|KIInput.PUNCH_CHORDS|KIInput.KICK_CHORDS));
+   const ultraPressed=ultraDown&&!state.ultraDown;
+   state.ultraDown=ultraDown;
+   const second=!!this.app.input.easyReach2;
+   // All four face buttons (both schemes): held through a dizzy they mash it off (each new button press shortens it);
+   // while being hit they send a combo breaker, tried again every few frames until one is taken.
+   if(pad&B.EasyBreaker&&(KIAccess.simpleCombat&(1<<i))&&!this.pick[i].cpu&&!actor.customFighter&&!this.suppressUntilRelease&&
+      !w.match.paused&&!w.sceneState.finisher&&!w.sceneState.ultra&&(w.training||w.match.phase==='fight')&&!(i===0&&breakerShortcut)){
+    if(actor.read(0x91)&&!(actor.read(0x2C)&16)){held[i]=w.t&1?63:0;state.queue=null;state.combo=0;continue;}
+    if(actor.read(0x2C)&16&&!(w.t<state.breakAt)){
+     state.planner||=new KINativeTraining.Opponent(actor.definition);
+     const plan=state.planner.plan(actor,opponent,w.context(i),true);
+     if(plan){(comboOpeners||=[null,null])[i]=plan.pads.slice(0,-1);held[i]=plan.pads.at(-2)&63;state.breakAt=w.t+8;state.queue=null;state.combo=0;continue;}
+    }
+   }
    if(!(KIAccess.simpleCombat&(1<<i))||this.pick[i].cpu||actor.customFighter||this.suppressUntilRelease||
       this.app.input.focused===false||w.match.paused||w.movementLocked()||w.sceneState.finisher||w.sceneState.ultra||
       (!w.training&&w.match.phase!=='fight')||(i===0&&breakerShortcut)||(actor.read(0x2C)&16)||
       (held[i]&63)||(pad&B.Taunt)){
-    state.queue=null;state.combo=0;continue;
+    state.queue=null;state.combo=0;state.ultraUntil=0;state.restart=false;continue;
    }
-   if(pressed){state.queue=null;state.combo=0;state.facing=facing;}
-   if(state.facing!==facing){state.queue=null;state.combo=0;}
-   if(!pressed&&!state.combo&&!state.queue)continue;
+   if(state.facing!==facing||state.combo&&(w.t>=state.deadline||state.contact&&!(opponent.read(0x2C)&16))){
+    state.restart=second&&state.combo&&w.t<state.deadline&&state.requests?.[0]==='advance';
+    state.queue=null;state.combo=0;state.want=null;state.facing=facing;
+   }
+   if(state.restart&&w.t>=state.deadline)state.restart=false;
+   // an opener that missed: once the fighter is back on the ground with no special move running for 8 frames, the combo
+   // is over, so X, Y and B start a new attack instead of waiting out the combo timer
+   if(state.combo&&!state.contact&&!(actor.read(0x2C)&6)){
+    if((state.idle=(state.idle||0)+1)>=8){
+     state.restart=second&&state.requests?.[0]==='advance';
+     state.queue=null;state.combo=0;state.want=null;state.idle=0;
+    }
+   }
+   else state.idle=0;
+   if(pressed&B.CustomMove){
+    const move=this.app.input.takeEasyReachMove?.(i);
+    if(move&&KIEasyReachMappings.enabled(this.app.input)){
+     state.planner||=new KINativeTraining.Opponent(actor.definition);
+     const context=w.context(i),probe=this.assistMotionProbe(actor,opponent,context,state.planner.inputs);
+     const words=KIEasyReachMappings.words(actor,opponent,move,strengths[i],context,{probe});
+     if(words){
+      (comboOpeners||=[null,null])[i]=words.slice(0,-1);held[i]=words.at(-2)&63;
+      state.queue=null;state.combo=0;state.restart=false;state.want=null;
+     }
+     continue;
+    }
+   }
+   const comboActive=actor.read(0x8D)>0&&!!(opponent.read(0x2C)&16);
+   if(ultraPressed&&(comboActive||state.tapMode&&state.combo||pressed&B.SimpleTapCombo)){
+    state.ultraUntil=w.t+90;
+    state.ultraContact=comboActive;
+   }
+   if(state.ultraUntil&&comboActive)state.ultraContact=true;
+   if(state.ultraUntil&&(!this.app.easyFinishers?.()||w.t>=state.ultraUntil||state.ultraContact&&!comboActive))state.ultraUntil=0;
+   if(state.ultraUntil&&comboActive&&opponent.read(0x8F)&&opponent.read(0x54,2)<=(actor.definition.game===1?0x2000:0x1800)){
+    const pick=state.ultraPick??=KIEasyFinishers.shortcuts(actor.definition).ultra;
+    if(pick){
+     const words=KINativeTraining.compile(actor.definition,pick.entry,pick.motion,facing)?.slice(0,-1);
+     state.planner||=new KINativeTraining.Opponent(actor.definition);
+     const command=words&&(!w.options.modifiers?.noPunch||!(words.at(-1)&7))&&this.assistMotionProbe(actor,opponent,w.context(i),state.planner.inputs)(words);
+     if(command?.breakerKind==='finisher'&&command.move===pick.motion.move){
+      (comboOpeners||=[null,null])[i]=words;held[i]=words.at(-1)&63;
+      state.ultraUntil=0;state.combo=0;state.queue=null;
+      continue;
+     }
+    }
+   }
+   const chord=pressed&(KIInput.PUNCH_CHORDS|KIInput.KICK_CHORDS);
+   // Easy Reach 2 with RT held, one face button: Y Humiliation, X / A / B No Mercy 1 / 2 / 3 while that finisher is
+   // allowed, otherwise an extra special (two face buttons make a powered special, below)
+   const layer=second&&!!(pad&B.Layer);
+   const ki1=ki1Layout;
+   if(layer&&pressed&KIInput.LAYER_FACES&&!chord&&!(actor.read(0x2C)&6)){
+    state.planner||=new KINativeTraining.Opponent(actor.definition);
+    const words=this.layerWords(actor,opponent,w.context(i),state.planner.inputs,facing,pressed,strengths[i],ki1);
+    if(words?.length||!ki1){
+     state.queue=null;state.combo=0;state.want=null;
+     if(words?.length){(comboOpeners||=[null,null])[i]=words;held[i]=words.at(-1)&63;}
+     continue;
+    }
+   }
+   if(ki1&&(pressed||layerPressed||state.ki1Motion)){
+    const context=w.context(i);
+    state.planner||=new KINativeTraining.Opponent(actor.definition);
+    const inputs=state.planner.inputs;
+    const probe=this.assistMotionProbe(actor,opponent,context,inputs);
+    const shortcut=KIEasyReachKI1.select(actor,opponent,inputs,pad,pressed|(layerPressed?B.Layer:0),strengths[i],
+     !!state.combo||comboActive,state,context,{probe});
+    if(shortcut){
+     if(shortcut.words){
+      const words=shortcut.words.slice(0,-1);
+      (comboOpeners||=[null,null])[i]=words;held[i]=words.at(-1)&63;
+      state.queue=null;state.want=null;if(!shortcut.keepCombo)state.combo=0;
+     }
+     continue;
+    }
+   }
+   // Easy Reach 2's A: guard whenever an attack is coming (low when the attacker is crouching on the ground), as the
+   // training dummy's Always Block does; with nothing coming the stick still moves the fighter
+   if(second&&pad&B.SimpleBlock&&!(pad&B.Layer)&&!state.queue&&(actor.read(0x5C)||opponent.read(0x2C)&4)){
+    const low=opponent.read(0x2C)&1&&!opponent.read(0x98,4);
+    held[i]=(held[i]&~0x3C0)|((opponent.read(4,4)|0)>=(actor.read(4,4)|0)?256:512)|(low?128:0);state.combo=0;continue;
+   }
+   // Easy Reach 2, during a combo: X asks for an auto-double, Y a linker and B an ender, sent at the next moment one is taken
+   const asked=second&&state.combo&&!chord&&pressed&(B.SimpleTapCombo|B.SimplePunchSpecial|B.SimpleKickSpecial);
+   if(asked)KINativeTraining.requestTap(state,pressed,w.t);
+   const continuing=asked||!second&&state.combo&&state.tapMode&&!!(pressed&B.SimpleTapCombo)&&!(pressed&(specials|B.SimpleCombo));
+   if(continuing&&!second)state.taps=Math.min(3-state.combo,state.taps+1);
+   else if(pressed&~B.SimpleBlock&&!continuing){state.queue=null;state.combo=0;state.want=null;state.facing=facing;}
+   if(pressed&(specials|B.SimpleBlock))state.restart=false;
+   if(!pressed&&!state.combo&&!state.queue&&!state.restart)continue;
    const context=w.context(i);
    state.planner||=new KINativeTraining.Opponent(actor.definition);
    const directional=motion=>motion.steps.some(s=>s.op>0&&s.op<0x40);
    const resource=s=>(s.op===0xE5||s.op===0xF6)?s.min>0:s.op===0xED&&s.max>0;
-   if(pressed&(B.SimpleSpecial|B.SimplePower)){
+   if(!continuing&&pressed&specials){
     if(actor.read(0x2C)&6)continue;
-    const powered=!!(pressed&B.SimplePower);
+    const kind=second&&!layer&&KIInput.easyMove(chord);
+    const named=kind&&KINativeTraining.easyReachMove(actor.definition,state.planner.inputs,kind,{actor,opponent,context,strength:strengths[i]});
+    // fed to recognition on this frame, as the other specials are
+    const namedWords=named&&KINativeTraining.compile(actor.definition,named.entry,named.motion,facing)?.slice(0,-1);
+    if(namedWords?.length){(comboOpeners||=[null,null])[i]=namedWords;held[i]=namedWords.at(-1)&63;continue;}
+    let attackType=pressed&(B.SimplePunchSpecial|KIInput.PUNCH_CHORDS)?7:pressed&(B.SimpleKickSpecial|KIInput.KICK_CHORDS)?56:63;
+    // RT + two face buttons (Easy Reach 2): a powered special when one can be paid for (the pair's own attack first, else
+    // the other), else the pair's usual move
+    const list=powered=>{
     const allowed=new Set(powered?[0xE1,0xE5,0xED,0xF6]:[0xE1]);
-    const choices=state.planner.inputs.list(0).flatMap(entry=>entry.release||entry.hold?[]:entry.motions.filter(motion=>
-     !motion.unavailable&&directional(motion)&&(powered||motion.move>=28&&motion.move<80)&&
+    return state.planner.inputs.list(0).flatMap(entry=>entry.release||entry.hold||!(entry.mask&attackType)?[]:entry.motions.filter(motion=>
+     !motion.unavailable&&directional(motion)&&(powered||attackType!==63||motion.move>=28&&motion.move<80)&&
      motion.steps.every(s=>s.op<0x40||allowed.has(s.op))&&motion.steps.some(resource)===powered&&
      (!powered||!actor.noShadowMoves&&motion.steps.filter(resource).every(s=>KINativeInputConditions.test(actor,opponent,s,context)))
     ).map(motion=>({entry,motion})));
+    };
+    let powered=!!(pressed&B.SimplePower)||layer&&!!chord,choices=list(powered);
+    if(layer&&powered&&!(pressed&B.SimplePower)&&!choices.length&&attackType!==63){attackType^=63;choices=list(true);if(!choices.length){attackType^=63;choices=list(powered=false);}}
+    if(attackType!==63){
+     const rank=motion=>motion.steps.filter(s=>s.op>0&&s.op<0x40).length>1?0:1;
+     choices.sort((a,b)=>rank(a.motion)-rank(b.motion));
+    }
     const unique=[...new Map(choices.map(choice=>[choice.motion.move,choice])).values()];
     const forward=facing>0?B.Right:B.Left;
-    const slot=pad&B.Down?3:pad&forward?1:pad&(B.Left|B.Right)?2:0;
-    const chosen=unique[slot%unique.length];
-    state.queue=chosen&&KINativeTraining.compile(actor.definition,chosen.entry,chosen.motion,facing);
-   }else if(pressed&B.SimpleCombo){
+    const back=forward===B.Right?B.Left:B.Right;
+    if(attackType!==63){
+     const slot=(pad&forward)?1:(pad&back)?2:0;
+     const extra=pressed&(KIInput.PUNCH_CHORDS|KIInput.KICK_CHORDS);
+     const select=(index,strength,exact=false)=>this.directionalAssistSpecial(choices,actor,opponent,context,state.planner.inputs,facing,attackType,index,strength,exact);
+     // Neutral chords cover commands four and five. Forward and back can reach the remaining commands.
+     const extraSlot=KIInput.extraSlot(extra,second)+2*slot;
+     const words=extra&&!(layer&&powered)?select(extraSlot,strengths[i],true)||select(slot,0):select(slot,strengths[i]);
+     if(words){
+      (comboOpeners||=[null,null])[i]=words;
+      held[i]=words.at(-1)&63;
+     }
+    }else{
+     const slot=pad&B.Down?3:pad&forward?1:pad&back?2:0;
+     const chosen=unique[slot%unique.length];
+     state.queue=chosen&&KINativeTraining.compile(actor.definition,chosen.entry,chosen.motion,facing);
+    }
+   }else if(!continuing&&(pressed&(B.SimpleCombo|B.SimpleTapCombo)||state.restart)){
+    const air=KINativeInputControl.stance(actor,0)===3;
+    if(second&&(pressed&B.SimpleTapCombo||state.restart)&&!(actor.read(0x2C)&4)){
+     const normal=KINativeTraining.tapOpener(state.planner.inputs,air,actor,opponent);
+     if(normal){
+      KINativeTraining.startTaps(state,w.t,[0]);held[i]=normal;continue;
+     }
+    }
     // A single press starts a bounded opener → auto-double → ender route.
     if(actor.read(0x2C)&6||opponent.read(0x2C)&16)continue;
     const opener=simpleOpeners[actor.definition.game]?.[actor.definition.type];
@@ -1851,20 +2064,115 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
      trainingDrill:opener<28?'command':undefined,
      planScore:opener?(_,motion)=>motion.move===opener?1:0:null,
      motionFilter:(entry,motion)=>!entry.hold&&!motion.steps.some(resource)},false);
-    if(plan){state.queue=plan.pads;state.combo=1;state.deadline=w.t+100;state.hits=0;}
-    else held[i]=1; // A light punch when the fighter has no eligible motion opener.
+    if(plan){
+      // Feed the motion to recognition on this frame without walking through its directions.
+      (comboOpeners||=[null,null])[i]=plan.pads.slice(0,-1);
+      held[i]=plan.pads.at(-2)&63;
+      state.combo=1;state.deadline=w.t+100;state.hits=0;state.contact=false;
+      if(second)KINativeTraining.startTaps(state,w.t,[0]);
+      else{state.tapMode=!!(pressed&B.SimpleTapCombo);state.taps=0;state.want=null;state.queue=[0];}
+      continue;
+     }
+    else {held[i]=1;if(second)KINativeTraining.startTaps(state,w.t,[0]);}
+   }else if(second&&state.combo&&!state.queue){
+    const hits=actor.read(0x8D);
+    if(hits>state.hits&&(opponent.read(0x2C)&16))state.contact=true;
+    if(state.requests?.length&&state.contact&&hits>state.hits&&KINativeInputControl.stance(actor,0)!==3){
+     const probe=this.assistMotionProbe(actor,opponent,context,state.planner.inputs);
+     const accepts=candidate=>probe(candidate.pads.slice(0,-1))?.move===candidate.move;
+     const plan=KINativeTraining.tapFollowup(state,w.t,hits,(part,request)=>{
+      const options=KINativeTraining.tapPlanOptions(part,request,state,
+       (_,motion)=>!motion.steps.some(resource),accepts);
+      const candidate=state.planner.plan(actor,opponent,{...context,...options},false);
+      return candidate&&(request!=='advance'||accepts(candidate))?candidate:null;
+     });
+     if(plan){
+      const words=plan.pads.slice(0,-1);
+      (comboOpeners||=[null,null])[i]=words;held[i]=words.at(-1)&63;state.queue=[0];continue;
+     }
+    }
    }else if(state.combo&&!state.queue){
     const hits=actor.read(0x8D);
-    if(w.t>=state.deadline||(state.hits&&!(opponent.read(0x2C)&16))){state.combo=0;continue;}
-    if(hits>state.hits&&(opponent.read(0x2C)&16)){
+    if(hits>state.hits&&(opponent.read(0x2C)&16))state.contact=true;
+    if(state.contact&&hits>state.hits&&(!state.tapMode||state.taps)){
      const plan=state.planner.plan(actor,opponent,{...context,motionFilter:(entry,motion)=>!entry.hold&&
       !motion.steps.some(resource)&&(state.combo===1?motion.steps.some(s=>s.op===0xE3):
        directional(motion)&&!motion.steps.some(s=>s.op===0xE3))},false);
-     if(plan){state.queue=plan.pads;state.hits=hits;state.combo=state.combo===1?2:0;}
+     if(plan){
+      state.queue=plan.pads;state.hits=hits;state.combo=state.combo===1?2:0;
+      if(state.tapMode){state.taps--;state.deadline=w.t+100;}
+     }
     }
    }
    if(state.queue){held[i]=state.queue.shift();if(!state.queue.length)state.queue=null;}
   }
+  return comboOpeners;
+ }
+ assistMotionProbe(actor,opponent,context,inputs){
+  const a=new KINative.Actor(actor.definition),o=new KINative.Actor(opponent.definition);
+  const copy=(target,source)=>new Uint8Array(target.fields.buffer).set(new Uint8Array(source.fields.buffer));
+  a.disabledMoves=actor.disabledMoves;a.noShadowMoves=actor.noShadowMoves;
+  return words=>{
+   const history=new KINative.InputHistory();history.push(0);
+   for(const word of words)history.push(word);
+   copy(a,actor);copy(o,opponent);
+   return KINativeInputControl.tick(a,o,inputs,history,{...context,sceneState:null,inputState:{...context.inputState}});
+  };
+ }
+ // Easy Reach 2, RT + one face button: the finisher on that button when it is allowed (Y Humiliation, X / A / B No Mercy
+ // 1 / 2 / 3), otherwise an extra special from the end of the fighter's list (X and Y punches, B and A kicks). Words fed to
+ // recognition on one frame, as the other specials are.
+ layerWords(actor,opponent,context,inputs,facing,pressed,strength,finisherOnly=false){
+  const B=KIInput.BTN,definition=actor.definition,kind=KIInput.layerFinisher(pressed),list=KIEasyFinishers.shortcuts(definition);
+  const finisher=kind==='humil'?list.humil:list.fin[+kind.slice(3)-1]||list.fin[0];
+  const ready=motion=>motion.steps.every(s=>s.op<0xE0||s.op===0xE0||s.op===0xE1||KINativeInputConditions.test(actor,opponent,s,context));
+  if(finisher&&ready(finisher.motion))return KINativeTraining.compile(definition,finisher.entry,finisher.motion,facing)?.slice(0,-1);
+  if(finisherOnly)return null;
+  const attack=pressed&(B.SimpleTapCombo|B.SimplePunchSpecial)?7:56,isDirection=s=>s.op>0&&s.op<0x40,groups=new Map();
+  for(const entry of inputs.list(0)){
+   if(entry.release||entry.hold||!(entry.mask&attack))continue;
+   for(const motion of entry.motions){
+    if(motion.unavailable||!motion.steps.some(isDirection)||motion.steps.some(s=>s.op>=0x40&&s.op!==0xE1))continue;
+    const key=motion.steps.map(s=>s.op===0xE1?s.max:s.op).join(',');
+    if(!groups.has(key))groups.set(key,[]);groups.get(key).push({entry,motion});
+   }
+  }
+  const rank=({motion})=>motion.steps.filter(isDirection).length>1?0:1;
+  const ordered=[...groups.values()].sort((a,b)=>rank(a[0])-rank(b[0]));
+  const group=ordered[ordered.length-1-(pressed&(B.SimplePunchSpecial|B.SimpleBlock)?1:0)]||ordered.at(-1);
+  if(!group)return null;
+  const level=mask=>mask&36?2:mask&18?1:0;
+  const best=group.reduce((a,b)=>Math.abs(level(a.entry.mask)-strength)<=Math.abs(level(b.entry.mask)-strength)?a:b);
+  return KINativeTraining.compile(definition,best.entry,best.motion,facing)?.slice(0,-1);
+ }
+ directionalAssistSpecial(choices,actor,opponent,context,inputs,facing,attackType,slot,strength,exact=false){
+  const probe=this.assistMotionProbe(actor,opponent,context,inputs);
+  const groups=new Map(),moves=new Set();
+  for(const choice of choices){
+   const pattern=choice.motion.steps.filter(step=>step.op<0x40||step.op===0xE1)
+    .map(step=>step.op===0xE1?step.max:step.op).join(',');
+   if(!groups.has(pattern))groups.set(pattern,[]);
+   groups.get(pattern).push(choice);
+  }
+  const strengthOf=mask=>(mask&36)?2:(mask&18)?1:0;
+  const preference=mask=>Math.abs(strengthOf(mask)-strength);
+  let selected;
+  for(const variants of groups.values()){
+   let best;
+   for(const {entry,motion} of variants){
+    const words=KINativeTraining.compile(actor.definition,entry,motion,facing)?.slice(0,-1);
+    if(!words)continue;
+    const command=probe(words);
+    if(command?.motionInputs?.kind!=='special'||!(command.attackMask&attackType)||moves.has(command.move))continue;
+    const distance=preference(command.attackMask);
+    if(!best||distance<best.distance)best={words,move:command.move,distance};
+    if(distance===0)break;
+   }
+   if(!best)continue;
+   moves.add(best.move);selected=best.words;
+   if(moves.size>slot)break;
+  }
+  return !exact||moves.size>slot?selected:undefined;
  }
  stepProximity(){
   const w=this.world,volume=KIAccess.proximity;
@@ -1951,7 +2259,7 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
  drawRingOutFallerKI1(gl,s){
   const v=s.screen?.view;if(s.hideFaller||!v||v.actorY===null)return true;
   const i=s.side,a=this.actors[i],data=this.data[i],ch=this.pick[i].char,animation=a.read(0x34,2),frames=data.finisherBanks?.get(a.finisherBank)?.get(animation)||data.main.get(animation)||data.anyBank?.get(animation),f=KINativeFrames.select(frames,a.frame);if(!f)return true;
-  const indexed=data.original.get(f.offset)?.blend==='add',original=!!this.app.art1x||indexed||!!f.colorIndexed,g=f.asset?f:original?data.original.get(f.offset):f;if(!g)return true;
+  const indexed=data.original.get(f.offset)?.blend==='add',original=!!data.art1x||indexed||!!f.colorIndexed,g=f.asset?f:original?data.original.get(f.offset):f;if(!g)return true;
   const dir=original?ch.costumeDir(this.pick[i].color).replace('_4x',''):ch.costumeDir(this.pick[i].color),tex=this.app.tex.get((g.asset?KINativeArtStreamKI2.asset(g,a.read(0x8C)&127,this.ki2ResolvedPalettes!==false):null)||'arcade/'+dir+'/'+(original?g.file:g.file.replace(/\.png$/,'.webp')));if(!tex)return true;
   const eyedol=a.definition.game===1&&a.definition.type===11,artScale=g.sourceScale||(original?1:4),scale=4.5*(eyedol?(a.read(0x58,2)||4096):0x700)/4096,fx=240+160*4.5,fy=v.actorY*4.5,flip=!!(a.read(0x24)&128);
   gl.draw(tex,flip?fx-(tex.w/artScale-g.x)*scale:fx-g.x*scale,fy-(tex.h/artScale-g.y)*scale,tex.w*scale/artScale,tex.h*scale/artScale,{flip,filter:true,add:g.blend==='add',...KICosmetics.appearance(this.pick[i],this.app.metaProfile),...(g.colorIndexed&&!(this.ki2ResolvedPalettes!==false&&g.previewPalette===(a.read(0x8C)&127))?{palette:this.app.tex.get(KINativeKI2StreamArt.paletteAsset),ramp:a.read(0x8C)&127,indexDiv:2,indexAlpha:true,fade:0}:g.indexedRamp?{palette:this.additivePalettes.get(2),ramp:a.read(0x8E),fade:a.read(0x97)}:{})});
@@ -1981,8 +2289,11 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
   // the fighter's own ramp +8C: boss Gargos's launch script (88031B0C, op 12 8C 56) sets 86, the fire palette the board
   // draws his burning fall in (original KI2 board, Dungeon Lair knock-off)
   const ramp=movie.actor.read(0x8C)&127;
-  const frames=burning||(a.definition.game===2?data.main.get(animation):data.finisherBanks?.get(13)?.get(animation)),f=KINativeFrames.select(frames,p.frame);if(!f)return true;
-  const indexed=data.original.get(f.offset)?.blend==='add',original=!!this.app.art1x||indexed||!!f.colorIndexed,g=f.asset?f:original?data.original.get(f.offset):f;if(!g)return true;
+  // A KI1 victim's anim 180 (stream 13) is 11 frames: 1-4 tumble away from the camera (the knock-off fall), 5-11 face it
+  // spread out (the splat against the screen, native-stage-fall.js). The KI2 movie counts 1..24, which landed a KI1
+  // faller on the splat frames for most of its fall: it loops the four falling frames instead.
+  const frames=burning||(a.definition.game===2?data.main.get(animation):data.finisherBanks?.get(13)?.get(animation)),f=KINativeFrames.select(frames,a.definition.game===2||burning?p.frame:(Math.max(1,p.frame)-1)%4+1);if(!f)return true;
+  const indexed=data.original.get(f.offset)?.blend==='add',original=!!data.art1x||indexed||!!f.colorIndexed,g=f.asset?f:original?data.original.get(f.offset):f;if(!g)return true;
   const dir=original?ch.costumeDir(this.pick[i].color).replace('_4x',''):ch.costumeDir(this.pick[i].color),tex=this.app.tex.get((g.asset?KINativeArtStreamKI2.asset(g,ramp,this.ki2ResolvedPalettes!==false):null)||'arcade/'+dir+'/'+(original?g.file:g.file.replace(/\.png$/,'.webp')));if(!tex)return true;
   const artScale=g.sourceScale||(original?1:4),scale=4.5*p.scale*(movie.actor.read(0x58,2)||4096)/4096,fx=240+p.x*4.5,fy=p.y*4.5;
   gl.draw(tex,p.flip?fx-(tex.w/artScale-g.x)*scale:fx-g.x*scale,fy-(tex.h/artScale-g.y)*scale,tex.w*scale/artScale,tex.h*scale/artScale,{flip:p.flip,filter:true,add:g.blend==='add',...KICosmetics.appearance(this.pick[i],this.app.metaProfile),...(g.colorIndexed&&!(this.ki2ResolvedPalettes!==false&&g.previewPalette===(ramp))?{palette:this.app.tex.get(KINativeKI2StreamArt.paletteAsset),ramp:ramp,indexDiv:2,indexAlpha:true,fade:0}:g.indexedRamp?{palette:this.additivePalettes.get(2),ramp:a.read(0x8E),fade:a.read(0x97)}:{})});
@@ -2134,7 +2445,9 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
   if(this.world?.options.shrine&&this.actors){const S=KINativeShrineKI2,tex=this.app.tex.get('assets/kimwu-shrine/state'+S.frame(this.world.sceneState.shrine)+'.png');
    if(tex){const z=((this.actors[0].read(8,4)|0)+(this.actors[1].read(8,4)|0))>>1,p=place(S.X,0,z),k=p.scale*(2*S.HALF/256)/390;gl.draw(tex,p.x-256*k,p.y+shake-435*k,tex.w*k,tex.h*k,{filter:true});}}
   const dim=this.world&&KINativeScreenEffects.color(this.world.sceneState),dimAll=(this.world?.sceneState.dimming?.amount||0)>32;
-  if(dim&&!dimAll)gl.subtractRect(...(view.viewport||[0,0,1920,1080]),dim);
+  // screen tints (darkening, red / white pulses): over the whole picture, the Widescreen 16:9 sides included
+  const tintRect=this.wide?[0,0,1920,1080]:view.viewport||[240,0,1440,1080];
+  if(dim&&!dimAll)gl.subtractRect(...tintRect,dim);
   const plain=!!(this.actors&&(silhouettes||globalThis.KIAccess?.plainStage));   // Settings > Accessibility > Plain Stage
   if(plain){gl.mode(false);gl.rect(...((silhouettes?this.clipRect(view):view.viewport)||[240,0,1440,1080]),[0,0,0,1]);if(!silhouettes)this.drawStageGuides(gl,view,place,shake);}
   else if(this.actors&&globalThis.KIAccess?.shapes==='blocks'){gl.mode(false);gl.rect(...(view.viewport||[240,0,1440,1080]),[0,0,0,.72]);}   // Fighter Shapes · Blocks: the stage dimmed behind the shapes
@@ -2169,7 +2482,7 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
    const sourceArt=i>=2&&a.definition.game===2?this.data.findIndex(d=>d.definition.game===2&&d.definition.type===a.read(0x55)):-1,art=i<2?i:sourceArt>=0?sourceArt:a.ownerIndex,skin=i<2&&a.read(0xBC)?this.data[i].morphs?.get(a.read(0)):null,data=skin?skin.data:this.data[art],animation=a.read(0x34,2),streamFrames=a.definition.game===2?KINativeArtStreamKI2.frames(a,animation,0,this.world.sceneState):null,frames=streamFrames|| (i>=2&&a.read(0)===30&&a.definition.game===1&&a.read(0xB4)
     // KI1 SPAWN_CHILD that follows its anchor draws the anchor's frame from the second table (glow / effect layer)
     ?(data.secondBanks?.get(this.actors[a.read(0x54)]?.finisherBank)?.get(animation)||data.second?.get(animation)||[])
-    :data.finisherBanks?.get(a.finisherBank)?.get(animation)||data.main.get(animation)||data.anyBank?.get(animation)||[]),frame=(i<2&&a.animationEditPose?KINativeFrames.select(data.editAnimations?.get(a.animationEditPose.key)?.frames,a.animationEditPose.frame):null)||(i<2&&this.tools?.frame(i,a))||KINativeFrames.select(frames,a.frame);if(!customFrame&&(!frame||!frame.file))return;const paletteFrame=globalThis.KINativePaletteOverrideFrames?.[a.definition.game+':'+data.definition.type+':'+a.read(0x8C)]?.[frame?.offset],paletteId=a.read(0x8C)&127,colorIndexed=!!frame?.colorIndexed&&!(this.ki2ResolvedPalettes!==false&&frame.previewPalette===paletteId),indexed=!!frame?.indexedRamp||data.original.get(frame?.offset)?.blend==='add',original=!!this.app.art1x||indexed||!!frame?.colorIndexed||!!paletteFrame,g=customFrame?{x:customFrame.x,y:customFrame.height+10-customFrame.top,sourceScale:1}:paletteFrame||(frame.asset?frame:original?data.original.get(frame?.offset):frame);if(!g)return;
+    :data.finisherBanks?.get(a.finisherBank)?.get(animation)||data.main.get(animation)||data.anyBank?.get(animation)||[]),frame=(i<2&&a.animationEditPose?KINativeFrames.select(data.editAnimations?.get(a.animationEditPose.key)?.frames,a.animationEditPose.frame):null)||(i<2&&this.tools?.frame(i,a))||KINativeFrames.select(frames,a.frame);if(!customFrame&&(!frame||!frame.file))return;const paletteFrame=globalThis.KINativePaletteOverrideFrames?.[a.definition.game+':'+data.definition.type+':'+a.read(0x8C)]?.[frame?.offset],paletteId=a.read(0x8C)&127,colorIndexed=!!frame?.colorIndexed&&!(this.ki2ResolvedPalettes!==false&&frame.previewPalette===paletteId),indexed=!!frame?.indexedRamp||data.original.get(frame?.offset)?.blend==='add',original=!!data.art1x||indexed||!!frame?.colorIndexed||!!paletteFrame,g=customFrame?{x:customFrame.x,y:customFrame.height+10-customFrame.top,sourceScale:1}:paletteFrame||(frame.asset?frame:original?data.original.get(frame?.offset):frame);if(!g)return;
    const ch=skin?skin.char:this.pick[art].char,color=skin?skin.color:this.pick[art].color,base=original?ch.dir.replace('_4x',''):ch.dir,costume=original?ch.costumeDir(color).replace('_4x',''):ch.costumeDir(this.pick[art].color),dir=g.blend==='add'?base:costume,file=original?g.file:g.file?.replace(/\.png$/,'.webp');let tex=customFrame?.texture||this.app.tex.get((g.asset?KINativeArtStreamKI2.asset(g,paletteId,this.ki2ResolvedPalettes!==false):null)||(indexed?KINativeAdditive.url(ch,g):'arcade/'+dir+'/'+file));if(!tex)return;
    // KI1 screen splat: the arcade's own screen placement and scale (+68 / +6C, +70 x +58)
    const fall=i<2&&KINativeStageFall.placement(this.world.sceneState,i,a,view.viewport||[240,0,1440,1080]);
@@ -2239,10 +2552,18 @@ read:o=>a.read(o),...(globalThis.KINativeSantaOrchid?.pose(this.world,i)||global
     if(holiday&&!silhouettes)KIHolidayCosmetics.drawHat(gl,this.app.tex,ch,g,bodyLeft,bodyTop,tex.w*scale/artScale,scale,flip,{frame:this.world.t,tex,speed:this.holidayMotion?.[i],tint:this.stage?.definition.fighterTint,track:(frame.asset&&a.finisherBank!=null?a.finisherBank+':':'')+animation+'/'+a.frame});
    };
    if(!layers?.overlayFirst)drawBody();
+   // A streamed animation's layer comes from its own bank first: the merged second table can hold another bank's chunk with
+   // the same id (Cinder's humiliation dance, bank 17 anim 165, drew unrelated flame streaks).
    // KI1 overlay layer (88001B90): the second-section anim +94 at the fighter's frame, additive with ramp +8E / fade +97
    // (Glacius' steam, Cinder's flames, Fulgore's glow...), unless +94 = 0x60, +95 bit 2 or fade 0x5F
-   const over=a.read(0x94),overFrames=(layers?layers.overlay:over&&over!==0x60&&!(a.read(0x95)&4)&&a.read(0x97)!==0x5F)?(a.definition.game===2?KINativeArtStreamKI2.frames(a,over,1,this.world.sceneState):null)||(fall?data.secondBanks?.get(13)?.get(over):data.second?.get(over)):null,f2=a.animationEditPose?.overlay==='hide'?null:overFrames&&KINativeFrames.select(overFrames,a.animationEditPose&&a.animationEditPose.overlay!=='source'?a.animationEditPose.frame:a.frame);
-   if(f2?.file&&(!silhouettes||i>=2)){const color2=!!f2.colorIndexed&&!(this.ki2ResolvedPalettes!==false&&f2.previewPalette===paletteId),ix=!!f2.indexedRamp||data.original.get(f2.offset)?.blend==='add',orig2=!!this.app.art1x||ix||color2,g2=f2.asset?f2:ix?data.original.get(f2.offset):f2.asset?f2:orig2?data.original.get(f2.offset):f2;   // additive frames always draw indexed (their 4x entries point at the original png)
+   const over=a.read(0x94),overFrames=(layers?layers.overlay:over&&over!==0x60&&!(a.read(0x95)&4)&&a.read(0x97)!==0x5F)?(a.definition.game===2?KINativeArtStreamKI2.frames(a,over,1,this.world.sceneState)||KINativeArtStreamKI2.own(a,over,1):null)||(fall?data.secondBanks?.get(13)?.get(over):(a.finisherBank!=null&&data.secondBanks?.get(a.finisherBank)?.get(over))||data.second?.get(over)):null,edit=i<2?a.animationEditPose:null,
+    // An edited reaction ('sync', the default): the source animation's own layer (+94 = its +34: Cinder's outline, Glacius's
+    // steam) belongs to the hidden source pose, so it fell over on the source timeline. The edited animation's own layer
+    // (data.second / its stream section 1) is drawn at the edited frame instead, or none if it has none. Only for a finisher
+    // reaction: edited moves, win poses and dances keep drawing their source layer as before.
+    editLayer=edit&&a.finisherDeath?.started&&a.finisherDeath.custom&&!edit.frog&&edit.overlay!=='source'&&edit.overlay!=='hide'&&overFrames&&over===a.read(0x34,2)?(([bank,id])=>(bank==='main'?data.second?.get(+id):data.editAnimations?.get(KIAnimationEdits.layerKey(edit.key))?.frames)||[])(edit.key.split(':')):null,
+    f2=a.animationEditPose?.overlay==='hide'?null:editLayer?KINativeFrames.select(editLayer,edit.frame):overFrames&&KINativeFrames.select(overFrames,a.animationEditPose&&a.animationEditPose.overlay!=='source'?a.animationEditPose.frame:a.frame);
+   if(f2?.file&&(!silhouettes||i>=2)){const color2=!!f2.colorIndexed&&!(this.ki2ResolvedPalettes!==false&&f2.previewPalette===paletteId),ix=!!f2.indexedRamp||data.original.get(f2.offset)?.blend==='add',orig2=!!data.art1x||ix||color2,g2=f2.asset?f2:ix?data.original.get(f2.offset):f2.asset?f2:orig2?data.original.get(f2.offset):f2;   // additive frames always draw indexed (their 4x entries point at the original png)
     let tex2=g2&&this.app.tex.get(ix&&!g2.asset?KINativeAdditive.url(ch,g2):((g2.asset?KINativeArtStreamKI2.asset(g2,paletteId,this.ki2ResolvedPalettes!==false):null)||'arcade/'+(g2.blend==='add'?(orig2?ch.dir.replace('_4x',''):ch.dir):(orig2?ch.costumeDir(color).replace('_4x',''):ch.costumeDir(color)))+'/'+(orig2?g2.file:g2.file.replace(/\.png$/,'.webp'))));
     // 3D model fighters (Santa Jago): the second layer's glow traces the sprite's body (outline lines, Endokuken and
     // Laser Blade body glow, body sparkle anim 102); on the model it floats beside him as an outline, so it is not drawn.
@@ -2317,7 +2638,7 @@ read:o=>a.read(o),...(globalThis.KINativeSantaOrchid?.pose(this.world,i)||global
   // KI1 auras: Glacius' cloud puffs (his additive anim, ramp +8E) and Cinder's embers (boot anim 200, half scale)
   if(this.world)for(const a of this.world.auras.clouds){
    const d=this.data[a.ownerIndex],ch=this.pick[a.ownerIndex].char,f=KINativeFrames.select(d.main.get(a.read(0x34,2)),a.frame);if(!f?.file)continue;
-   const ix=d.original.get(f.offset)?.blend==='add',orig=!!this.app.art1x||ix,g=orig?d.original.get(f.offset):f;if(!g)continue;
+   const ix=d.original.get(f.offset)?.blend==='add',orig=!!d.art1x||ix,g=orig?d.original.get(f.offset):f;if(!g)continue;
    const tex=this.app.tex.get(ix?KINativeAdditive.url(ch,g):'arcade/'+(orig?ch.dir.replace('_4x',''):ch.dir)+'/'+(orig?g.file:g.file.replace(/\.png$/,'.webp')));if(!tex)continue;
    const s=g.sourceScale||(orig?1:4),at=place(a.read(4,4)|0,a.read(0x0C,4)|0,a.read(8,4)|0),scale=at.scale,fx=at.x,fy=at.y+shake,flip=!!(a.read(0x24)&128);
    gl.draw(tex,flip?fx-(tex.w/s-g.x)*scale:fx-g.x*scale,fy-(tex.h/s-g.y)*scale,tex.w*scale/s,tex.h*scale/s,{flip,add:true,filter:true,...(ix?{palette:this.additivePalettes.get(1),ramp:a.read(0x8E),fade:a.read(0x97)}:{})});
@@ -2345,11 +2666,11 @@ read:o=>a.read(o),...(globalThis.KINativeSantaOrchid?.pose(this.world,i)||global
   if(!plain)this.drawWeather(gl,view.viewport||[240,0,1440,1080],1,(view.center||0)*(view.scale||4.5));   // stretched to the backdrop width, native height
   if(!dojo&&!plain&&!globalThis.KIPerfGuard?.off('weather'))this.props?.drawWeather(gl,view.viewport||[240,0,1440,1080]);
   // KI2 880028D4 dims the completed actor/particle/weather scene at the end.
-  if(dim&&dimAll)gl.subtractRect(...(view.viewport||[0,0,1920,1080]),dim);
-  const pulse=this.world&&!silhouettes&&!this.app.reduceFlashing&&KINativeScreenEffects.pulse(this.world.sceneState);if(pulse)gl.pulseRect(...(view.viewport||[240,0,1440,1080]),pulse);
+  if(dim&&dimAll)gl.subtractRect(...tintRect,dim);
+  const pulse=this.world&&!silhouettes&&!this.app.reduceFlashing&&KINativeScreenEffects.pulse(this.world.sceneState);if(pulse)gl.pulseRect(...tintRect,pulse);
   // CPU Eyedol's defeat climax (native-eyedol-defeat-ki1.js flash: at scene tick 240 KI1 fades the palette to white, 32 steps,
   // held until the result): over his fountain of sparks the whole picture whites out as he explodes
-  const boss=this.world?.sceneState.eyedolDefeat,white=boss?.count>=240?Math.min(32,boss.count-240+1)/32:0;if(white&&!silhouettes){gl.mode(false);gl.rect(...(view.viewport||[240,0,1440,1080]),[1,1,1,white]);}
+  const boss=this.world?.sceneState.eyedolDefeat,white=boss?.count>=240?Math.min(32,boss.count-240+1)/32:0;if(white&&!silhouettes){gl.mode(false);gl.rect(...tintRect,[1,1,1,white]);}
   // Original screen window is applied after every scene layer, including actors
   // and front props. The framebuffer's scratch edge is never visible gameplay.
   if(this.stage&&!dojo&&!this.wide){const right=KINativeStage.visibleWidth(this.stage.definition);if(right<320){const [x,y,w,h]=view.viewport;gl.mode(false);gl.rect(x+w*right/320,y,w*(320-right)/320,h,[0,0,0,1]);}}
@@ -2432,7 +2753,7 @@ read:o=>a.read(o),...(globalThis.KINativeSantaOrchid?.pose(this.world,i)||global
    const owner0=this.actors[p.owner];if(!owner0||(which==='behind'&&p.owner!==owner))continue;if(((p.z|0)>(owner0.read(8,4)|0))!==(which==='behind'))continue;
    const d=this.data[p.owner],pick=this.pick[p.owner],o=this.actors[p.owner];if(!d||!pick||!o)continue;
    const f=KINativeFrames.select(d.main.get(150),((p.anim&0xFC)>>2)+1);if(!f?.file)continue;
-   const original=!!this.app.art1x,g=original?d.original.get(f.offset):f;if(!g)continue;
+   const original=!!d.art1x,g=original?d.original.get(f.offset):f;if(!g)continue;
    const ch=pick.char,dir=original?ch.costumeDir(pick.color).replace('_4x',''):ch.costumeDir(pick.color),tex=this.app.tex.get(g.asset||'arcade/'+dir+'/'+(original?g.file:g.file.replace(/\.png$/,'.webp')));if(!tex)continue;
    const artScale=g.sourceScale||(original?1:4),lift=p.y+((p.z-(o.read(8,4)|0))>>2);
    const at=view.point?place(p.x,p.y,p.z):place(p.x,lift,0),scale=at.scale,fx=at.x,fy=at.y+shake;

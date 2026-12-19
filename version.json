@@ -1,8 +1,14 @@
 {
  "product": "ki-ultimate",
- "version": "1.0.3-beta",
- "build": "20261215",
+ "version": "1.0.4-beta",
+ "build": "20261219.f0c12876",
  "channel": "beta",
- "releaseDate": "2026-12-15",
- "modApi": 1
+ "releaseDate": "2026-12-19",
+ "modApi": 1,
+ "online": {
+  "protocol": 1,
+  "minProtocol": 1,
+  "gameplayHash": "f0c128766bdded04"
+ },
+ "updater": "1.0.0"
 }

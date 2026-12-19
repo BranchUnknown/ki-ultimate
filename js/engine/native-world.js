@@ -33,7 +33,7 @@ class World {
  }
  random(){this.seed=(this.seed^(this.seed<<13))>>>0;this.seed=(this.seed^(this.seed>>>17))>>>0;this.seed=(this.seed^(this.seed<<5))>>>0;return this.seed;}
  // CHECK_KO marks a completed knockdown; zero health alone must not interrupt combos.
- movementLocked(){return !this.training&&this.actors.slice(0,2).some((a,i)=>a.read(0x8F)&&!a.read(0x54,2)&&(a.defeatedDown||this.match.knockedOut[i]));}
+ movementLocked(){return !this.training&&(this.match.phase==='intro'||this.actors.slice(0,2).some((a,i)=>a.read(0x8F)&&!a.read(0x54,2)&&(a.defeatedDown||this.match.knockedOut[i])));}
  provisionalKOLock(){return this.sceneState.koSlowMotion&&!this.sceneState.comboEndTimer&&!this.sceneState.finisher&&!this.sceneState.ringOut&&!this.sceneState.ultra&&!this.movementLocked();}
  roundTransition(){return !this.training&&(this.match.phase==='bar-break'||this.actors.slice(0,2).some(a=>!a.read(0x8F)&&!a.read(0x54,2)));}
  context(i,aura=false){
@@ -217,7 +217,7 @@ class World {
    }
   }
  }
- step(pads=[0,0]){
+ step(pads=[0,0],comboOpeners){
   if(this.match.paused||this.errors.some(Boolean))return;
   globalThis.KINativeTrainingDanger?.tick(this);
   this.refillTrainingMeter();
@@ -243,7 +243,7 @@ class World {
   if(this.sceneState.lightning){const v=--this.sceneState.lightning;if(v===0x50)this.emit([Object.freeze({kind:'sound',game:2,id:0x150A,category:'announcer'})]);}
   const attackInputMask=this.options.modifiers?.noPunch?~7:~0;
   if(this.options.modifiers?.blitzReverse)pads=pads.map(word=>(word&~0x300)|((word&0x100)<<1)|((word&0x200)>>1));
-  const samples=[],recording=this.training?this.trainers.findIndex(t=>t.recording):-1;
+  const samples=[],openerHistories=[],recording=this.training?this.trainers.findIndex(t=>t.recording):-1;
   // Bar-break READY (KI2 88004090 / KI1 88002960, while the timer is >= 20): every standing fighter closer than C000
   // (192 px) is walked backwards and buttons are ignored; farther fighters get no input (KI1 also leaves the fighter whose
   // bar broke, 8808622A, alone). Shots follow the source READY rule (timer
@@ -270,6 +270,11 @@ class World {
    this.held[i]&=attackInputMask;
    const sourceCPU=(this.training?this.trainingCPUs:this.cpus)[i],sourceWord=sourceCPU?.inputFrame===this.t?sourceCPU.inputWord:null;
    samples[i]=this.histories[i].push(this.held[i],sourceWord!==null&&(sourceWord&1023)===this.held[i]?(sourceWord>>>16)&attackInputMask:undefined);
+   if(comboOpeners?.[i]&&this.held[i]&63&&!this.cpus[i]&&recording<0){
+    const history=openerHistories[i]=new KINative.InputHistory();
+    history.push(0);
+    for(const word of comboOpeners[i])history.push(word&attackInputMask);
+   }
    if(this.actors[i].santaTeleport||this.actors[i].santaSack||globalThis.KINativeSantaOrchid?.lock(this.actors[i]))this.held[i]=0;   // Santa Jago's teleport (native-santa-teleport.js) / sack (native-santa-sack.js): he stands still, but the history keeps the real input so follow-ups buffer
   }
   if(KINativeAirCapture.advance(this,samples))return;
@@ -286,7 +291,7 @@ class World {
     if(this.actors[i].customFighter)continue;
     if(this.inputs[i].definition!==this.actors[i].definition)this.inputs[i]=new KINativeInputs(this.actors[i].definition);   // Spinal's morph
     // Ultimate KI2 humiliations (native-humiliation.js) take precedence over ordinary recognition.
-    const command=globalThis.KINativeHumiliation?.recognize(this,i,this.context(i))||KINativeAirCapture.launcher(this,i,this.held[i],samples[i].pressed)||KINativeInputControl.tick(this.actors[i],this.actors[i^1],this.inputs[i],this.histories[i],this.context(i));
+    const command=globalThis.KINativeHumiliation?.recognize(this,i,this.context(i))||KINativeAirCapture.launcher(this,i,this.held[i],samples[i].pressed)||KINativeInputControl.tick(this.actors[i],this.actors[i^1],this.inputs[i],openerHistories[i]||this.histories[i],this.context(i));
     if(command?.modernBreaker){this.match.freeze=0;this.match.deferredFreeze=0;this.pending[i]=null;this.command(i,command);}else if(command)this.pending[i]={command,frame:this.t};
    }catch(error){this.errors[i]=String(error.message||error);}
    // The hit pause skips only the FIGHTER case of each game's actor loop (KI1 FightFrame 88002038: `if (88087AEC) goto
@@ -301,6 +306,7 @@ class World {
   // (js/render/model-fighter.js timelines) follow it, so a multi-hit move's clip does not run ahead during its hit pauses.
   this.fighterT=(this.fighterT|0)+1;
   for(let i=0;i<2;i++)try{
+   if(this.match.phase==='finisher'&&this.sceneState.victory?.early&&this.sceneState.victory.started[i])continue;   // posing winner: native-victory.js early()
    const a=this.actors[i],context=this.context(i);
    KINativeArtStream.tick(a);globalThis.KINativeArtStreamKI2?.tick(a,context);KINativeStatus.tick(a,context);KINativeStatus.healthWarning?.(a);KINativeContinuations.collect(a,samples[i].pressed);
    KINativePhysics.tween(a);KINativeInputControl.advance(a,context);KINativeGuardControl.tick(a);KINativeRecovery.advance(a,this.actors[i^1],{...context,pressed:samples[i].pressed});
@@ -321,18 +327,18 @@ class World {
    const forced=continuation||KINativeGrabs.pending(a,context);
    if(!forced&&this.combatEnabled)KINativeGuardControl.update(a,this.actors[i^1],this.held[i],this.context(i));
    const captureLauncher=forced||a.customFighter?null:KINativeAirCapture.launcher(this,i,this.held[i],samples[i].pressed);
-   const tapMove=forced||a.customFighter||captureLauncher||a.santaTeleport||a.santaSack||globalThis.KINativeHumiliation?.armed(this,i,context)?0:KINativeLocomotion.tap(a,this.histories[i]);
+   const tapMove=forced||openerHistories[i]||a.customFighter||captureLauncher||a.santaTeleport||a.santaSack||globalThis.KINativeHumiliation?.armed(this,i,context)?0:KINativeLocomotion.tap(a,this.histories[i]);
    if(tapMove){
     if(this.runMove(i,tapMove)&&i<2)this.acceptedComboInput[i]={move:tapMove,kind:'normal',directions:[],held:this.held[i]&0x3C0,buttons:samples[i].pressed&63,facing:a.read(0x24)<<24>>24,air:KINativeInputControl.stance(a,this.held[i])===3};
     a.write(0xF6,2,this.t);
    }
-   else if(!forced&&!captureLauncher&&!a.customAttack){
+   else if(!forced&&!openerHistories[i]&&!captureLauncher&&!a.customAttack){
     if(!context.noJump&&!KINativeAirCapture.jumpCancel(this,i,this.held[i]))KINativeLocomotion.jump(a,this.actors[i^1],this.held[i],context);
    }
    const queued=this.pending[i];this.pending[i]=null;
    if(i<2&&this.inputs[i].definition!==a.definition)this.inputs[i]=new KINativeInputs(a.definition);   // Spinal's morph
    const teleported=!forced&&!tapMove&&!captureLauncher&&(!!globalThis.KINativeSantaTeleport?.recognize(this,i,context)||!!globalThis.KINativeSantaSack?.recognize(this,i,context)||!!globalThis.KINativeSantaOrchid?.recognize(this,i,context));   // + Santa's sack (Back + QP)
-   let command=forced||a.customFighter||tapMove||teleported?null:captureLauncher||(queued&&(queued.command.easyChain||this.t-queued.frame<=8)?queued.command:globalThis.KINativeHumiliation?.recognize(this,i,context)||KINativeInputControl.tick(a,this.actors[i^1],this.inputs[i],this.histories[i],context));
+   let command=forced||a.customFighter||tapMove||teleported?null:captureLauncher||(queued&&(queued.command.easyChain||this.t-queued.frame<=8)?queued.command:globalThis.KINativeHumiliation?.recognize(this,i,context)||KINativeInputControl.tick(a,this.actors[i^1],this.inputs[i],openerHistories[i]||this.histories[i],context));
    if(a.customFighter)KINativeCustomFighter.input(this,i,context,forced);
    if(a.santaTeleport&&command){KINativeSantaTeleport.queue(this,i,command);command=null;}   // mid-teleport: held for when it ends
    if(a.santaSack)command=null;   // holding the sack: nothing else comes out
@@ -420,7 +426,7 @@ class World {
   if(this.options.customFighters?.some(Boolean))KINativeCustomFighter.advance(this);
   if(this.combatEnabled)try{
    const cueMoves=this.options.onFighterCue?this.actors.map(actor=>actor?.customFighter?actor.customFrame?.phase?.soundAction:actor?.cueMove):null;
-   const hits=this.combat.step(this.pool,this.actors,{...this.options.modifiers,ki2SlowMo:this.options.ki2SlowMo!==false,customShots:this.customShots,screenLine:this.screenLine,trainingParry:this.training?this.trainers.findIndex(trainer=>trainer.mode==='parry'):-1,cpuSides:this.players.map(p=>!!p?.cpu),arenaKind:this.options.arenaKind,fixedLine:!!this.options.fixedLine,airCaptures:KINativeAirCapture.available(this),particles:this.particles,held:this.held,crossPlay:this.definitions[0].game!==this.definitions[1].game,sceneState:this.sceneState,grabActive:!!this.sceneState.grabOwner,noKO:!!this.sceneState.noKO||(this.training&&this.trainingOptions.refillHealth),ultra:!!this.sceneState.ultra,finisher:!!this.sceneState.finisher,forceExpiredContact:!!this.sceneState.forceContact||this.sceneState.ultra===1,cameraDirection:this.context(0).cameraDirection,count:this.t*33333,onUnsupported:(contact,error)=>{this.errors[contact.victimIndex]=String(error.message||error);}});
+   const hits=this.combat.step(this.pool,this.actors,{...this.options.modifiers,zeroHealthCombos:!!this.options.zeroHealthCombos,ki2SlowMo:this.options.ki2SlowMo!==false,customShots:this.customShots,screenLine:this.screenLine,trainingParry:this.training?this.trainers.findIndex(trainer=>trainer.mode==='parry'):-1,cpuSides:this.players.map(p=>!!p?.cpu),arenaKind:this.options.arenaKind,fixedLine:!!this.options.fixedLine,airCaptures:KINativeAirCapture.available(this),particles:this.particles,held:this.held,crossPlay:this.definitions[0].game!==this.definitions[1].game,sceneState:this.sceneState,grabActive:!!this.sceneState.grabOwner,noKO:!!this.sceneState.noKO||(this.training&&this.trainingOptions.refillHealth),ultra:!!this.sceneState.ultra,finisher:!!this.sceneState.finisher,forceExpiredContact:!!this.sceneState.forceContact||this.sceneState.ultra===1,cameraDirection:this.context(0).cameraDirection,count:this.t*33333,onUnsupported:(contact,error)=>{this.errors[contact.victimIndex]=String(error.message||error);}});
    for(const hit of hits)if(hit.sack)this.projectiles.remove(hit.contact.actorIndex);   // swallowed by Santa's sack (native-santa-sack.js)
    for(const hit of hits)if(hit.chipOnly){
     if(hit.contact.customShot){

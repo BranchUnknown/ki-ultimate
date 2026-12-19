@@ -24,6 +24,12 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 /* ---- select screen ---- */
 .sel-title { position: absolute; left: 0; right: 0; top: 52px; text-align: center; font: 600 54px "Segoe UI", sans-serif;
   letter-spacing: 3px; color: #fff; text-shadow: 0 0 18px rgba(200, 80, 255, .55); }
+.sel-rift { position: absolute; left: 50%; top: 150px; transform: translateX(-50%); z-index: 6; display: flex; flex-direction: column; align-items: center; gap: 4px;
+  padding: 10px 34px 12px; border: 1px solid #b07cff; border-radius: 4px; background: linear-gradient(90deg, #2a0b4ddd, #5a1d9cdd, #2a0b4ddd);
+  box-shadow: 0 0 22px #8e4dffaa; color: #e9d8ff; text-align: center; font-family: "Segoe UI", sans-serif; pointer-events: none; white-space: nowrap; }
+.sel-rift .tag { font: 700 18px "Segoe UI", sans-serif; letter-spacing: .3em; text-transform: uppercase; color: #c9a6ff; }
+.sel-rift .who { font: 800 34px "Segoe UI", sans-serif; letter-spacing: .06em; text-transform: uppercase; color: #fff; text-shadow: 0 0 12px #9a5cff, 0 2px 2px #000; }
+.sel-rift .how { font: 600 18px "Segoe UI", sans-serif; opacity: .85; }
 .sel-title::after { content: ""; display: block; margin: 10px auto 0; width: 760px; height: 2px;
   background: linear-gradient(90deg, transparent, #b34dff, transparent); }
 .sel-name { position: absolute; top: 590px; width: 760px; font: 900 112px Impact, "Arial Black", sans-serif; letter-spacing: 2px;
@@ -39,6 +45,9 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .sel-colors { position: absolute; top: 250px; width: 300px; padding: 8px; border-radius: 10px; background: #150f1ef0; border: 2px solid #6b3a8f;
   box-shadow: 0 0 30px #b34dff55; display: none; z-index: 3; }
 .sel-colors.open { display: block; }
+.sel-colors.open.multi { display:grid; grid-template-columns:repeat(var(--color-columns),minmax(0,1fr)); width:calc(var(--color-columns)*160px); gap:3px; }
+.sel-colors.multi > small { grid-column:1/-1; }
+.sel-colors.multi .opt { font-size:22px; padding-inline:10px; }
 .sel-colors.p1 { left: 70px; } .sel-colors.p2 { right: 70px; }
 .sel-colors .opt { font: 700 30px "Segoe UI", sans-serif; color: #cfc4dd; padding: 6px 16px; border-radius: 6px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sel-colors .opt.locked { opacity:.4; }
@@ -289,6 +298,14 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .nt-combo { min-height:46px; color:#ffe4a3; font:900 italic 38px "Segoe UI",sans-serif; text-shadow:3px 3px 0 #561d20,0 0 8px #000; }
 .nt-meter { display:flex; gap:10px; align-items:center; }
 .nt-side:nth-child(2) .nt-meter { flex-direction:row-reverse; }
+/* art source badge beside the fighter's name (native-test.js showArtSource): folder = 4X, box OG = Direct Stream, folder OG = dumps */
+.nt-artsrc { display:inline-block; vertical-align:middle; margin:0 .3em; line-height:0; }
+.nt-artsrc[hidden] { display:none; }
+.nt-artsrc svg { width:1.4em; height:1.2em; filter:drop-shadow(1px 1px 1px #000); }
+.nt-artsrc path, .nt-artsrc rect { fill:#f3cb58; stroke:#3a2a00; stroke-width:1; }
+.nt-artsrc.stream rect { fill:#1d1a12; stroke:#f3cb58; stroke-width:1.6; }
+.nt-artsrc.stream text { fill:#f3cb58; }
+.nt-artsrc text { font:900 8.5px 'Segoe UI',sans-serif; fill:#2a1d00; }
 .nt-meter > .nt-super-vector { flex:0 0 47.5%; width:47.5%; }
 .nt-rules { position:absolute; top:6px; right:0; display:flex; gap:6px; }
 .nt-side:nth-child(2) .nt-rules { right:auto; left:0; flex-direction:row-reverse; }
@@ -495,9 +512,11 @@ body:has(.nt-breaker-drill:not([hidden])) .perf { margin-top:calc(var(--dev-prom
    and the 4:3 cabinet bezel is hidden (it would cover the new side picture) */
 body.wide-view #stage { --play-area-gutter:0px; }
 body.wide-view .video-effect { left:0; right:0; }
+body.wide-view .native-test > .menu { left:0; right:0; }   /* the fight's pause / result menus darken the 16:9 sides too */
 body.wide-view .arcade-frame-backing, body.wide-view .arcade-frame-overlay { display:none; }
-.video-effect[data-mode=scanlines] { background:repeating-linear-gradient(0deg,#0005 0 2px,transparent 2px 5px); }
-.video-effect[data-mode=crt] { background-image:radial-gradient(ellipse at center,transparent 50%,#0009 100%),repeating-linear-gradient(0deg,#0004 0 2px,transparent 2px 5px),repeating-linear-gradient(90deg,#f0000010 0 1px,#00ff0010 1px 2px,#0000ff10 2px 3px); }
+/* scanline thickness / spacing / darkness: Options > Display (main.js setScanline); the fallbacks are the original look */
+.video-effect[data-mode=scanlines] { background:repeating-linear-gradient(0deg,rgb(0 0 0/calc(var(--sl-dark,.33)*100%)) 0 var(--sl-line,2px),transparent var(--sl-line,2px) var(--sl-period,5px)); }
+.video-effect[data-mode=crt] { background-image:radial-gradient(ellipse at center,transparent 50%,#0009 100%),repeating-linear-gradient(0deg,rgb(0 0 0/calc(var(--sl-dark,.33)*80%)) 0 var(--sl-line,2px),transparent var(--sl-line,2px) var(--sl-period,5px)),repeating-linear-gradient(90deg,#f0000010 0 1px,#00ff0010 1px 2px,#0000ff10 2px 3px); }
 
 /* Native fighter loading bar */
 .nt-loadbar { position:absolute; left:50%; top:46%; transform:translateX(-50%); width:min(60%,640px); z-index:7; color:#f3cb58; font:700 18px Impact,"Arial Narrow",sans-serif; letter-spacing:.06em; text-align:center; }
@@ -513,6 +532,25 @@ body.wide-view .arcade-frame-backing, body.wide-view .arcade-frame-overlay { dis
 .nt-practice .np-who { font-size:18px; letter-spacing:.12em; color:#f4c54a; }
 .nt-practice .np-name { font-size:34px; letter-spacing:.05em; }
 .nt-practice .np-input { font-size:36px; }
+.nt-practice.nt-assist-strength { left:50%; top:calc(100% + 6px); transform:translateX(-50%); width:max-content; min-height:0; padding:4px 7px; flex-direction:row; gap:8px; }
+.nt-practice.nt-assist-strength.classic-assist-strength { top:128px; pointer-events:none; z-index:4; }
+.nt-practice.nt-assist-strength[hidden] { display:none; }
+.nt-assist-strength > span { display:flex; align-items:center; gap:4px; }
+.nt-assist-strength .mi-btn { width:24px; height:24px; }
+.nt-strength-click { border:1px solid #f4c54a; border-radius:5px; padding:1px 4px; font:bold 14px/1.2 "Segoe UI",sans-serif; }
+.easy-reach-picture { position:relative; width:300px; max-width:72%; margin:10px auto; pointer-events:none; }
+.easy-reach-picture img { width:100%; display:block; }
+.easy-reach-ring { position:absolute; width:32px; height:32px; transform:translate(-50%,-50%); border:3px solid #ffd45a; border-radius:50%; box-shadow:0 0 12px #ffb02e; }
+.easy-reach-visual { display:grid; justify-items:center; align-content:center; gap:14px; min-width:0; }
+.easy-reach-picture-stage { width:440px; height:440px; display:grid; place-items:center; }
+.easy-reach-picture-stage .easy-reach-picture { width:400px; max-width:100%; margin:0; }
+.easy-reach-compass { display:grid; grid-template-columns:repeat(3,100px); grid-template-areas:". up ." "left . right" ". down ."; gap:6px; font:600 23px "Segoe UI",sans-serif; }
+.easy-reach-compass span { padding:4px; border:1px solid #695b42; border-radius:6px; color:#ece4cc; }
+.easy-reach-compass [data-direction="up"] { grid-area:up; }
+.easy-reach-compass [data-direction="left"] { grid-area:left; }
+.easy-reach-compass [data-direction="right"] { grid-area:right; }
+.easy-reach-compass [data-direction="down"] { grid-area:down; }
+.easy-reach-compass .active { color:#fff3be; border-color:#ffd45a; background:#5a4a00; box-shadow:0 0 12px #ffb02e80; }
 /* music choice hints: title (Xbox Y) and select screen (Xbox X); custom WAVs by default */
 .main-menu-music, .sel-music, .sel-options, .sel-costumes { position: absolute; z-index: 4; padding: 9px 12px; border: 1px solid #716084; border-radius: 10px; background: #21162ee6; color: #eee5f7; font: 600 22px "Segoe UI", sans-serif; line-height: 1.35; cursor: pointer; pointer-events: auto; text-align: left; }
 .main-menu-music { left: 50%; transform: translateX(-50%); bottom: 14px; width: 330px; text-align: center; }
@@ -824,6 +862,7 @@ body.wide-view .arcade-frame-backing, body.wide-view .arcade-frame-overlay { dis
 .main-menu .mm-sub .mi.disabled { opacity:.4; }
 /* Main-menu screens show no description text inline: subtitles and item descriptions open with X (MainMenu.infoText). */
 .main-menu .menu:not(.records-view) .menu-subtitle, .main-menu .menu .menu-desc { display:none; }
+.main-menu .menu.public-lobby .menu-subtitle { display:block; }
 .main-menu .mm-sub .menu-subtitle, .main-menu .mm-sub .menu-desc { text-align:left; margin:0 30px 16px 60px; font-size:20px; color:#c9bc9c; }
 .main-menu .mm-foot { position:absolute; right:30px; bottom:-78px; display:flex; gap:44px; font:italic 800 28px "Bahnschrift","Arial Narrow","Segoe UI",sans-serif; color:#ece4cc; letter-spacing:.04em; }
 .main-menu .mm-foot b { display:inline-block; width:40px; height:40px; margin-right:14px; border-radius:50%; font:700 24px/40px "Segoe UI",sans-serif; text-align:center; vertical-align:middle; font-style:normal; box-shadow:inset 0 -3px 0 rgba(0,0,0,.35), 0 0 0 2px rgba(255,255,255,.25); }
@@ -1394,6 +1433,14 @@ body.wide-view .arcade-frame-backing, body.wide-view .arcade-frame-overlay { dis
 .credits-view .mbox, .unlock-list .mbox { position:relative; }
 .unlock-list > .ui-foot { right:40px; bottom:26px; }
 .credits-view .cr-tabs .ui-foot { position:static; margin:0 0 0 14px; font-size:20px; }
+.cl-map-overlay { position:absolute; inset:0; z-index:2; display:grid; place-items:center; background:#000b; }
+.cl-map-box { width:min(62cqw,680px); padding:3cqh 4cqw; box-sizing:border-box; border:2px solid #ffd45a; border-radius:8px; background:#17131d; color:#fff; box-shadow:0 0 36px #000; text-align:center; font:600 2.6cqh/1.4 "Segoe UI",sans-serif; }
+.cl-map-box h2,.cl-map-box p { margin:0 0 1.3cqh; }
+.cl-map-box h2 { color:#ffd45a; }
+.cl-map-buttons { padding:1.6cqh; min-height:1.4em; background:#030205; border-radius:4px; font-weight:700; }
+.cl-map-actions { display:flex; justify-content:center; gap:1.4cqw; margin-top:2cqh; }
+.cl-map-actions button { padding:.6em 1em; font:inherit; cursor:pointer; }
+.cl-map-actions button:disabled { cursor:default; }
 .cl-hint .cl-btn { cursor:pointer; pointer-events:auto; } .cl-hint .cl-btn:hover { text-decoration:underline; }
 
 /* Arcade Ladders closet / Records showroom (js/ui/cabinet-stage.js): the cabinets stand where the fighter art was, and
@@ -1475,6 +1522,7 @@ body.wide-view .arcade-frame-backing, body.wide-view .arcade-frame-overlay { dis
   color: #f5f6fa;
   pointer-events: auto;
 }
+.nt-netplay[hidden] { display: none; }   /* a Rift Invasion room waits unseen behind the ladder (js/netplay/rift.js) */
 .nt-netplay a { color: #91dcff; }
 .nt-netplay output { color: #d6dce8; }
 /* Plain Stage in the classic arcade games (js/game/classic-shapes.js): KI1 breaker pips / KI2 Spinal skulls under the arcade HUD */
@@ -1619,10 +1667,100 @@ body.wide-view .arcade-frame-backing, body.wide-view .arcade-frame-overlay { dis
 @keyframes ul-ch-in { from { opacity:0; } }
 @keyframes ul-ch-flash { 50% { color:#fff; text-shadow:0 4px 0 #400,0 0 40px #ff0000; } }
 
-/* Character select, Shadow Empowered (select.js empowered()): the chosen Shadow skin's label glows purple in green lettering */
-.sel-colors .opt.empowered, .sel .empowered { color:#5dff7a !important; text-shadow:0 0 6px #b04dff,0 0 12px #8a2be2,0 0 20px #6a00ff; animation:sel-empowered 1.6s ease-in-out infinite; }
-@keyframes sel-empowered { 50% { text-shadow:0 0 9px #c77dff,0 0 18px #9d4edd,0 0 28px #7b2cbf; } }
+/* Character select, Shadow Empowered (select.js empowered()): the chosen Shadow skin's name turns red and glows */
+.sel-colors .opt.empowered, .sel .empowered { color:#ff2a2a !important; text-shadow:0 0 6px #ff0000,0 0 12px #b00000,0 0 20px #600000; animation:sel-empowered 1.6s ease-in-out infinite; }
+@keyframes sel-empowered { 50% { text-shadow:0 0 9px #ff4d4d,0 0 18px #d00000,0 0 28px #800000; } }
 @media (prefers-reduced-motion: reduce) { .sel-colors .opt.empowered, .sel .empowered { animation:none; } }
 /* Patch notes (Updates): the notes get all the room under the single Back row instead of the usual 118px info box;
    fitInfo() caps it above the Press X pill and the A / B legend, and longer notes scroll (RS, wheel, Up / Down) */
 .main-menu .mm-sub.update-notes .mbox > .video-info { height:auto; min-height:118px; white-space:pre-line; }
+
+/* Options > Controls > Guided Setup (options.js guided): the controller picture with the button for this step lit */
+.main-menu .guided-setup { position:absolute; top:0; bottom:0; left:240px; right:240px; z-index:60; background:radial-gradient(ellipse at center,#1a1208 0%,#000 75%); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:26px; color:#ece4cc; font:italic 800 30px "Bahnschrift","Arial Narrow","Segoe UI",sans-serif; text-align:center; }
+.main-menu .guided-setup.easy-reach-stages { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.3fr); align-content:center; gap:28px; padding:0 72px; }
+.main-menu .guided-setup .easy-reach-stage-menu { position:relative; inset:auto; display:block; width:100%; min-width:0; }
+.main-menu .guided-setup .easy-reach-stage-menu .mbox { width:auto; max-height:870px; min-width:0; padding:0; overflow:visible; background:none; border:0; box-shadow:none; }
+.main-menu .guided-setup .easy-reach-stage-menu .mt { font:inherit; font-size:42px; color:#f6dc8c; letter-spacing:.04em; }
+.main-menu .guided-setup .easy-reach-stage-menu .menu-subtitle { display:block; color:#c9bc9c; }
+.guided-setup .easy-reach-stage-menu .mi { background:#21172b; border:1px solid #9a7853; color:#ece4cc; font-size:26px; }
+.guided-setup .easy-reach-stage-menu .mi.on { border-color:#ffd45a; color:#f6dc8c; background:#3a2921; }
+.guided-setup .easy-reach-stage-menu .mm-pager { font-size:22px; }
+.guided-setup .gs-title { font-size:44px; letter-spacing:.06em; color:#f6dc8c; }
+.guided-setup .gs-pad { position:relative; width:620px; }
+.guided-setup .gs-pad img { width:100%; display:block; }
+.guided-setup .gs-ring { position:absolute; width:64px; height:64px; margin:-32px 0 0 -32px; border-radius:50%; border:4px solid #ffd45a; box-shadow:0 0 18px 6px #ffb02e, inset 0 0 12px #ffb02e; animation:gs-pulse 1s ease-in-out infinite alternate; }
+.guided-setup .gs-ring-glyph { position:absolute; left:100%; top:50%; transform:translate(12px,-50%); white-space:nowrap; }
+@keyframes gs-pulse { from { transform:scale(.9); opacity:.75; } to { transform:scale(1.12); opacity:1; } }
+.guided-setup .gs-what { font-size:38px; } .guided-setup .gs-what b { color:#f6dc8c; }
+.guided-setup .gs-glyph { display:inline-block; vertical-align:middle; transform:scale(1.3); margin:0 10px; }
+.guided-setup .gs-keys button { background:#21172b; border:1px solid #9a7853; color:#f7eee0; border-radius:6px; padding:8px 15px; font:600 22px "Segoe UI",sans-serif; cursor:pointer; }
+.guided-setup .gs-keys button:hover,.guided-setup .gs-keys button:focus-visible { border-color:#ffd45a; }
+.guided-setup .gs-now { font:400 26px "Segoe UI",sans-serif; color:#c9bc9c; }
+.guided-setup .gs-note { min-height:34px; font:600 26px "Segoe UI",sans-serif; color:#ff8a6a; }
+.guided-setup .gs-keys { display:flex; gap:60px; font-size:24px; color:#c9bc9c; }
+
+/* The Vault's unlock counts (unlock-counts.js, mainmenu.js unlockCounts): "Unlocked X / Y" with a bar under the title,
+   X / Y on group rows, and the breakdown card Y swaps in for the fighter and dossier (.show-unlocks) */
+.main-menu .uc-head { display:flex; align-items:center; gap:12px; margin:-6px 0 14px; font:600 22px "Bahnschrift","Arial Narrow","Segoe UI",sans-serif; letter-spacing:.06em; color:#c9bc9c; }
+.main-menu .uc-head .uc-num { color:#f6dc8c; }
+.main-menu .uc-bar { display:inline-block; position:relative; width:150px; height:10px; border:1px solid rgba(246,220,140,.55); padding:2px; vertical-align:middle; flex:none; }
+.main-menu .uc-bar i { display:block; height:100%; background:repeating-linear-gradient(90deg,#f6dc8c 0 6px,transparent 6px 8px); box-shadow:0 0 6px rgba(246,220,140,.6); }
+.main-menu .uc-head .uc-key { margin-left:auto; display:flex; align-items:center; gap:6px; background:none; border:0; color:inherit; font:inherit; cursor:pointer; pointer-events:auto; }
+.main-menu .uc-row-count { margin-left:.6em; font-size:.62em; letter-spacing:.04em; color:#c9bc9c; opacity:.85; vertical-align:middle; }
+.main-menu .uc-row-count.done { color:#8dffb0; }
+.main-menu .mm-sub .mm-unlocks { display:none; position:absolute; left:84px; top:130px; width:560px; box-sizing:border-box; padding:12px 18px 16px; z-index:34;
+  border:1px solid rgba(246,220,140,.5); border-left:4px solid #f6dc8c; color:#f1e6c8;
+  background:repeating-linear-gradient(0deg,rgba(246,220,140,.05) 0 1px,transparent 1px 4px),linear-gradient(180deg,rgba(34,26,10,.92),rgba(18,13,6,.86));
+  box-shadow:0 0 18px rgba(246,220,140,.22); font:600 19px/1.3 "Bahnschrift","Arial Narrow","Segoe UI",sans-serif; letter-spacing:.04em; }
+.main-menu .mm-sub.show-unlocks .mm-unlocks { display:block; }
+.main-menu .mm-sub.show-unlocks .mm-art > :not(.mm-unlocks) { visibility:hidden; }
+.main-menu .mm-unlocks .uc-k { font:13px "Consolas","Lucida Console",monospace; letter-spacing:.14em; opacity:.75; }
+.main-menu .mm-unlocks .uc-title { font:italic 800 34px/1.1 "Bahnschrift","Arial Narrow","Segoe UI",sans-serif; letter-spacing:.06em; color:#fff3d0; margin:2px 0 6px; text-transform:uppercase; }
+.main-menu .mm-unlocks .uc-total { display:flex; align-items:center; gap:10px; margin-bottom:10px; color:#f6dc8c; }
+.main-menu .mm-unlocks .uc-row { display:grid; grid-template-columns:1fr 92px 150px; align-items:center; gap:10px; padding:3px 0; }
+.main-menu .mm-unlocks .uc-row.d1 { padding-left:22px; font-size:16px; opacity:.85; }
+.main-menu .mm-unlocks .uc-row .uc-num { text-align:right; }
+.main-menu .mm-unlocks .uc-row.done .uc-num { color:#8dffb0; }
+.main-menu .menu-marquee .mi > .uc-row-count { position:absolute; right:64px; top:50%; transform:translateY(-50%); margin:0; }
+.main-menu .menu-marquee .mi:has(> .uc-row-count) > .mq { margin-right:110px; }
+
+/* Select screen: the player's default outfit (preferred-colors.js). A glowing dot beside the saved colour, a flash when
+   it is set, and the LB + RB hint under the colour list. */
+.sel-colors .opt { position:relative; }
+.sel-colors .opt.pref::before { content:''; position:absolute; left:6px; top:50%; width:10px; height:10px; margin-top:-5px; border-radius:50%;
+  background:#ffd76a; box-shadow:0 0 8px #ffd76a, 0 0 16px #ff9d2a; animation:pref-glow 1.6s ease-in-out infinite alternate; }
+@keyframes pref-glow { from { opacity:.55; } to { opacity:1; } }
+.sel-colors .opt.pref-set { animation:pref-set .5s ease-out; }
+@keyframes pref-set { from { box-shadow:0 0 0 3px #ffd76a, 0 0 24px #ffd76a; } to { box-shadow:none; } }
+.sel-colors .pref-hint { display:block; padding:4px 8px 2px; font:600 17px/1.3 'Segoe UI',sans-serif; text-align:center; color:#b9a8cf; white-space:normal; }
+
+/* Online Matches > Leaderboards (js/ui/leaderboards.js): the kiultimate.com boards in the game */
+.lb-screen { position:absolute; left:240px; width:1440px; top:262px; bottom:20px; z-index:30; padding:0 72px; box-sizing:border-box; color:#e9d8ff; font-family:var(--menu-font,system-ui),sans-serif; }
+.lb-screen .lb-title { font:900 40px Impact,"Arial Black",sans-serif; letter-spacing:.08em; color:#f4c15a; text-shadow:0 0 18px #b34dff,0 3px 0 #000; text-align:center; margin-bottom:12px; }
+.lb-screen .lb-tabs { display:flex; align-items:center; justify-content:center; gap:6px; flex-wrap:nowrap; }
+.lb-screen .lb-tabs i { font:700 12px system-ui,sans-serif; font-style:normal; letter-spacing:.1em; text-transform:uppercase; color:#8f7bb0; margin:0 2px 0 10px; white-space:nowrap; }
+.lb-screen .lb-tabs b { padding:7px 12px; white-space:nowrap; border:1px solid #6a3fb0; background:#1a0830; font:700 15px system-ui,sans-serif; letter-spacing:.04em; text-transform:uppercase; color:#b9a3dd; cursor:pointer; }
+.lb-screen .lb-tabs b.on { background:linear-gradient(#5a1d9c,#2a0b4d); border-color:#c9a6ff; color:#fff; box-shadow:0 0 14px #8e4dff88; }
+.lb-screen .lb-tabs .key { margin:0 8px; }
+.lb-screen .lb-filters { display:flex; justify-content:center; gap:12px; margin-top:14px; font:600 17px system-ui,sans-serif; color:#cbb7ee; }
+.lb-screen .lb-filters span { padding:5px 14px; border:1px solid #4a2a7a; border-radius:3px; background:#12051f; display:inline-flex; align-items:center; gap:8px; }
+.lb-screen .lb-filters span[data-f] { cursor:pointer; }
+.lb-screen .lb-filters span.me { border-color:#c9a6ff; }
+.lb-screen .lb-filters em { font-style:normal; color:#fff; }
+.lb-screen .lb-about { margin:14px 0 6px 6px; font:700 15px system-ui,sans-serif; letter-spacing:.08em; color:#9a83c4; }
+.lb-screen .lb-row { display:grid; grid-template-columns:80px 46px 1fr 220px 190px 150px 110px; align-items:center; height:42px; padding:0 12px; border-bottom:1px solid #2a1546; font:600 20px system-ui,sans-serif; }
+.lb-screen .lb-row.lb-head { height:30px; font:700 13px system-ui,sans-serif; letter-spacing:.12em; text-transform:uppercase; color:#8f7bb0; border-bottom:1px solid #5a3a8a; }
+.lb-screen .lb-row .rank { font:800 23px system-ui,sans-serif; color:#fff; }
+.lb-screen .lb-row.top .rank { color:#f4c15a; }
+.lb-screen .lb-row.me { background:linear-gradient(90deg,#5a1d9c99,#2a0b4d55); outline:1px solid #c9a6ff; box-shadow:0 0 18px #8e4dff66; }
+.lb-screen .lb-row .name { color:#fff; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.lb-screen .lb-row .v { text-align:right; padding-right:26px; font-weight:800; color:#fff; }
+.lb-screen .lb-row .v small { font:600 14px system-ui,sans-serif; color:#b9a3dd; }
+.lb-screen .lb-row .sh svg { display:block; }
+.lb-screen .lb-row .ver { font:700 12px system-ui,sans-serif; letter-spacing:.1em; text-transform:uppercase; }
+.lb-screen .lb-row .ver.ok { color:#7de3a6; } .lb-screen .lb-row .ver.self { color:#c79a6a; }
+.lb-screen .lb-row .date { color:#9a83c4; font-size:16px; }
+.lb-screen .lb-gap { height:22px; text-align:center; color:#5a3a8a; font:700 15px system-ui,sans-serif; letter-spacing:.4em; }
+.lb-screen .lb-empty, .lb-screen .lb-status { text-align:center; margin-top:26px; font:600 19px system-ui,sans-serif; color:#cbb7ee; }
+.lb-screen .lb-status:empty { display:none; }
+.lb-screen .lb-more { text-align:right; margin-top:8px; font:600 15px system-ui,sans-serif; color:#8f7bb0; }

@@ -9,6 +9,7 @@
  // Source moves observed spawning projectiles by the projectile-pass probes.
  const projectiles={"1:1":[33,43,44,65],"1:4":[35,36,37,42,58,60,65],"1:5":[39,40,41,67],"1:6":[51,57,58,59,62,71,88,106],"1:7":[43,44,45,58,64],"1:8":[24,25,26],"1:9":[49,50,51,54,85,88],"1:10":[37,54,55,57,86,96],"1:11":[11,26,27,32],"2:1":[33,43,44,81],"2:3":[67,125],"2:5":[33,43,44,54],"2:6":[51,52,57,58,59,80,97,119,127],"2:7":[33,61,65,68,82],"2:9":[33,43,44,97],"2:11":[33]};
  // Choices verified against a close standing dummy with the original move scripts.
+ const simpleOpeners={1:{1:50,2:40,4:76,6:75,7:47,8:30,9:47,10:23,11:10},2:{2:40,3:65,7:48,9:46,10:50}};
  const LONG_ROUTES={'1:1':[9,14],'1:9':[11,31],'2:1':[1,9]};
  const DEFAULT_DRILL=Object.freeze({action:'stand',block:'guard',attack:'combo',normal:16,style:'heavy',hits:8});
  const hasPreset=d=>!!presets[d.game]?.has(d.type);
@@ -76,6 +77,7 @@
     const rank=m=>m===preferred?0:m>=8?1:2;entries.sort((a,b)=>rank(a.mask)-rank(b.mask));
    }
    let best=null;
+   const choices=context.choosePlan?new Map():null;
    for(const entry of entries){
     if(bridge&&!(entry.mask&bridge.mask))continue;
     if(entry.release)continue;
@@ -85,7 +87,7 @@
      if(context.practiceExclude?.includes(motion.move))continue;
      if(motion.unavailable||motion.steps.some(s=>s.op===0xE9||s.op===0xEF||s.op===0xF0||s.op===0xF2))continue;
      const isBreaker=motion.steps.some(s=>s.op===0xE8),isCombo=motion.steps.some(s=>[0xE2,0xE3,0xE6,0xEE].includes(s.op));
-     if(isBreaker!==breaker||(!breaker&&isCombo!==combo))continue;
+     if(isBreaker!==breaker||(!breaker&&isCombo!==combo&&!(combo&&(context.want==='manual'||context.allowSpecialLinker&&allowed&&cancel<128))))continue;
      if(motion.steps.some(s=>s.op===0xF5))continue;
      const direction=motion.steps.some(s=>(s.op>0&&s.op<0x40)||s.op===0xE1);
      if(!breaker&&!combo){
@@ -100,10 +102,19 @@
      const gates={...context,alternateMove:0};let valid=true;
      for(const step of motion.steps)if(step.op>=0xE0&&step.op!==0xE1&&!KINativeInputConditions.test(clone,other,step,gates)){valid=false;break;}
      if(!valid)continue;
-     const pads=compile(actor.definition,entry,motion,(actor.read(0x24)<<24)>>24);if(pads){const plan={pads,move:gates.moveOverride===undefined?motion.move:gates.moveOverride};if(!context.planScore)return plan;const score=context.planScore(entry,motion,pads);if(!best||score>best.score)best={plan,score};}
+     const pads=(context.compile||compile)(actor.definition,entry,motion,(actor.read(0x24)<<24)>>24);
+     if(!pads)continue;
+     const plan={pads,move:gates.moveOverride===undefined?motion.move:gates.moveOverride};
+     if(context.acceptPlan&&!context.acceptPlan(plan))continue;
+     if(!choices&&!context.planScore)return plan;
+     const score=context.planScore?.(entry,motion,pads)??0;
+     if(choices){
+      const previous=choices.get(plan.move);
+      if(!previous||score>previous.score)choices.set(plan.move,{plan,score});
+     }else if(!best||score>best.score)best={plan,score};
     }
    }
-   return best?.plan||null;
+   return choices?context.choosePlan([...choices.values()]):best?.plan||null;
   }
   attack(actor,opponent,context,delta){
    const {attack,normal,style,hits}=this.drill;
@@ -208,5 +219,117 @@
    return 0;
   }
  }
- globalThis.KINativeTraining=Object.freeze({Opponent,compile,hasPreset,DEFAULT_DRILL,MODES:Object.freeze(MODES)});
+ // Easy Reach 2 chord moves, by source move id (matched against the SNES-port move lists): teleports, and reflects /
+ // absorbs. Projectiles come from the projectile table above. The first listed id that can start now is used; for a
+ // projectile the one nearest the chosen strength.
+ const EASY_REACH_MOVES={
+  teleport:{'1:3':[45,46,49,42,43,44],'1:5':[57,55,54],'1:6':[44,46,47,48,49,50],'1:7':[42],'2:3':[42,71,45],'2:5':[39],'2:6':[44,46,47,48,49,50]},
+  reflect:{'1:3':[54],'1:6':[38,55,56],'2:3':[54],'2:6':[7]},
+ };
+ function easyReachMove(definition,inputs,kind,{actor,opponent,context={},strength=2,usable}={}){
+  const ids=(kind==='projectile'?projectiles:EASY_REACH_MOVES[kind]||{})[definition.game+':'+definition.type];
+  if(!ids?.length)return null;
+  const strengthOf=mask=>mask&36?2:mask&18?1:0;let best=null;
+  for(const stance of [0,2])for(const entry of inputs.list(stance)){
+   if(entry.release)continue;
+   for(const motion of entry.motions){
+    const rank=ids.indexOf(motion.move);
+    if(rank<0||motion.unavailable||!motion.steps.some(s=>s.op>0&&s.op<0x40)||motion.steps.some(s=>[0xE2,0xE3,0xE6,0xE8,0xE9].includes(s.op)))continue;
+    if(usable&&!usable(entry,motion))continue;
+    if(actor){
+     const clone=new KINative.Actor(actor.definition),other=new KINative.Actor(opponent.definition);
+     new Uint8Array(clone.fields.buffer).set(new Uint8Array(actor.fields.buffer));new Uint8Array(other.fields.buffer).set(new Uint8Array(opponent.fields.buffer));
+     if(!motion.steps.every(s=>s.op<0xE0||s.op===0xE1||KINativeInputConditions.test(clone,other,s,{...context,alternateMove:0})))continue;
+    }
+    const score=(kind==='projectile'?Math.abs(strengthOf(entry.mask)-strength)*64:0)+rank*2+(stance?1:0);
+    if(!best||score<best.score)best={entry,motion,score};
+   }
+  }
+  return best&&{entry:best.entry,motion:best.motion};
+ }
+ // Easy Reach 2 combo parts: X an auto-double (E3), B an ender (a special whose E2 step needs a fresh combo state, second
+ // value 0: Jago's Endokuken, Tiger Fury and Wind Kick in both games), Y a linker (any other special the move's cancel
+ // list takes: KI1's E2 linkers such as Laser Sword, and KI2's, which carry no E2 step)
+ function easyReachPart(motion,part){
+  const double=motion.steps.some(s=>s.op===0xE3);
+  if(part==='double')return double;
+  if(part==='manual')return motion.move>0&&motion.steps.every(step=>step.op===0xE0);
+  if(double||!motion.steps.some(s=>s.op>0&&s.op<0x40))return false;
+  const ender=motion.steps.some(s=>s.op===0xE2&&s.max===0);
+  return part==='ender'?ender:!ender;
+ }
+ const attackOrder=[1,8,2,16,4,32];
+ const tapSources=new WeakMap();
+ function tapOpener(inputs,air,actor,opponent){
+  if(!tapSources.has(inputs)){
+   const moves=new Set();
+   for(const stance of [0,2])for(const entry of inputs.list(stance))for(const motion of entry.motions)
+    if(!entry.release&&!entry.hold&&!motion.unavailable)for(const step of motion.steps)if(step.op===0xE3){
+     if(step.min)moves.add(step.min);if(step.max)moves.add(step.max);
+    }
+   tapSources.set(inputs,moves);
+  }
+  const moves=tapSources.get(inputs),entries=inputs.list(air?3:0);
+  for(const mask of attackOrder){
+   const motion=entries.filter(e=>e.mask===mask&&!e.release&&!e.hold).flatMap(e=>e.motions).find(m=>!m.unavailable&&
+    m.steps.every(step=>step.op===0xE0&&KINativeInputConditions.test(actor,opponent,step)));
+   if(motion&&moves.has(motion.move))return mask;
+  }
+  return air?1:0;
+ }
+ function startTaps(state,now,queue){
+  const requests=state.restart?state.requests.slice(1):[];
+  Object.assign(state,{queue,combo:1,contact:false,hits:0,deadline:now+130,tap:true,tapMode:true,requests,want:null,restart:false,idle:0});
+ }
+ function requestTap(state,pressed,now){
+  const B=KIInput.BTN,kind=pressed&B.SimpleTapCombo?'advance':pressed&B.SimplePunchSpecial?'linker':'ender';
+  const requests=state.requests||=[];
+  if(kind!=='advance'){
+   // A deliberate linker/ender choice replaces an older one the fighter
+   // could not take. Keep the independently buffered X taps.
+   for(let i=requests.length-1;i>=0;i--)if(requests[i]!=='advance')requests.splice(i,1);
+  }
+  if(requests.length<6)requests.push(kind);
+  state.deadline=now+130;
+ }
+ function tapFollowup(state,now,hits,makePlan){
+  const requests=state.requests;
+  if(!requests?.length)return;
+  const first=requests[0];
+  const choices=first!=='advance'&&requests[1]==='advance'?[first,'advance']:[first];
+  for(const [index,request] of choices.entries()){
+   const parts=request==='advance'?(state.combo===2?['ender','linker','double','manual']:['double','linker','ender']):
+    request==='linker'?(state.combo===2?['linker','manual','double']:['linker','double','manual']):['ender'];
+   for(const part of parts){
+    const plan=makePlan(part,request);
+    if(!plan)continue;
+    if(request==='linker')state.lastMediumMove=plan.move;
+    requests.splice(0,index+1);
+    state.hits=hits;state.deadline=now+130;state.want=null;
+    state.combo=part==='ender'||part==='manual'?0:part==='double'?2:3;
+    return plan;
+   }
+  }
+ }
+ // A deliberate Y uses Medium punch/kick follow-ups, while B favours Fierce
+ // punch/kick enders. X's automatic route retains the original scoring.
+ function tapPlanOptions(part,request,state,usable,acceptPlan,random=Math.random){
+  const medium=request==='linker',heavy=request==='ender';
+  const chosenStrength=(entry,mask)=>!!(entry.mask&mask)&&!(entry.mask&~mask);
+  return {
+   want:part,allowSpecialLinker:medium&&part==='linker',
+   motionFilter:(entry,motion)=>!entry.hold&&usable(entry,motion)&&easyReachPart(motion,part)&&
+    (!medium||chosenStrength(entry,18)),
+   planScore:(entry,motion)=>motion.steps.filter(step=>step.op>0&&step.op<0x40).length+
+    (heavy&&chosenStrength(entry,36)?256:0),
+   acceptPlan:request==='advance'?undefined:acceptPlan,
+   choosePlan:medium?plans=>{
+    if(!plans.length)return null;
+    const different=plans.filter(({plan})=>plan.move!==state.lastMediumMove);
+    const pool=different.length?different:plans;
+    return pool.length===1?pool[0].plan:pool[Math.floor(random()*pool.length)].plan;
+   }:undefined,
+  };
+ }
+ globalThis.KINativeTraining=Object.freeze({Opponent,compile,hasPreset,easyReachMove,easyReachPart,tapOpener,startTaps,requestTap,tapFollowup,tapPlanOptions,DEFAULT_DRILL,simpleOpeners,MODES:Object.freeze(MODES)});
 })();

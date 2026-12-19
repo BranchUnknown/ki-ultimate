@@ -23,11 +23,14 @@ const MATRIX={
 const SHAKE=[[1,'Full'],[.5,'Reduced'],[0,'Off']];
 const PANNING=[['normal','Normal'],['wide','Wide'],['off','Off']];
 const SIDE_CALLS=[['off','Off'],['p1','Player 1'],['p2','Player 2']];
-const SILHOUETTES=[['cyan','Cyan',[.2,.9,1,1]],['yellow','Yellow',[1,.9,.15,1]],['white','White',[1,1,1,1]],['pink','Pink',[1,.4,.8,1]],['green','Green',[.35,1,.35,1]]];
+// 'custom': the player's own color from the color wheel (color-wheel.js), saved as kiu.silhouetteCustom0 / 1 ('#rrggbb')
+const SILHOUETTES=[['cyan','Cyan',[.2,.9,1,1]],['yellow','Yellow',[1,.9,.15,1]],['white','White',[1,1,1,1]],['pink','Pink',[1,.4,.8,1]],['green','Green',[.35,1,.35,1]],['custom','Custom',null]];
+const hexRGBA=hex=>{const m=/^#([0-9a-f]{6})$/i.exec(hex||'');if(!m)return null;const n=parseInt(m[1],16);return [(n>>16&255)/255,(n>>8&255)/255,(n&255)/255,1];};
 const VOLUMES=[[0,'Off'],[.33,'Low'],[.66,'Medium'],[1,'High']];
 const SHAPES=[['off','Off'],['overlay','Overlay'],['blocks','Blocks']];
 // [value, label] steps; READY is ~1190 of the 1440-wide fight picture at Normal, so callouts stop at 120% (wider is cut off)
 const sizes=list=>list.map(v=>[v,v===1?'Normal':Math.round(v*100)+'%']);
+const GAME_SPEEDS=[.5,.6,.7,.8,.9,1];
 const CLOCK_SIZES=sizes([.5,.6,.7,.8,.9,1,1.1,1.25,1.5]),CALLOUT_SIZES=sizes([.5,.6,.7,.75,.8,.9,1,1.1,1.2]);
 const hudSize=(list,key,fallback)=>{const v=load(key,fallback);return list.some(p=>p[0]===v)?v:fallback;};
 const load=(k,d)=>{try{const v=localStorage.getItem(k);return v===null?d:JSON.parse(v);}catch{return d;}};
@@ -45,15 +48,23 @@ function ensureFilters(){if(typeof document==='undefined'||document.getElementBy
 // the HUD size settings as CSS custom properties for #stage
 function hudVars(){return {'--hud-clock-size':String(state.hudClock),'--hud-callout-size':String(state.hudCallouts)};}
 function applyHud(){const stage=typeof document!=='undefined'&&document.getElementById('stage');if(!stage)return;stage.classList.toggle('hud-hivis',state.hudHiVis);for(const [k,v] of Object.entries(hudVars()))stage.style.setProperty(k,v);}
-const api={COLORBLIND,SHAKE,PANNING,SIDE_CALLS,SHAPES,SILHOUETTES,VOLUMES,CLOCK_SIZES,CALLOUT_SIZES,
+const api={GAME_SPEEDS,COLORBLIND,SHAKE,PANNING,SIDE_CALLS,SHAPES,SILHOUETTES,VOLUMES,CLOCK_SIZES,CALLOUT_SIZES,
  get silhouettes(){return state.silhouettes??=load('kiu.silhouettes',false)===true;},
  setSilhouettes(v){state.silhouettes=!!v;save('kiu.silhouettes',state.silhouettes);},
- silhouetteColor(side){const fallback=SILHOUETTES[side];const id=state['silhouette'+side]??=load('kiu.silhouette'+side,fallback[0]);return SILHOUETTES.find(c=>c[0]===id)||fallback;},
+ silhouetteColor(side){const fallback=SILHOUETTES[side];const id=state['silhouette'+side]??=load('kiu.silhouette'+side,fallback[0]);
+  if(id==='custom'){const rgba=hexRGBA(this.silhouetteCustom(side));return rgba?['custom','Custom',rgba]:fallback;}
+  return SILHOUETTES.find(c=>c[0]===id)||fallback;},
  setSilhouetteColor(side,id){if(!SILHOUETTES.some(c=>c[0]===id))return;state['silhouette'+side]=id;save('kiu.silhouette'+side,id);},
+ // the color wheel's color for a side ('#rrggbb'; until one is picked, the side's own preset)
+ silhouetteCustom(side){const v=state['silhouetteCustom'+side]??=load('kiu.silhouetteCustom'+side,null);if(hexRGBA(v))return v;
+  return '#'+SILHOUETTES[side][2].slice(0,3).map(x=>Math.round(x*255).toString(16).padStart(2,'0')).join('');},
+ setSilhouetteCustom(side,hex){if(!hexRGBA(hex))return;state['silhouetteCustom'+side]=hex.toLowerCase();save('kiu.silhouetteCustom'+side,state['silhouetteCustom'+side]);this.setSilhouetteColor(side,'custom');},
  get proximity(){const v=state.proximity??=load('kiu.proximity',0);return VOLUMES.some(x=>x[0]===v)?v:0;},
  setProximity(v){state.proximity=v;save('kiu.proximity',v);},
  cueVolume(cue){const v=state[cue]??=load('kiu.cue.'+cue,0);return VOLUMES.some(x=>x[0]===v)?v:0;},
  setCueVolume(cue,v){if(!VOLUMES.some(x=>x[0]===v))return;state[cue]=v;save('kiu.cue.'+cue,v);},
+ get gameSpeed(){const v=state.gameSpeed??=load('kiu.gameSpeed',1);return GAME_SPEEDS.includes(v)?v:1;},
+ setGameSpeed(v){if(!GAME_SPEEDS.includes(v))return;state.gameSpeed=v;save('kiu.gameSpeed',v);},
  get simpleSpecials(){return state.simpleSpecials??=load('kiu.simpleSpecials',false)===true;},
  setSimpleSpecials(v){state.simpleSpecials=!!v;save('kiu.simpleSpecials',state.simpleSpecials);},
  get simpleCombat(){const v=state.simpleCombat??=load('kiu.simpleCombat',0);return [0,1,2,3].includes(v)?v:0;},

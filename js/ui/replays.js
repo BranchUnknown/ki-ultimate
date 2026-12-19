@@ -21,8 +21,16 @@
  // ---- storage ----
  function open() {
   return new Promise((resolve, reject) => {
-   const r = indexedDB.open(DB, 1);
-   r.onupgradeneeded = () => r.result.createObjectStore(STORE, { keyPath: 'id' });
+   const r = indexedDB.open(DB, 2);
+   // v2: date and keep indexes, so the cleanup after each match finds what to remove without loading any replay's
+   // frames. keep is stored as 1 or left out (a key index skips records without it); v1 stored true / false.
+   r.onupgradeneeded = e => {
+    const store = e.oldVersion < 1 ? r.result.createObjectStore(STORE, { keyPath: 'id' }) : r.transaction.objectStore(STORE);
+    if (!store.indexNames.contains('date')) store.createIndex('date', 'date');
+    if (!store.indexNames.contains('keep')) store.createIndex('keep', 'keep');
+    if (e.oldVersion >= 1) store.openCursor().onsuccess = ev => { const c = ev.target.result; if (!c) return; const v = c.value;
+     if (v.keep !== 1 && 'keep' in v) { if (v.keep) v.keep = 1; else delete v.keep; c.update(v); } c.continue(); };
+   };
    r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error);
   });
  }
@@ -40,8 +48,15 @@
  const remove = id => run('readwrite', s => s.delete(id));
  async function save(replay) {
   await run('readwrite', s => s.put(replay));
-  const all = await list(); let kept = 0;   // newest first
-  for (const r of all) { if (r.keep) continue; if (++kept > KEEP) await remove(r.id); }
+  // drop the unsaved replays past the newest KEEP. Only ids are read (the saved ones from the keep index, the rest
+  // newest first from the date index), so no replay's frames are loaded.
+  await run('readwrite', s => {
+   const saved = s.index('keep').getAllKeys();
+   saved.onsuccess = () => {
+    const keep = new Set(saved.result); let kept = 0; const req = s.index('date').openKeyCursor(null, 'prev');
+    req.onsuccess = () => { const c = req.result; if (!c) return; if (!keep.has(c.primaryKey) && ++kept > KEEP) s.delete(c.primaryKey); c.continue(); };
+   };
+  });
  }
 
  // ---- recording (called by the fight screen) ----
@@ -64,7 +79,7 @@
    mode: modeOf(s), pick, nativeStage: (modeOf(s) === 'sparring' ? s.stageId || s.pick.nativeStage : s.pick.nativeStage) ?? null, stageName: s.stage?.definition?.name || s.stageId || null,
    names: s.pick.map(p => p.char?.name || p.char?.id || '?'),
    modifiers, blitz: (s.blitzCodes || []).map(c => c.id),
-   flags: { airCaptures: !!s.app.airCaptures, balancedDanger: s.app.balancedDanger !== false, ki2SlowMo: s.app.ki2SlowMo !== false, ringOuts: s.app.ringOuts !== false, cpuDifficulty: s.app.cpuDifficulty },
+   flags: { airCaptures: !!s.app.airCaptures, zeroHealthCombos: !!s.app.zeroHealthCombos, balancedDanger: s.app.balancedDanger !== false, ki2SlowMo: s.app.ki2SlowMo !== false, ringOuts: s.app.ringOuts !== false, cpuDifficulty: s.app.cpuDifficulty },
    // Survival: the health and bar carried over from the last fight (ultimate-ladder.js carryHealth), put back on playback
    carry: (() => { const run = s.ladderMatch && s.app.ladderRun; return run?.survival && run.health ? { bar: run.health.bar | 0, hp: run.health.hp | 0 } : null; })(),
    projectilePass: (() => { try { return localStorage.getItem('kiu.projectilePass') === '1'; } catch { return false; } })(),
@@ -72,7 +87,7 @@
  }
  // one engine frame about to run: pads (the screen's two controller words), held (the engine's button bits), flags
  // (1 = the winner skipped the finisher hold this frame)
- function record(s, pads, held, flags) {
+ function record(s, pads, held, flags, comboOpeners) {
   if (!recordable(s)) return;
   const w = s.world; if (w.training) return;
   let r = s.replayRecording;
@@ -80,7 +95,8 @@
   if (!r) { if (w.t !== 0) return; r = s.replayRecording = { setup: setupOf(s), startHash: digest(w), frames: [], count: 0, lastT: 0, last: null, checks: {} }; }
   if (r.count % 600 === 0) r.checks[r.count] = digest(w);   // a checkpoint every 10 s: where a replay that drifts first differs
   const k = [pads[0] >>> 0, pads[1] >>> 0, held[0] | 0, held[1] | 0, flags | 0], l = r.last;
-  if (l && l[1] === k[0] && l[2] === k[1] && l[3] === k[2] && l[4] === k[3] && l[5] === k[4]) l[0]++;
+  if (comboOpeners) k.push(comboOpeners);
+  if (!comboOpeners && l?.length === 6 && l[1] === k[0] && l[2] === k[1] && l[3] === k[2] && l[4] === k[3] && l[5] === k[4]) l[0]++;
   else { r.last = [1, ...k]; r.frames.push(r.last); }
   r.count++; r.lastT = w.t;
  }
@@ -106,7 +122,7 @@
  class Player {
   constructor(replay) { this.r = replay; this.k = 0; this.run = 0; this.i = 0; this.ended = false; this.checked = false; this.prevLive = 0; this.paused = false; this.speedIndex = 2; }
   get speed() { return SPEEDS[this.speedIndex]; }
-  peek() { const f = this.r.frames[this.k]; return f ? { pads: [f[1], f[2]], held: [f[3], f[4]], flags: f[5] } : null; }
+  peek() { const f = this.r.frames[this.k]; return f ? { pads: [f[1], f[2]], held: [f[3], f[4]], flags: f[5], comboOpeners: f[6] } : null; }
   advance() { if (++this.run >= this.r.frames[this.k][0]) { this.k++; this.run = 0; } this.i++; }
  }
  const t = s => globalThis.KILang?.t ? KILang.t(s) : s;
@@ -171,10 +187,10 @@
   if (missing.length) throw Error(t('This replay needs fighters that are not installed:') + ' ' + missing.join(', '));
   pick.nativeStage = replay.setup.nativeStage; pick.replay = true; pick.seed = replay.setup.seed;
   // the recording's gameplay settings, for this replay only
-  const f = replay.setup.flags || {}, saved = { airCaptures: app.airCaptures, balancedDanger: app.balancedDanger, ki2SlowMo: app.ki2SlowMo, ringOuts: app.ringOuts, cpuDifficulty: app.cpuDifficulty, mode: app.mode, versusEngine: app.versusEngine, nativeTesting: app.nativeTesting, classicGame: app.classicGame };
+  const f = replay.setup.flags || {}, saved = { airCaptures: app.airCaptures, zeroHealthCombos: app.zeroHealthCombos, balancedDanger: app.balancedDanger, ki2SlowMo: app.ki2SlowMo, ringOuts: app.ringOuts, cpuDifficulty: app.cpuDifficulty, mode: app.mode, versusEngine: app.versusEngine, nativeTesting: app.nativeTesting, classicGame: app.classicGame };
   let pass = null; try { pass = localStorage.getItem('kiu.projectilePass'); } catch {}
   const restore = () => { Object.assign(app, saved); try { if (pass === null) localStorage.removeItem('kiu.projectilePass'); else localStorage.setItem('kiu.projectilePass', pass); } catch {} };
-  Object.assign(app, { airCaptures: f.airCaptures, balancedDanger: f.balancedDanger, ki2SlowMo: f.ki2SlowMo, ringOuts: f.ringOuts, cpuDifficulty: f.cpuDifficulty, mode: 'versus', versusEngine: 'ultimate', nativeTesting: true, classicGame: null });
+  Object.assign(app, { airCaptures: f.airCaptures, zeroHealthCombos: !!f.zeroHealthCombos, balancedDanger: f.balancedDanger, ki2SlowMo: f.ki2SlowMo, ringOuts: f.ringOuts, cpuDifficulty: f.cpuDifficulty, mode: 'versus', versusEngine: 'ultimate', nativeTesting: true, classicGame: null });
   try { if (replay.setup.projectilePass) localStorage.setItem('kiu.projectilePass', '1'); else localStorage.removeItem('kiu.projectilePass'); } catch {}
   app.sfxStop?.(); app.menuMusic = 0;
   const screen = app.screen = new KINativeTest(app, pick);
@@ -220,7 +236,10 @@
   if (!Array.isArray(o.frames) || !o.frames.length || o.frames.length > 500000) fail('frames');
   let count = 0;
   const frames = o.frames.map(f => {
-   if (!Array.isArray(f) || f.length !== 6 || !f.every(x => Number.isInteger(x) && x >= 0 && x <= 0xFFFFFFFF) || f[0] < 1) fail('frame data');
+   if (!Array.isArray(f) || (f.length !== 6 && f.length !== 7) || !f.slice(0, 6).every(x => Number.isInteger(x) && x >= 0 && x <= 0xFFFFFFFF) || f[0] < 1) fail('frame data');
+   if (f.length === 7 && (f[0] !== 1 || !Array.isArray(f[6]) || f[6].length !== 2 || !f[6].every(words =>
+    words === null || Array.isArray(words) && words.length > 0 && words.length <= 256 &&
+    words.every(word => Number.isInteger(word) && word >= 0 && word <= 1023)))) fail('combo opener');
    count += f[0]; return f.slice();
   });
   if (count > 60 * 60 * 30) fail('too long');
@@ -236,11 +255,11 @@
    version: typeof o.version === 'string' ? o.version.slice(0, 24) : null, frames, count,
    setup: { seed: Number.isInteger(s.seed) && s.seed >= 0 && s.seed <= 0xFFFFFFFF ? s.seed : undefined, mode: MODES.some(m => m[0] === s.mode) ? s.mode : 'versus', pick, nativeStage, stageName: typeof s.stageName === 'string' ? s.stageName.slice(0, 80) : null, modifiers,
     blitz: Array.isArray(s.blitz) ? s.blitz.filter(x => typeof x === 'string' && ID.test(x)).slice(0, 8) : [],
-    flags: { airCaptures: !!fl.airCaptures, balancedDanger: fl.balancedDanger !== false, ki2SlowMo: fl.ki2SlowMo !== false, ringOuts: fl.ringOuts !== false, cpuDifficulty: Number.isInteger(fl.cpuDifficulty) ? fl.cpuDifficulty : undefined },
+    flags: { airCaptures: !!fl.airCaptures, zeroHealthCombos: !!fl.zeroHealthCombos, balancedDanger: fl.balancedDanger !== false, ki2SlowMo: fl.ki2SlowMo !== false, ringOuts: fl.ringOuts !== false, cpuDifficulty: Number.isInteger(fl.cpuDifficulty) ? fl.cpuDifficulty : undefined },
     projectilePass: !!s.projectilePass, carry: s.carry && Number.isInteger(s.carry.bar) && Number.isInteger(s.carry.hp) ? { bar: s.carry.bar & 0xFF, hp: s.carry.hp & 0xFFFF } : null },
    startHash: HEX.test(o.startHash) ? o.startHash : null, endHash: HEX.test(o.endHash) ? o.endHash : null, checks,
    result: { winner: win === 0 || win === 1 ? win : null, reason: typeof o.result?.reason === 'string' ? o.result.reason.slice(0, 24) : null },
-   keep: true, imported: true };
+   keep: 1, imported: true };
  }
  async function importFile(file) {
   if (!file || file.size > 8 * 1024 * 1024) throw Error(t('That file is too large to be a replay.'));
@@ -337,7 +356,7 @@
   const title = names(r).join(' vs '), back = () => browse(mm, 'watch', row);
   const page = (k = 0, info = describe(r)) => show(mm, title.toUpperCase(), [
    { label: t('Watch'), act: () => { try { play(mm.app, r); } catch (e) { page(0, e.message); } } },
-   { label: () => (r.keep ? '★ ' + t('Saved') + ' · ' + t('On') : t('Save') + ' · ' + t('Off')), info: t('A saved replay is never removed to make room for new ones, and shows under Saved Only.'), act: async () => { r.keep = !r.keep; await run('readwrite', s => s.put(r)); mm.menu.paint(); } },
+   { label: () => (r.keep ? '★ ' + t('Saved') + ' · ' + t('On') : t('Save') + ' · ' + t('Off')), info: t('A saved replay is never removed to make room for new ones, and shows under Saved Only.'), act: async () => { if (r.keep) delete r.keep; else r.keep = 1; await run('readwrite', s => s.put(r)); mm.menu.paint(); } },
    { label: t('Export as file (.kireplay)'), info: t('Saves this replay to your Downloads folder, to share or keep.'), act: async () => { try { page(2, t('Saved to Downloads:') + ' ' + await exportFile(r)); } catch (e) { page(2, e.message); } } },
    { label: t('Delete'), act: () => show(mm, t('DELETE THIS REPLAY?'), [
     { label: t('No, keep it'), act: () => page(3) },

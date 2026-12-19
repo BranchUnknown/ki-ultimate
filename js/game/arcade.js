@@ -2,6 +2,268 @@
 (function(){
 'use strict';
 const B=KIInput.BTN,MAP=[['R',1],['Y',2],['X',4],['L',8],['B',16],['A',32],['Up',64],['Down',128],['Left',256],['Right',512],['Select',1024]];
+const SPECIALS=B.SimplePunchSpecial|B.SimpleKickSpecial|KIInput.PUNCH_CHORDS|KIInput.KICK_CHORDS;
+const COMBOS=B.SimpleTapCombo|B.SimpleCombo;
+const isDirection=step=>step.op>0&&step.op<0x40;
+const isCharge=step=>step.op>=0x0B&&step.op<=0x12&&step.min>=10;
+const costsResource=step=>(step.op===0xE5||step.op===0xF6)?step.min>0:step.op===0xED&&step.max>0;
+const strengthOf=mask=>mask&36?2:mask&18?1:0;
+// The board only takes joystick input, so a charge move costs its whole hold (30 frames back, or 90 forward) before
+// it starts, where Ultimate starts the move on the press. A charge only needs the stick to contain back (or forward),
+// so the hold is sent as down-back (down-forward): the fighter crouches, guarding low, instead of walking. Holds over
+// a second are left out; neutral specials prefer quick motions.
+const QUICK=20,LONGEST=60,motionFrames=new WeakMap();
+const crouchCharge=step=>step.op>=0x0B&&step.op<=0x12&&step.min>=10&&(step.op===0x0D||step.op===0x11)?{...step,op:step.op===0x0D?4:6}:step;
+const compile=(definition,entry,motion,facing)=>KINativeTraining.compile(definition,entry,{...motion,steps:motion.steps.map(crouchCharge)},facing);
+const framesOf=(definition,entry,motion)=>{
+ let frames=motionFrames.get(motion);
+ if(frames===undefined)motionFrames.set(motion,frames=compile(definition,entry,motion,1)?.length??Infinity);
+ return frames;
+};
+
+class ClassicCombatAssist {
+ constructor(){this.sides=[{},{}];this.strength=[2,2];}
+ static special(inputs,definition,facing,word,pressed,strength,second=false){
+  const attack=pressed&(B.SimplePunchSpecial|KIInput.PUNCH_CHORDS)?7:56;
+  const forward=facing>0?B.Right:B.Left,back=facing>0?B.Left:B.Right;
+  const slot=word&forward?1:word&back?2:0;
+  const chord=pressed&(KIInput.PUNCH_CHORDS|KIInput.KICK_CHORDS);
+  const ordered=ClassicCombatAssist.groups(inputs,definition,attack);
+  const extra=KIInput.extraSlot(pressed,second)+2*slot;
+  const choices=ordered[chord?extra:slot]||ordered[Math.min(slot,ordered.length-1)];
+  if(!choices)return [(attack===7?1:8)<<strength,0];
+  if(chord&&!ordered[extra])strength=0;
+  return ClassicCombatAssist.pick(definition,choices,strength,facing);
+ }
+ static pick(definition,choices,strength,facing){
+  const best=choices.reduce((a,b)=>Math.abs(strengthOf(a.entry.mask)-strength)<=Math.abs(strengthOf(b.entry.mask)-strength)?a:b);
+  return compile(definition,best.entry,best.motion,facing);
+ }
+ // a fighter's punch (attack 7) or kick (56) specials, one group per motion: quick specials first, then charge
+ // specials, then single-direction command moves
+ static groups(inputs,definition,attack,resource=false){
+  const groups=new Map();
+  for(const entry of inputs.list(0)){
+   if(entry.release||entry.hold||!(entry.mask&attack))continue;
+   for(const motion of entry.motions){
+    if(motion.unavailable||!motion.steps.some(isDirection)||framesOf(definition,entry,motion)>LONGEST)continue;
+    if(resource?!motion.steps.some(costsResource)||motion.steps.some(s=>s.op>=0x40&&s.op!==0xE1&&!costsResource(s)):motion.steps.some(s=>s.op>=0x40&&s.op!==0xE1))continue;
+    const key=motion.steps.map(s=>s.op===0xE1?s.max:s.op).join(',');
+    if(!groups.has(key))groups.set(key,[]);
+    groups.get(key).push({entry,motion});
+   }
+  }
+  const rank=({entry,motion})=>motion.steps.filter(isDirection).length>1?(framesOf(definition,entry,motion)<=QUICK?0:1):2;
+  return [...groups.values()].sort((a,b)=>rank(a[0])-rank(b[0]));
+ }
+ // Easy Reach 2 with RT held. One face button: Y Humiliation, X / A / B No Mercy 1 / 2 / 3 while that finisher is
+ // allowed; otherwise an extra special, taken from the end of the fighter's list (the moves the other buttons reach
+ // least: X and Y punches, B and A kicks). Two face buttons: a powered move (KI2's meter moves); null when the fighter
+ // has none, so the pair does its usual move.
+ layerMove(m,p,q,other,state,definition,facing,pressed,strength,game,finisherOnly=false){
+  const actor=ClassicCombatAssist.actor(m,definition,p),opponent=ClassicCombatAssist.actor(m,other,q),inputs=state.planner.inputs;
+  const chord=pressed&(KIInput.PUNCH_CHORDS|KIInput.KICK_CHORDS);
+  const ready=motion=>motion.steps.every(step=>step.op<0xE0||step.op===0xE0||step.op===0xE1||KINativeInputConditions.test(actor,opponent,step,{}));
+  if(chord){
+   // the pair's own attack (punch or kick) first, else the fighter's other powered moves
+   const powered=attack=>ClassicCombatAssist.groups(inputs,definition,attack,true).map(group=>group.filter(({motion})=>ready(motion))).filter(group=>group.length);
+   const own=chord&KIInput.PUNCH_CHORDS?7:56,first=powered(own),groups=first.length?first:powered(63^own);
+   if(!groups.length)return null;
+   return ClassicCombatAssist.pick(definition,groups[(KIInput.extraSlot(chord,true)-3)%groups.length],strength,facing);
+  }
+  const kind=KIInput.layerFinisher(pressed);
+  const list=KIEasyFinishers.shortcuts(definition);
+  const finisher=kind==='humil'?(game===1?list.humil:null):list.fin[+kind.slice(3)-1]||list.fin[0];
+  if(finisher&&ready(finisher.motion))return compile(definition,finisher.entry,finisher.motion,facing);
+  if(finisherOnly)return null;
+  const ordered=ClassicCombatAssist.groups(inputs,definition,pressed&(B.SimpleTapCombo|B.SimplePunchSpecial)?7:56);
+  const group=ordered[ordered.length-1-(pressed&(B.SimplePunchSpecial|B.SimpleBlock)?1:0)]||ordered.at(-1);
+  return group?ClassicCombatAssist.pick(definition,group,strength,facing):null;
+ }
+ step(screen,side,pad,input){
+  const m=screen.board.m,[p,q]=[screen.g.P[side],screen.g.P[side^1]];
+  if(!screen.assistSide(side)||!m.rd16(p+0x54)){this.sides[side]={};return input;}
+  const type=m.rd8(p),definition=KIEasyFinishers.definition(screen.game,type,screen.game===1);
+  const other=KIEasyFinishers.definition(screen.game,m.rd8(q),screen.game===1);
+  if(!definition||!other)return input;
+  let state=this.sides[side];
+  if(state.definition!==definition)state=this.sides[side]={definition,planner:new KINativeTraining.Opponent(definition),down:pad,queue:[]};
+  const buttons=SPECIALS|COMBOS|B.SimpleStrength|B.BufferedUltra|B.SimpleBlock|B.EasyBreaker|B.Layer|B.CustomMove;
+  const pressed=pad&buttons&~state.down,second=!!screen.app.input.easyReach2;
+  state.down=pad;
+  if(pressed&B.SimpleStrength)this.strength[side]=(this.strength[side]+1)%3;
+  const facing=(m.rd8(p+0x24)<<24)>>24,flags=m.rd8(p+0x2C),hits=m.rd8(p+0x8D);
+  const contact=hits>0&&!!(m.rd8(q+0x2C)&16),now=screen.t;
+  // All four face buttons (both schemes): held through a dizzy they mash it off (each new button press shortens it,
+  // as on the board); while being hit they send a combo breaker the first moment one would be taken.
+  if(pad&B.EasyBreaker&&m.rd8(p+0x91)&&!(flags&16)){state.queue=[];state.combo=0;state.breaking=false;return (input&1024)|(now&1?63:0);}
+  if(state.breaking){
+   if(state.queue.length&&flags&16)return state.queue.shift()|(input&1024);
+   state.breaking=false;state.queue=[];
+  }
+  if(pad&B.EasyBreaker&&flags&16){
+   const plan=this.plan(m,p,q,other,state,{},true);
+   if(plan){state.queue=plan.pads.slice();state.breaking=true;state.combo=0;state.ultraUntil=0;return state.queue.shift()|(input&1024);}
+  }
+  if(state.facing!==facing||flags&16||input&63||state.combo&&(now>=state.deadline||state.contact&&!contact)){
+   state.restart=second&&state.combo&&now<state.deadline&&state.requests?.[0]==='advance'&&!(flags&16||input&63);
+   state.queue=[];state.combo=0;state.ultraUntil=0;state.ultraSending=false;state.want=null;
+  }
+  if(state.restart&&now>=state.deadline)state.restart=false;
+  state.facing=facing;
+  if(pressed&B.CustomMove&&!(flags&16)){
+   const move=screen.app.input.takeEasyReachMove?.(side);
+   if(move&&KIEasyReachMappings.enabled(screen.app.input)){
+    const actor=ClassicCombatAssist.actor(m,definition,p),opponent=ClassicCombatAssist.actor(m,other,q);
+    const words=KIEasyReachMappings.words(actor,opponent,move,this.strength[side],{frameCounter:now});
+    if(words){
+     const immediate=screen.assistCabinetInput?.set(side,words.slice(0,-1));
+     state.queue=immediate?[]:words;state.combo=0;state.restart=false;
+     if(immediate)return input;
+    }
+    return state.queue.length?state.queue.shift()|(input&1024):input;
+   }
+  }
+  // RB early in a combo is kept for 1.5 seconds and sent at the first moment the board would take the Ultra (its
+  // gates and the cancel window, checked against this frame's fighters); a second RB while it is sent is ignored
+  if(pressed&B.BufferedUltra&&!(second&&screen.game===1&&pad&(KIInput.LAYER_FACES|KIInput.PUNCH_CHORDS|KIInput.KICK_CHORDS))&&!state.ultraSending&&(contact||state.combo))state.ultraUntil=now+90;
+  if(state.ultraUntil&&now>=state.ultraUntil)state.ultraUntil=0;
+  if(state.ultraUntil&&contact&&m.rd8(q+0x8F)&&m.rd16(q+0x54)<=(screen.game===1?0x2000:0x1800)){
+   const ultra=state.ultra??=KIEasyFinishers.shortcuts(definition).ultra||null;
+   const words=ultra&&this.ultraReady(m,p,q,other,state,ultra)&&compile(definition,ultra.entry,ultra.motion,facing);
+   if(words){state.queue=words;state.combo=0;state.ultraUntil=0;state.ultraSending=true;}
+  }
+  if(flags&16||input&63){state.restart=false;return input;}
+  if(pressed&(SPECIALS|B.SimpleBlock))state.restart=false;
+  const chord=pressed&(KIInput.PUNCH_CHORDS|KIInput.KICK_CHORDS);
+  const ki1=second&&screen.game===1;
+  const layer=second&&pad&B.Layer&&pressed&(KIInput.LAYER_FACES|KIInput.PUNCH_CHORDS|KIInput.KICK_CHORDS)&&!(flags&6)&&(!ki1||!chord)&&
+   this.layerMove(m,p,q,other,state,definition,facing,pressed,this.strength[side],screen.game,ki1);
+  let shortcut;
+  if(ki1&&!layer&&(pressed||state.ki1Motion)){
+   const actor=ClassicCombatAssist.actor(m,definition,p),opponent=ClassicCombatAssist.actor(m,other,q);
+   shortcut=KIEasyReachKI1.select(actor,opponent,state.planner.inputs,pad,pressed,this.strength[side],
+    !!state.combo||contact,state,{frameCounter:now},{classic:true});
+  }
+  if(layer||shortcut){
+   const words=layer||shortcut.words;
+   if(words){
+    const immediate=shortcut&&screen.assistCabinetInput?.set(side,words.slice(0,-1));
+    state.queue=immediate?[]:words;state.ultraUntil=0;state.want=null;
+    if(!shortcut?.keepCombo)state.combo=0;
+    if(immediate)return input;
+   }
+  // Easy Reach 2, during a combo: X sends an auto-double, Y a linker and B an ender at the next moment the board takes it
+  }else if(second&&state.combo&&!chord&&pressed&(B.SimpleTapCombo|B.SimplePunchSpecial|B.SimpleKickSpecial)){
+   KINativeTraining.requestTap(state,pressed,now);
+  }else if(pressed&SPECIALS&&!(flags&6)){
+   const kind=second&&KIInput.easyMove(chord);
+   const named=kind&&KINativeTraining.easyReachMove(definition,state.planner.inputs,kind,{actor:ClassicCombatAssist.actor(m,definition,p),opponent:ClassicCombatAssist.actor(m,other,q),
+    strength:this.strength[side],usable:(entry,motion)=>framesOf(definition,entry,motion)<=LONGEST});
+   state.queue=(named&&compile(definition,named.entry,named.motion,facing))||ClassicCombatAssist.special(state.planner.inputs,definition,facing,pad,pressed,this.strength[side],second)||[];
+   state.combo=0;state.ultraUntil=0;state.want=null;
+  }else if(!second&&state.combo&&pressed&B.SimpleTapCombo){
+   state.taps=Math.min(2,state.taps+1);
+  }else if((pressed&COMBOS||state.restart)&&!state.combo&&!(flags&4)&&!contact){
+   const air=!!m.rd32(p+0x98)||(m.rd32(p+0x10)|0)>=0x181;
+   if(second&&(pressed&B.SimpleTapCombo||state.restart)){
+    const normal=KINativeTraining.tapOpener(state.planner.inputs,air,ClassicCombatAssist.actor(m,definition,p),ClassicCombatAssist.actor(m,other,q));
+    if(normal){
+     KINativeTraining.startTaps(state,now,[]);
+     return normal|(input&1024);
+    }
+   }
+   if(flags&6)return input;
+   // X starts with a quick opener the board follows with an auto-double (a move its auto-doubles name as the previous
+   // move), never a charge when there is one: a charge needs the stick held down-back first, which crouches the fighter
+   // as if guarding low. The fighter's usual opener is kept when quick. T.J. Combo and KI1 Sabrewulf open only with
+   // charges on the ground, so they use their shortest one.
+   const preferred=KINativeTraining.simpleOpeners[screen.game]?.[type];
+   const doubles=state.doubles??=ClassicCombatAssist.doubleSources(state.planner.inputs);
+   const opener=any=>this.plan(m,p,q,other,state,{
+    trainingDrill:preferred<28?'command':undefined,
+    planScore:(_,motion)=>(motion.move===preferred?2:0)+(doubles.has(motion.move)?1:0),
+    motionFilter:(entry,motion)=>!entry.hold&&!motion.steps.some(costsResource)&&!motion.steps.some(isCharge)&&framesOf(definition,entry,motion)<=LONGEST&&(any||doubles.has(motion.move)),
+   });
+   const charged=()=>this.plan(m,p,q,other,state,{planScore:(entry,motion)=>-framesOf(definition,entry,motion),
+    motionFilter:(entry,motion)=>!entry.hold&&!motion.steps.some(costsResource)&&framesOf(definition,entry,motion)<=LONGEST&&doubles.has(motion.move)});
+   const plan=opener(false)||charged()||opener(true);
+   if(second){
+    const words=plan?.pads||[1,0];
+    const immediate=screen.assistCabinetInput?.set(side,words.slice(0,-1));
+    KINativeTraining.startTaps(state,now,immediate?[]:words);
+    if(immediate)return input;
+   }else{
+    state.queue=plan?.pads||[1,0];
+    state.combo=plan?1:0;state.tap=!!(pressed&B.SimpleTapCombo);state.want=null;
+    state.contact=false;state.hits=0;state.taps=0;state.deadline=now+100;
+   }
+  }
+  if(state.combo&&contact)state.contact=true;
+  // an opener that missed: once it has been sent and the fighter is back on the ground with no special move running
+  // for 8 frames, the combo is over, so X, Y and B start a new attack instead of waiting out the combo timer
+  if(state.combo&&!state.contact&&!state.queue.length&&!(flags&6)){
+   if((state.idle=(state.idle||0)+1)>=8){
+    state.restart=second&&state.requests?.[0]==='advance';
+    state.combo=0;state.want=null;state.idle=0;
+   }
+  }else state.idle=0;
+  if(second&&state.combo&&state.requests?.length&&contact&&hits>state.hits&&!state.queue.length&&!m.rd8(p+0x46)&&!m.rd32(p+0x98)){
+   const plan=KINativeTraining.tapFollowup(state,now,hits,(part,request)=>this.plan(m,p,q,other,state,
+    KINativeTraining.tapPlanOptions(part,request,state,(entry,motion)=>
+     !motion.steps.some(costsResource)&&framesOf(definition,entry,motion)<=LONGEST)));
+   if(plan){
+    if(screen.assistCabinetInput?.set(side,plan.pads.slice(0,-1)))return input;
+    state.queue=plan.pads;
+   }
+  }
+  if(!second&&state.combo&&contact&&hits>state.hits&&!state.queue.length&&(!state.tap||state.taps)&&!m.rd8(p+0x46)){
+   const plan=this.plan(m,p,q,other,state,{motionFilter:(entry,motion)=>!entry.hold&&!motion.steps.some(costsResource)&&framesOf(definition,entry,motion)<=LONGEST&&
+    (state.combo===1?motion.steps.some(s=>s.op===0xE3):motion.steps.some(isDirection)&&!motion.steps.some(s=>s.op===0xE3))});
+   if(plan){
+    state.queue=plan.pads;state.hits=hits;state.combo=state.combo===1?2:0;
+    if(state.tap){state.taps--;state.deadline=now+100;}
+   }
+  }
+  if(!state.queue.length)state.ultraSending=false;
+  if(state.queue.length)return state.queue.shift()|(input&1024);
+  // Easy Reach 2's A: guard whenever an attack is coming (low when the attacker is crouching on the ground), as the
+  // training dummy's Always Block does; with nothing coming the stick still moves the fighter.
+  if(second&&pad&B.SimpleBlock&&!(pad&B.Layer)&&(m.rd8(p+0x5C)||m.rd8(q+0x2C)&4)){
+   const back=facing>0?256:512,low=m.rd8(q+0x2C)&1&&!m.rd32(q+0x98);
+   return (input&1024)|back|(low?128:0);
+  }
+  return input;
+ }
+ // the moves a fighter's auto-doubles (button-only follow-ups) can follow: their "previous move" condition
+ static doubleSources(inputs){
+  const moves=new Set();
+  for(const stance of [0,2,3])for(const entry of inputs.list(stance))for(const motion of entry.motions||[entry.motion].filter(Boolean))
+   if(!motion.steps.some(isDirection))for(const step of motion.steps)if(step.op===0xE3){moves.add(step.min);moves.add(step.max);}
+  return moves;
+ }
+ static actor(m,definition,base){
+  const actor=new KINative.Actor(definition),offset=base-0x88000000;
+  new Uint8Array(actor.fields.buffer).set(m.ram2.subarray(offset-0x200,offset+0x100));
+  return actor;
+ }
+ plan(m,p,q,other,state,context,breaker=false){
+  return state.planner.plan(ClassicCombatAssist.actor(m,state.definition,p),ClassicCombatAssist.actor(m,other,q),{...context,compile},breaker);
+ }
+ // The combo planner leaves finisher-gated moves out, so the Ultra is checked here: the current move's cancel list
+ // must allow it (as in KINativeTraining's planner) and each of its conditions must hold.
+ ultraReady(m,p,q,other,state,ultra){
+  const actor=ClassicCombatAssist.actor(m,state.definition,p),opponent=ClassicCombatAssist.actor(m,other,q),cancel=actor.read(0xA8);
+  if(actor.read(0x2C)&16||!cancel&&!(actor.read(0x50,2)&63))return false;
+  if(cancel){
+   const image=state.definition.image,table=image.u32((state.definition.game===1?0x88033D44:0x8802FF28)+actor.read(0)*4),list=image.u32(table+(cancel&63)*4);
+   let listed=false;for(let i=0;i<256;i++){const move=image.u8(list+i);if(!move)break;if(move===ultra.motion.move){listed=true;break;}}
+   if(listed===(cancel>=128))return false;
+  }
+  return ultra.motion.steps.every(step=>step.op<0xE0||step.op===0xE1||KINativeInputConditions.test(actor,opponent,step,{}));
+ }
+}
+
 class Arcade {
  constructor(app,game,options={}){
   this.settings=app.arcadeProfile.game(game);this.freeplay=!!(options.freeplay??this.settings.freeplayEnabled)&&this.settings.earned;this.cash=app.arcadeProfile.cashFor(!!app.metaProfile?.has('startingCash'));this.balance=KIArcadeProfile.credits(this.cash);this.unlocked=false;this.run=new KIArcadeProfile.Run();
@@ -14,6 +276,7 @@ class Arcade {
   if(this.loaded&&this.records)this.records.capture(this.board,this.game);
   if(newRun){this.settings=this.app.arcadeProfile.game(this.game);this.cash=this.app.arcadeProfile.cashFor(!!this.app.metaProfile?.has('startingCash'));this.balance=KIArcadeProfile.credits(this.cash);this.unlocked=false;this.run=new KIArcadeProfile.Run();}
   else if(this.loaded&&this.board)this.balance=this.board.m.rd32(this.g.credits);
+  this.combatAssist=null;this.accessDifficulty=null;
   this.run.streak=0;this.run.resultActive=false;this.poweredDown=false;
   const serial=++this.serial;this.loaded=false;this.waitDisk=false;this.failed=null;this.menu?.close();this.menu=null;
   try{const result=await KIBoot.openArcade(this.game);if(this.disposed||serial!==this.serial)return;Object.assign(this,result);this.dcs=await this.app.sfxReady(this.game);if(this.disposed||serial!==this.serial)return;this.placeSounds();
@@ -21,6 +284,7 @@ class Arcade {
    KIArcadeProfile.seed(this.board.m,this.game);
    if(this.game===1)KIEyedolFinishers.install(this.board.m,KIEyedolFinishers.build((await KIBoot.prepare(1)).image));
    this.vsInputs=this.game===1?new KIArcadeVSInputs(this.board):null;
+   this.assistCabinetInput=new KIEasyReachKI1.CabinetInput(this.board);
    this.shapes?.dispose();this.shapes=globalThis.KIClassicShapes?new KIClassicShapes(this):null;   // Fighter Shapes / Plain Stage (classic-shapes.js)
    // Unlock only when the original program actually enters its ending, not
    // merely on a synthetic boss KO or an attract-mode winner pose.
@@ -40,18 +304,64 @@ class Arcade {
    this.dcs?.stopAll();this.t=0;this.prev=0xFFFF;this.autoStart=!!start&&(this.freeplay||this.balance>0);this.startCredits=this.balance;this.paused=false;this.loaded=true;this.loading.hidden=true;
   }catch(error){if(this.disposed||serial!==this.serial)return;this.failed=String(error.message||error);this.loading.hidden=false;this.loading.textContent=this.failed;}
  }
+ get assistActive(){
+  return this.loaded&&!this.paused&&!this.menu&&!this.poweredDown&&!this.disposed&&!!this.shapes?.fighting();
+ }
+ assistSide(side){return this.assistActive&&!!(KIAccess.simpleCombat&(1<<side))&&!this.board.m.rd8(this.g.cpu[side]);}
+ // Game Speed, plus Easy Reach's slower timing: 75% while a tap combo can continue, 50% once an Ultra would land
+ // (the opponent on the last bar under the finisher threshold). Not during a running finisher or Ultra.
+ get accessSpeed(){
+  const m=this.board?.m;
+  if(!this.assistActive||this.waitDisk||!this.g.cpu.some(address=>m.rd8(address)===0))return 1;
+  let speed=KIAccess.gameSpeed;
+  const [finisher,ultra]=this.game===1?[0x88089F10,0x88089F12]:[0x887F9828,0x887F982A];
+  if(!this.combatAssist||!this.app.input.pad.SimpleTapCombo?.length||m.rd16(finisher)||m.rd16(ultra))return speed;
+  for(let side=0;side<2;side++){
+   const p=this.g.P[side],q=this.g.P[side^1];
+   if(!this.assistSide(side)||!m.rd8(p+0x8D)||!(m.rd8(q+0x2C)&16))continue;
+   const ultraWindow=this.app.easyFinishers()&&m.rd8(q+0x8F)&&m.rd16(q+0x54)<=(this.game===1?0x2000:0x1800);
+   const state=this.combatAssist?.sides[side];
+   if(ultraWindow)speed=Math.min(speed,.5);
+   else if(state?.tap&&state.combo)speed=Math.min(speed,.75);
+  }
+  return speed;
+ }
+ updateStrengthHUD(){
+  const binding=this.app.input.pad.SimpleStrength?.[0];
+  const sides=binding===undefined?[]:[0,1].filter(side=>this.assistSide(side));
+  if(!sides.length){if(this.strengthHUD)this.strengthHUD.hidden=true;return;}
+  const panel=this.strengthHUD||=this.app.ui.appendChild(document.createElement('div'));
+  panel.className='nt-practice nt-assist-strength classic-assist-strength';panel.setAttribute('role','status');panel.hidden=false;
+  const values=sides.map(i=>this.combatAssist?.strength[i]??2);
+  const key=[binding,...sides,...values].join(',');
+  if(panel.dataset.strength===key)return;
+  panel.dataset.strength=key;
+  const label=binding===10?'L3':binding===11?'R3':Number.isInteger(binding)?KIInput.padLabel(binding,'xbox'):KIInput.bindingName(binding);
+  panel.replaceChildren(...sides.map((side,i)=>{
+   const row=document.createElement('span'),strength=values[i],glyph=['Q','M','F'][strength];
+   row.setAttribute('aria-label',(sides.length>1?'Player '+(side+1)+' · ':'')+['Quick / Light','Medium','Fierce / Heavy'][strength]+' special strength · '+label+' cycles strength');
+   row.innerHTML=KIMoveIcons.button('P',glyph)+KIMoveIcons.button('K',glyph);
+   const badge=document.createElement('span');badge.className='nt-strength-click';badge.textContent=label;row.appendChild(badge);
+   return row;
+  }));
+ }
  pause(){if(!this.loaded||this.poweredDown)return;if(this.menu){this.resume();return;}this.paused=true;this.menu=new KIMenu(this.app.ui,'Paused',[
   {label:'Resume',act:()=>this.resume()},
   {label:'Command List',act:()=>this.commands()},
   {label:'CPU Difficulty · '+KIArcadeProfile.LEVELS[this.settings.difficulty],act:()=>this.difficultyMenu()},
   {label:'Arcade Title Screen / Attract',act:()=>{this.ready=this.load(false);}},
+  KIOptions.gameSpeedItem(()=>this.menu.paint()),
   {label:'Exit To Main Menu',act:()=>this.app.toMainMenu()}
  ],{onCancel:()=>this.resume(),subtitle:(this.unlocked?this.unlockMessage:this.freeplay?'Freeplay · KI'+this.game+' cleared':KIArcadeProfile.money(this.board.m.rd32(this.g.credits))+' left · '+this.board.m.rd32(this.g.credits)+' credits · 50¢ per start / continue')+' · To “Press Start” on the arcade machine, press Select / View.'});}
  difficultyMenu(){this.menu.close();this.menu=new KIMenu(this.app.ui,'CPU Difficulty · Restart Ladder',KIArcadeProfile.LEVELS.map((label,level)=>({label:label+(level===this.settings.difficulty?' · Current':''),disabled:!KIArcadeProfile.unlocked(this.game,this.app.arcadeProfile.game(this.game),level),act:()=>{
   if(level===this.settings.difficulty){this.menu.close();this.menu=null;this.pause();return;}
   this.app.arcadeProfile.set(this.game,{difficulty:level});this.ready=this.load(true,{newRun:true});
- }})).concat({label:'Back',act:()=>{this.menu.close();this.menu=null;this.pause();}}),{onCancel:()=>{this.menu.close();this.menu=null;this.pause();},subtitle:'Uses the original arcade difficulty setting. CPU strength still rises as you advance. Changing difficulty restarts the entire ladder from character select with your cash back. Your current ladder progress is lost.'});}
- commands(){this.menu.close();const chars=this.g.P.map(p=>KIRoster.cast.find(c=>c.game===this.game&&c.type===this.board.m.rd8(p))||KIRoster.cast.find(c=>c.game===this.game&&c.type===1));this.menu=new KICmdList(this.app.ui,chars,{onCancel:()=>{this.menu.close();this.menu=null;this.pause();}});}
+ }})).concat({label:'Back',act:()=>{this.menu.close();this.menu=null;this.pause();}}),{onCancel:()=>{this.menu.close();this.menu=null;this.pause();},subtitle:'Uses the arcade difficulty setting. CPU strength still rises as you advance.'+' On Very Easy, the CPU reacts to the fight without checking which controls you are holding'+(this.game===1?' and uses the SNES damage rules.':'.')+' Changing difficulty restarts the entire ladder from character select with your cash back. Your current ladder progress is lost.'});}
+ easyReachFighter(side){
+  if(!this.loaded||!this.assistSide(side))return null;
+  return KIEasyFinishers.definition(this.game,this.board.m.rd8(this.g.P[side]),this.game===1);
+ }
+ commands(){this.menu.close();const chars=this.g.P.map(p=>KIRoster.cast.find(c=>c.game===this.game&&c.type===this.board.m.rd8(p))||KIRoster.cast.find(c=>c.game===this.game&&c.type===1));this.menu=new KICmdList(this.app.ui,chars,{shortcuts:{input:this.app.input,definition:side=>KIEasyFinishers.definition(this.game,chars[side].type,this.game===1)||this.shapes?.def(chars[side].type)},onCancel:()=>{this.menu.close();this.menu=null;this.pause();}});}
  resume(){if(this.poweredDown)return;this.menu?.close();this.menu=null;this.paused=false;this.prev=0xFFFF;}
  message(text){this.notice.textContent=text;this.notice.hidden=false;this.noticeUntil=this.t+240;}
  award(credits){const m=this.board.m;m.wr32(this.g.credits,Math.min(99,m.rd32(this.g.credits)+credits));this.balance=m.rd32(this.g.credits);}
@@ -77,17 +387,31 @@ class Arcade {
   if(this.menu){this.menu.step(pads);return;}if(pressed&B.Start){this.pause();return;}if(this.paused)return;
   const physical=pads.map(word=>MAP.reduce((input,[key,bit])=>input|((word&B[key])?bit:0),0));this.vsInputs?.sample(physical);if(this.waitDisk)return;
   const m=this.board.m,p=this.g.P[0];if(this.autoStart&&(m.rd32(this.g.credits)<this.startCredits||(this.freeplay&&m.rd8(p)>=1&&m.rd8(p)<=11&&m.rd8(p+3)===0&&m.rd16(p+0x54)>0)))this.autoStart=false;
-  this.t++;for(let i=0;i<2;i++){let input=0;for(const [key,bit]of MAP)if(pads[i]&B[key])input|=bit;if(this.autoStart&&i===0&&this.t%90>=10&&this.t%90<16)input|=1024;this.board.m.in[i]=0xFFFF&~this.easyInput(i,input);}
-  const start=performance.now();let result;try{if(this.game===1)KIEyedolFinishers.classicTick(this.board,this.g);else KIBoot.shrineTick(this.board.m);result=this.board.runFrame();}catch(error){this.failed=String(error.message||error);this.loading.hidden=false;this.loading.textContent=this.failed;return;}
+  this.t++;
+  if(this.settings.difficulty===0&&this.assistActive&&this.g.cpu.some(address=>m.rd8(address)===0)){
+   this.accessDifficulty||=KIDifficulty.apply(m,this.game,0);
+   KIDifficulty.maintain(m,this.accessDifficulty);
+  }
+  if(this.game===2)KIDifficulty.ignoreHeldInputs(m,2,this.settings.difficulty===0);
+  for(let i=0;i<2;i++){
+   let input=physical[i];
+   if(this.autoStart&&i===0&&this.t%90>=10&&this.t%90<16)input|=1024;
+   if(this.assistActive&&KIAccess.simpleCombat)this.combatAssist||=new ClassicCombatAssist();
+   const finisher=pads[i]&B.CustomMove?input:this.easyInput(i,input,!!(this.assistSide(i)&&this.app.input.pad.SimpleTapCombo?.length));
+   const assisted=this.combatAssist?.step(this,i,pads[i],input)??input;
+   m.in[i]=0xFFFF&~(finisher===input?assisted:finisher);
+  }
+  const start=performance.now();let result;try{if(this.game===1){KIEyedolFinishers.classicTick(this.board,this.g);globalThis.KIRulesetKI1?.apply(this.board.m,this.settings.ruleset,this.settings.difficulty);}else KIBoot.shrineTick(this.board.m);result=this.board.runFrame();if(result!=='disk')this.assistCabinetInput?.finish();}catch(error){this.assistCabinetInput?.finish();this.failed=String(error.message||error);this.loading.hidden=false;this.loading.textContent=this.failed;return;}
   this.app.perf.board=(this.app.perf.board||0)+performance.now()-start;this.shapes?.step(physical);this.dcs?.bytes(this.board.sound);this.dcs?.updatePan?.();this.narrateSelect();
   this.balance=this.board.m.rd32(this.g.credits);if(this.t%120===0)this.records?.capture(this.board,this.game);this.observeResult();if(this.noticeUntil&&this.t>this.noticeUntil)this.notice.hidden=true;
   if(result==='disk'){this.waitDisk=true;const serial=this.serial;this.disk.load(this.board.waiting).then(()=>{if(!this.disposed&&serial===this.serial){this.board.resume();this.waitDisk=false;}}).catch(error=>{if(this.disposed||serial!==this.serial)return;this.failed=String(error.message||error);this.loading.hidden=false;this.loading.textContent=this.failed;});}
  }
  // Developer option: SNES-port finisher shortcuts for a human fighter in a live fight (KI1 reads the Eyedol extension)
- easyInput(i,input){
+ easyInput(i,input,bufferUltra=false){
   if(!this.app.easyFinishers()){this.easy=null;return input;}this.easy||=new KIEasyFinishers();
   const m=this.board.m,p=this.g.P[i],type=m.rd8(p),live=type>=1&&type<=11&&!m.rd8(this.g.cpu[i])&&m.rd16(p+0x54)>0;
-  const word=this.easy.frame(i,this.app.input.players()[i],live?KIEasyFinishers.definition(this.game,type,this.game===1):null,(m.rd8(p+0x24)<<24)>>24,live);
+  const combo=live&&m.rd8(p+0x8D)>0&&!!(m.rd8(this.g.P[i^1]+0x2C)&16);
+  const word=this.easy.frame(i,this.app.input.players()[i],live?KIEasyFinishers.definition(this.game,type,this.game===1):null,(m.rd8(p+0x24)<<24)>>24,live,combo,bufferUltra);
   return word<0?input:word|(input&1024);
  }
  draw(){
@@ -101,6 +425,7 @@ class Arcade {
    gl.draw(this.texture,240,0,1440,1080,{filter:false});
    if(!this.poweredDown&&!this.menu)this.shapes?.draw(gl);else this.shapes?.hud(false);
   }gl.end();
+  this.updateStrengthHUD?.();   // the Ending screen borrows this draw and has no strength box
   paintArcadeCaption(this);
   if(this.hint)KIArcadeHints.update(this);
  }
@@ -123,7 +448,7 @@ class Arcade {
    const side=e[3]?1:0,m=this.board.m,wide=mode==='wide'?2.5:1.5;
    return {pan:()=>{if(!m.rd8(P[side]))return 0;const x=(m.rd32(P[side]+0x68)|0)/65536;return Math.max(-1,Math.min(1,(x-160)/160*wide));}};};
   this.unplace=()=>{if(dcs.placeFor)dcs.placeFor=null;};}
- releaseTextures(){this.unplace?.();this.shapes?.dispose();this.captionEl?.remove();this.pauseFoot?.remove();this.pauseFoot=null;if(this.loaded)this.records?.capture(this.board,this.game);this.disposed=true;this.serial++;this.menu?.close();this.dcs?.stopAll();this.app.gl.free(this.texture);}
+ releaseTextures(){this.unplace?.();this.shapes?.dispose();this.strengthHUD?.remove();this.captionEl?.remove();this.pauseFoot?.remove();this.pauseFoot=null;if(this.loaded)this.records?.capture(this.board,this.game);this.disposed=true;this.serial++;this.menu?.close();this.dcs?.stopAll();this.app.gl.free(this.texture);}
 }
 function paintArcadeCaption(view){
  const cue=view.loaded&&!view.disposed&&!view.menu&&!view.poweredDown?view.board.m.arcadeCaption:null;
