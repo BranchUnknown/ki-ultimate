@@ -1,0 +1,64 @@
+name: Upload KI Ultimate 1.0.4-beta installers
+on:
+  push:
+    branches: ['release/1.0.4-beta-delivery']
+permissions:
+  contents: write
+jobs:
+  delivery:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Assemble exact signed image
+        shell: pwsh
+        run: |
+          @"
+          import hashlib,json,pathlib
+          root=pathlib.Path('updates')
+          image=pathlib.Path('image')
+          manifest=(root/'manifest-beta.json').read_bytes()
+          envelope=json.loads(manifest)
+          assert envelope['signed']['version']=='1.0.4-beta'
+          for item in envelope['signed']['files']:
+              from urllib.parse import unquote
+              src=root/'files'/unquote(item['url'])
+              data=src.read_bytes()
+              assert len(data)==item['size'] and hashlib.sha256(data).hexdigest()==item['sha256'],item['path']
+              dest=image/item['path']
+              dest.parent.mkdir(parents=True,exist_ok=True)
+              dest.write_bytes(data)
+          (image/'packages/installed-manifest.json').write_bytes(manifest+b'`n')
+          "@ | python -
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Build installers
+        shell: pwsh
+        run: |
+          python -m pip install pycdlib
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Force downloads | Out-Null
+          & ./image/tools/installer/build-installer.ps1 -Source (Resolve-Path image).Path -Out (Join-Path $PWD 'downloads/KI.Ultimate.Setup.exe')
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python ./image/tools/release/build-linux-installer.py downloads/KI-Ultimate-Linux-alpha.sh --source image
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python ./image/tools/release/build-macos-dmg.py downloads/KI-Ultimate-macOS-alpha.dmg --source image
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Attach to the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $repo='BranchUnknown/ki-ultimate'
+          $draft=(gh api "repos/$repo/releases" | ConvertFrom-Json) | Where-Object { $_.tag_name -eq 'v1.0.4-beta' -and $_.draft } | Select-Object -First 1
+          if (!$draft) { throw 'Release draft missing' }
+          foreach ($f in Get-ChildItem downloads -File) {
+            $asset=(gh api --method POST --hostname github.com "https://uploads.github.com/repos/$repo/releases/$($draft.id)/assets?name=$($f.Name)" -H 'Content-Type: application/octet-stream' --input $f.FullName | ConvertFrom-Json)
+            if ($LASTEXITCODE -or $asset.digest -ne ('sha256:'+(Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant())) { throw ('Upload failed: '+$f.Name) }
+            Write-Output ('Verified '+$asset.name)
+          }
+
