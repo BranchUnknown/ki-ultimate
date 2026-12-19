@@ -1,0 +1,27 @@
+{
+  "comment": "The ONLY files a release may contain. Custom packs in Custom Characters and Stages/ additionally need \"distributable\": true in their pack.json (tools/release/make-release.js). A file ships when .gitignore lets it into the repository AND it matches an include below AND no forbidden rule matches. Package groups are tried in order; each file lands in the first group that includes it. 'loose' files are installed as plain files (the server, launchers, install-time extraction tools). Globs: * = within one folder, ** = any depth.",
+  "packages": [
+    {"name": "engine", "title": "Engine and fighter logic", "include": ["index.html", "netplay.html", "js/main.js", "js/engine/**", "js/game/**", "js/render/**", "js/netplay/**", "js/audio/**", "js/vendor/**", "js/*.json"]},
+    {"name": "interface", "title": "Menus, fonts and interface art", "include": ["css/**", "js/ui/**", "img/**", "assets/fonts/**", "assets/gamepad-icons/**"]},
+    {"name": "ultimate", "title": "Original KI Ultimate content", "include": ["js/data/**", "assets/**", "Custom Characters and Stages/**"]},
+    {"name": "music", "title": "Original soundtrack", "include": ["audio/**"]},
+    {"name": "stages", "title": "Original stages", "include": ["Stages/**"]}
+  ],
+  "loose": {
+    "title": "Server, launchers and install-time tools (replaced file by file)",
+    "include": ["serve.ps1", "setup.ps1", "localhost.command", "LICENSE", "README.md", "Play KI Ultimate.bat", "Play Dad Fighter.bat", "Host Online Match.bat", "Install KI Ultimate.bat", "Convert Custom Fighter.bat", "moves/**", "tools/**", "test/**"]
+  },
+  "forbidden": {
+    "comment": "Refused even when included above: ROMs and disk images, extracted / generated game content, KI 2013 and KI Gold material, secrets, signing keys, personal and scratch folders. A match stops the release.",
+    "paths": [
+      "(^|/)\\.git(/|$)", "(^|/)node_modules/", "(^|/)\\.env(\\.|$)", "\\.(pem|key|p12|pfx|kdbx)$", "(^|/)id_(rsa|ed25519|ecdsa)", "signing[-_ ]?key", "private[-_ ]?key",
+      "\\.(chd|raw|sfc|smc|iso|bik|dds|rar|7z)$", "(^|/)kinst2?(_l\\d+d?)?\\.(zip|bin)$", "(^|/)kinst2?\\.zip$", "(^|/)u\\d{2,3}$", "(^|/)bundled-mame/", "(^|/)KIMAME/",
+      "(^|/)2013(/|$)", "(^|/)interface/", "(^|/)xcluded/", "(^|/)session-workspace/", "(^|/)dist/", "(^|/)test/out/", "(^|/)audio/Unused/", "(^|/)audio/Sounds/", "(^|/)img/Portraits/",
+      "^js/engine/gen/(ki1|ki2|ai-ki1|ai-ki2|ki1-humiliation-inputs|ki2-art-tables|ki2-stream-art)\\.js$",
+      "^assets/(stills|native-ki2-streams|native-blood|native-hit-effects|native-hud|native-palettes|ringouts|stage-previews|skybox(?!/ki1-tiger-shrine/sky\\.png$)|holiday-cosmetics)/",
+      "^img/(ki1-select|ki2-select|Names)/", "^js/data/(native-cross-blood|native-meter-art|native-meter-vectors|native-palette-overrides)\\.js$",
+      "^Custom Characters and Stages/Santa Orchid/", "^[^/]*animation-edits[^/]*\\.json$", "^ultracombo-path\\.txt$", "^mods/", "^packages/", "^\\.update/"
+    ],
+    "content": ["-----BEGIN (RSA |EC |OPENSSH |ENCRYPTED )?PRIVATE KEY-----", "\"(api[_-]?key|secret|password|token)\"\\s*:\\s*\"[A-Za-z0-9+/_-]{24,}\""]
+  }
+}

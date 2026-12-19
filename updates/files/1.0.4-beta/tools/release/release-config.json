@@ -1,0 +1,14 @@
+{
+  "comment": "Release settings read by tools/release/make-release.js. Bump onlineProtocol whenever netplay messages or the simulation change in a way that breaks online play between versions; minOnlineProtocol is the oldest protocol this release can still play against. baseUrl is where the release's files are hosted (immutable, one folder per version); manifestUrls are what installed games check.",
+  "product": "ki-ultimate",
+  "modApi": 1,
+  "onlineProtocol": 1,
+  "minOnlineProtocol": 1,
+  "updaterVersion": "1.0.0",
+  "minUpdaterVersion": "1.0.0",
+  "baseUrl": "https://branchunknown.github.io/ki-ultimate/updates/files/",
+  "manifestUrls": {"stable": "https://branchunknown.github.io/ki-ultimate/updates/manifest.json", "beta": "https://branchunknown.github.io/ki-ultimate/updates/manifest-beta.json"},
+  "manifestLifetimeDays": 365,
+  "consolidateWhenPatchOver": 0.30,
+  "gameplayPaths": ["js/engine/", "js/game/", "js/data/", "js/netplay/"]
+}
