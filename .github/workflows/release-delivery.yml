@@ -2,6 +2,9 @@ name: Upload KI Ultimate 1.0.4-beta installers
 on:
   push:
     branches: ['release/1.0.4-beta-delivery']
+concurrency:
+  group: kiwi-beta-delivery
+  cancel-in-progress: true
 permissions:
   contents: write
 jobs:
@@ -19,21 +22,21 @@ jobs:
         shell: pwsh
         run: |
           @"
-          import hashlib,json,pathlib
+          import hashlib,json,pathlib,subprocess
           root=pathlib.Path('updates')
           image=pathlib.Path('image')
-          manifest=(root/'manifest-beta.json').read_bytes()
+          read=lambda name: subprocess.check_output(['git','show','HEAD:updates/'+name])
+          manifest=read('manifest-beta.json')
           envelope=json.loads(manifest)
           assert envelope['signed']['version']=='1.0.4-beta'
           for item in envelope['signed']['files']:
               from urllib.parse import unquote
-              src=root/'files'/unquote(item['url'])
-              data=src.read_bytes()
+              data=read('files/'+unquote(item['url']))
               assert len(data)==item['size'] and hashlib.sha256(data).hexdigest()==item['sha256'],item['path']
               dest=image/item['path']
               dest.parent.mkdir(parents=True,exist_ok=True)
               dest.write_bytes(data)
-          (image/'packages/installed-manifest.json').write_bytes(manifest+b'`n')
+          (image/'packages/installed-manifest.json').write_bytes(manifest+bytes([10]))
           "@ | python -
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Build installers
