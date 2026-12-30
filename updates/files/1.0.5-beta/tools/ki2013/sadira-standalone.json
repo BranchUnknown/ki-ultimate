@@ -1,0 +1,1946 @@
+{
+ "version": 1,
+ "origin": "KI3",
+ "note": "Standalone profile for a Killer Instinct (2013) export (no KI2 base). Every move names the export row ({C} = character name) whose frame count, Attack Active / Vulnerable hitboxes and sound events it uses; 'clip' overrides or supplies the GLB clip when the row has none; 'clipFrames' [first, last] plays part of a clip (60 Hz frames); 'frames' retimes a phase (its hitbox and sound frames are scaled to match). Inputs use QP MP FP QK MK FK and U UF F DF D DB B UB, facing right. Combo states ('state', per move or per phase): 1 normal, 2 opener, 3 linker, 4 auto-double, 5 ender, 6 air follow-up window. 'cancelFrom' lists the states a move may be cancelled from ('onHit': only once the current move has connected; 'cancelMinFrame' the earliest frame); 'free': false means the move only exists as a cancel. Phases may 'jump' (forward|up|back; in the air this is a second jump) and fire 'projectiles' (sprite kunai|web drawn by the bake, angle in degrees below forward, speed in pixels per tick, offset [forward, up] in metres, onHit = a 'followUp' move started when it connects). 'travelFrames' limits a phase's velocity to its first frames; 'endOnHit' moves on to the next phase once the move connects; 'stopOnHit' stops a phase's velocity once the move connects; 'movement' moves need no hitbox; 'keepOnLanding' lets an air move carry on along the ground. Hit properties (block height, hitstun, launch, knockdown) come from each row's frame data; 'hit' overrides them. Inputs marked 'unverified' are guesses. Combo limit: 'ignoresComboCap' lets a move (and its projectiles) land past the combo cost cap; 'juggleEnd' leaves the victim unhittable by her until they land. 'reactions' maps the borrowed KI2 Jago reaction animations (anim number, Jago frame range, optional reaction 'ids') to the fighter's own clips; the clip plays across that frame range. 'loop' repeats it; KI (2013) builds launches, knockdowns and getups from the same shared clips (in-air hit, spin, bounce, land, lying, getup); it has no separate launcher or sweep animations. A reaction's 'sounds' (sound event names, played as it starts) or 'soundRow' (an export row whose sound cues play at their frames) voice it; 'koSoundRow' replaces them on the knockout hit.",
+ "character": "Sadira",
+ "id": "ultimate_sadira_standalone",
+ "name": "Sadira",
+ "motionBone": "S_XForm",
+ "rotationY": 90,
+ "scale": 1.1,
+ "damageScale": 1,
+ "closeDistance": 20,
+ "idle": {
+  "clip": "navigation/standing/idle_r_01",
+  "row": "{C}_Stnd_Idle"
+ },
+ "poses": {
+  "walk": {
+   "clip": "navigation/standing/walkf_r_01",
+   "row": "{C}_Wlk_Fwd"
+  },
+  "back": {
+   "clip": "navigation/standing/walkb_r_01",
+   "row": "{C}_Wlk_Bck"
+  },
+  "crouch": {
+   "clip": "navigation/crouching/idle_r_01",
+   "row": "{C}_Crch_Idle"
+  },
+  "jump": {
+   "clip": "navigation/jumping/jump_start_r_01",
+   "row": "{C}_Jmp_Neu",
+   "airborne": true
+  },
+  "hit": {
+   "clip": "reactions/standing/r1_highf_r_01",
+   "row": "{C}_Stnd_Idle"
+  },
+  "block": {
+   "clip": "reactions/standing/r1_block_r_01",
+   "row": "{C}_Stnd_Idle"
+  },
+  "crouchHit": {
+   "clip": "reactions/crouching/r1_highf_r_01",
+   "row": "{C}_Crch_Idle"
+  },
+  "crouchBlock": {
+   "clip": "reactions/crouching/r1_block_r_01",
+   "row": "{C}_Crch_Idle"
+  },
+  "jumpForward": {
+   "clip": "navigation/jumping/jumpf_start_r_01",
+   "row": "{C}_Jmp_Fwd",
+   "airborne": true
+  },
+  "jumpBack": {
+   "clip": "navigation/jumping/jumpb_start_r_01",
+   "row": "{C}_Jmp_Bck",
+   "airborne": true
+  }
+ },
+ "moves": [
+  {
+   "name": "Standing Quick Punch",
+   "input": [
+    "QP"
+   ],
+   "stance": "stand",
+   "row": "{C}_Stnd_P_Lt",
+   "state": 1
+  },
+  {
+   "name": "Standing Medium Punch",
+   "input": [
+    "MP"
+   ],
+   "stance": "stand",
+   "row": "{C}_Stnd_P_Med",
+   "state": 1
+  },
+  {
+   "name": "Standing Fierce Punch",
+   "input": [
+    "FP"
+   ],
+   "stance": "stand",
+   "row": "{C}_Stnd_P_Hvy",
+   "state": 1
+  },
+  {
+   "name": "Standing Quick Kick",
+   "input": [
+    "QK"
+   ],
+   "stance": "stand",
+   "row": "{C}_Stnd_K_Lt",
+   "state": 1
+  },
+  {
+   "name": "Standing Medium Kick",
+   "input": [
+    "MK"
+   ],
+   "stance": "stand",
+   "row": "{C}_Stnd_K_Med",
+   "state": 1
+  },
+  {
+   "name": "Standing Fierce Kick",
+   "input": [
+    "FK"
+   ],
+   "stance": "stand",
+   "row": "{C}_Stnd_K_Hvy",
+   "state": 1
+  },
+  {
+   "name": "Close Medium Punch",
+   "input": [
+    "MP"
+   ],
+   "stance": "stand",
+   "close": true,
+   "row": "{C}_Stnd_Cl_P_Med",
+   "state": 1
+  },
+  {
+   "name": "Close Fierce Punch",
+   "input": [
+    "FP"
+   ],
+   "stance": "stand",
+   "close": true,
+   "row": "{C}_Stnd_Cl_P_Hvy",
+   "state": 1
+  },
+  {
+   "name": "Close Medium Kick",
+   "input": [
+    "MK"
+   ],
+   "stance": "stand",
+   "close": true,
+   "row": "{C}_Stnd_Cl_K_Med",
+   "state": 1
+  },
+  {
+   "name": "Close Fierce Kick",
+   "input": [
+    "FK"
+   ],
+   "stance": "stand",
+   "close": true,
+   "row": "{C}_Stnd_Cl_K_Hvy",
+   "state": 1
+  },
+  {
+   "name": "Crouching Quick Punch",
+   "input": [
+    "QP"
+   ],
+   "stance": "crouch",
+   "row": "{C}_Crch_P_Lt",
+   "state": 1
+  },
+  {
+   "name": "Crouching Medium Punch",
+   "input": [
+    "MP"
+   ],
+   "stance": "crouch",
+   "row": "{C}_Crch_P_Med",
+   "state": 1
+  },
+  {
+   "name": "Crouching Fierce Punch",
+   "input": [
+    "FP"
+   ],
+   "stance": "crouch",
+   "row": "{C}_Crch_P_Hvy",
+   "state": 1
+  },
+  {
+   "name": "Crouching Quick Kick",
+   "input": [
+    "QK"
+   ],
+   "stance": "crouch",
+   "row": "{C}_Crch_K_Lt",
+   "state": 1
+  },
+  {
+   "name": "Crouching Medium Kick",
+   "input": [
+    "MK"
+   ],
+   "stance": "crouch",
+   "row": "{C}_Crch_K_Med",
+   "state": 1
+  },
+  {
+   "name": "Crouching Fierce Kick",
+   "input": [
+    "FK"
+   ],
+   "stance": "crouch",
+   "row": "{C}_Crch_K_Hvy",
+   "state": 1
+  },
+  {
+   "name": "Jumping Quick Punch",
+   "input": [
+    "QP"
+   ],
+   "stance": "air",
+   "row": "{C}_Jmp_P_Lt",
+   "airborne": true,
+   "cancelFrom": [
+    6
+   ]
+  },
+  {
+   "name": "Jumping Medium Punch",
+   "input": [
+    "MP"
+   ],
+   "stance": "air",
+   "row": "{C}_Jmp_P_Med",
+   "airborne": true,
+   "cancelFrom": [
+    6
+   ]
+  },
+  {
+   "name": "Jumping Fierce Punch",
+   "input": [
+    "FP"
+   ],
+   "stance": "air",
+   "row": "{C}_Jmp_P_Hvy",
+   "airborne": true,
+   "cancelFrom": [
+    6
+   ]
+  },
+  {
+   "name": "Jumping Quick Kick",
+   "input": [
+    "QK"
+   ],
+   "stance": "air",
+   "row": "{C}_Jmp_K_Lt",
+   "airborne": true,
+   "cancelFrom": [
+    6
+   ]
+  },
+  {
+   "name": "Jumping Medium Kick",
+   "input": [
+    "MK"
+   ],
+   "stance": "air",
+   "row": "{C}_Jmp_K_Med",
+   "airborne": true,
+   "cancelFrom": [
+    6
+   ]
+  },
+  {
+   "name": "Jumping Fierce Kick",
+   "input": [
+    "FK"
+   ],
+   "stance": "air",
+   "row": "{C}_Jmp_K_Hvy",
+   "airborne": true,
+   "cancelFrom": [
+    6
+   ]
+  },
+  {
+   "name": "Widow's Drop",
+   "input": [
+    "D",
+    "FK"
+   ],
+   "stance": "air",
+   "airborne": true,
+   "keepOnLanding": true,
+   "cancelFrom": [
+    6
+   ],
+   "state": 2,
+   "note": "Air down + Heavy Kick (KI 2013): she drops onto the opponent, pulled in toward them, and lands on the ground (Sadira_Cmd_WidowDrop, then Sadira_Cmd_WidowDrop_Lnd). The rows keep the motion in KI (2013)'s scripts, so the dive is set here: fall 8 a frame with a homing pull of up to 6, held live until touchdown.",
+   "phases": [
+    {
+     "row": "{C}_Cmd_WidowDrop",
+     "clip": "combat/special/widowdrop_start_r_01",
+     "clipFrames": [
+      4,
+      20
+     ],
+     "fall": 8,
+     "homing": true,
+     "velocityX": 6,
+     "untilLanding": true
+    },
+    {
+     "row": "{C}_Cmd_WidowDrop_Lnd",
+     "clip": "combat/special/widowdrop_land_r_01",
+     "velocityX": 0
+    }
+   ]
+  },
+  {
+   "name": "Salticidae",
+   "input": [
+    "D",
+    "MK"
+   ],
+   "stance": "air",
+   "airborne": true,
+   "cancelFrom": [
+    6
+   ],
+   "note": "Air down + Medium Kick (KI 2013): she drops onto the opponent's head, perches there in her spider crouch and springs off upward (Sadira_Cmd_HeadStomp; KI 2013's own combos follow it with a jumping Heavy Kick). On a whiff she lands. The row has no clip; the export's Sparrow rows use combat/special/sparrow_land_r_01, which is that crouch (frames 0-28) and spring (28-40). She hangs through the startup (impact frame 13), then drops toward the opponent's centre.",
+   "phases": [
+    {
+     "row": "{C}_Cmd_HeadStomp",
+     "clip": "combat/special/sparrow_land_r_01",
+     "clipFrames": [
+      0,
+      8
+     ],
+     "fall": 10,
+     "fallAfter": 11,
+     "homing": 8,
+     "velocityX": 6,
+     "untilLanding": true,
+     "endOnHit": true,
+     "frames": 37
+    },
+    {
+     "clip": "combat/special/sparrow_land_r_01",
+     "clipFrames": [
+      16,
+      28
+     ],
+     "fall": 1,
+     "fallAfter": 11,
+     "velocityX": 0,
+     "airborne": true
+    },
+    {
+     "clip": "combat/special/sparrow_land_r_01",
+     "clipFrames": [
+      28,
+      40
+     ],
+     "jump": "up",
+     "velocityX": 0,
+     "airborne": true,
+     "state": 6
+    }
+   ]
+  },
+  {
+   "name": "Fang",
+   "input": [
+    "F",
+    "FK"
+   ],
+   "stance": "any",
+   "row": "{C}_Cmd_LegLauncher",
+   "clip": "commandattacks/widowskick_r_01",
+   "clipNote": "The export gives Sadira_Cmd_LegLauncher no clip; widowskick is her standing split kick (leg overhead), and its peak (clip frame ~16 of 46) lands on the row's impact frame 9 when stretched over its 29 frames."
+  },
+  {
+   "name": "Blade Demon (Quick)",
+   "input": [
+    "D",
+    "DF",
+    "F",
+    "QP"
+   ],
+   "stance": "any",
+   "state": 2,
+   "cancelFrom": [
+    1
+   ],
+   "phases": [
+    {
+     "row": "{C}_Spc_BladeDemon_Lt",
+     "clip": "combat/special/blade_demon_r_03",
+     "velocityX": 6,
+     "travelFrames": 16,
+     "stopOnHit": true
+    }
+   ],
+   "travelGuess": true
+  },
+  {
+   "name": "Recluse (Quick)",
+   "input": [
+    "D",
+    "DB",
+    "B",
+    "QK"
+   ],
+   "stance": "any",
+   "row": "{C}_Spc_Recluse_Lt",
+   "state": 2,
+   "cancelFrom": [
+    1
+   ]
+  },
+  {
+   "name": "Web Cling (Quick)",
+   "input": [
+    "D",
+    "DB",
+    "B",
+    "QP"
+   ],
+   "stance": "any",
+   "movement": true,
+   "cancelFrom": [
+    1
+   ],
+   "clipGuess": true,
+   "phases": [
+    {
+     "row": "{C}_Spc_WallPull_Lt",
+     "clip": "navigation/jumping/jumpb_start_r_01",
+     "clipFrames": [
+      0,
+      16
+     ],
+     "jump": "back",
+     "velocityX": 0,
+     "airborne": true
+    },
+    {
+     "clip": "commandattacks/cling_start_r_01",
+     "airborne": true,
+     "velocityX": 0
+    },
+    {
+     "clip": "commandattacks/cling_jump_r_01",
+     "clipFrames": [
+      0,
+      29
+     ],
+     "airborne": true,
+     "jump": "forward",
+     "velocityX": 0,
+     "state": 6
+    }
+   ]
+  },
+  {
+   "name": "Web Cling (Quick, Air)",
+   "input": [
+    "D",
+    "DB",
+    "B",
+    "QP"
+   ],
+   "stance": "air",
+   "movement": true,
+   "cancelFrom": [
+    1
+   ],
+   "clipGuess": true,
+   "phases": [
+    {
+     "row": "{C}_Spc_WallPull_Lt",
+     "clip": "navigation/jumping/jumpb_start_r_01",
+     "clipFrames": [
+      0,
+      16
+     ],
+     "jump": "back",
+     "velocityX": 0,
+     "airborne": true
+    },
+    {
+     "clip": "commandattacks/cling_start_r_01",
+     "airborne": true,
+     "velocityX": 0
+    },
+    {
+     "clip": "commandattacks/cling_jump_r_01",
+     "clipFrames": [
+      0,
+      29
+     ],
+     "airborne": true,
+     "jump": "forward",
+     "velocityX": 0,
+     "state": 6
+    }
+   ],
+   "airNote": "KI (2013) Web Cling also works in the air. It reuses the ground rows (the export has no air version), so the first phase kicks off backward from wherever she is."
+  },
+  {
+   "name": "Blade Demon (Medium)",
+   "input": [
+    "D",
+    "DF",
+    "F",
+    "MP"
+   ],
+   "stance": "any",
+   "state": 2,
+   "cancelFrom": [
+    1
+   ],
+   "phases": [
+    {
+     "row": "{C}_Spc_BladeDemon_Med",
+     "clip": "combat/special/blade_demon_r_03",
+     "velocityX": 8,
+     "travelFrames": 16,
+     "stopOnHit": true
+    }
+   ],
+   "travelGuess": true
+  },
+  {
+   "name": "Recluse (Medium)",
+   "input": [
+    "D",
+    "DB",
+    "B",
+    "MK"
+   ],
+   "stance": "any",
+   "row": "{C}_Spc_Recluse_Med",
+   "state": 2,
+   "cancelFrom": [
+    1
+   ]
+  },
+  {
+   "name": "Web Cling (Medium)",
+   "input": [
+    "D",
+    "DB",
+    "B",
+    "MP"
+   ],
+   "stance": "any",
+   "movement": true,
+   "cancelFrom": [
+    1
+   ],
+   "clipGuess": true,
+   "phases": [
+    {
+     "row": "{C}_Spc_WallPull_Med",
+     "clip": "navigation/jumping/jumpb_start_r_01",
+     "clipFrames": [
+      0,
+      16
+     ],
+     "jump": "back",
+     "velocityX": 0,
+     "airborne": true
+    },
+    {
+     "clip": "commandattacks/cling_start_r_01",
+     "airborne": true,
+     "velocityX": 0
+    },
+    {
+     "clip": "commandattacks/cling_jump_r_01",
+     "clipFrames": [
+      0,
+      29
+     ],
+     "airborne": true,
+     "jump": "forward",
+     "velocityX": 0,
+     "state": 6
+    }
+   ]
+  },
+  {
+   "name": "Web Cling (Medium, Air)",
+   "input": [
+    "D",
+    "DB",
+    "B",
+    "MP"
+   ],
+   "stance": "air",
+   "movement": true,
+   "cancelFrom": [
+    1
+   ],
+   "clipGuess": true,
+   "phases": [
+    {
+     "row": "{C}_Spc_WallPull_Med",
+     "clip": "navigation/jumping/jumpb_start_r_01",
+     "clipFrames": [
+      0,
+      16
+     ],
+     "jump": "back",
+     "velocityX": 0,
+     "airborne": true
+    },
+    {
+     "clip": "commandattacks/cling_start_r_01",
+     "airborne": true,
+     "velocityX": 0
+    },
+    {
+     "clip": "commandattacks/cling_jump_r_01",
+     "clipFrames": [
+      0,
+      29
+     ],
+     "airborne": true,
+     "jump": "forward",
+     "velocityX": 0,
+     "state": 6
+    }
+   ],
+   "airNote": "KI (2013) Web Cling also works in the air. It reuses the ground rows (the export has no air version), so the first phase kicks off backward from wherever she is."
+  },
+  {
+   "name": "Blade Demon (Fierce)",
+   "input": [
+    "D",
+    "DF",
+    "F",
+    "FP"
+   ],
+   "stance": "any",
+   "state": 2,
+   "cancelFrom": [
+    1
+   ],
+   "phases": [
+    {
+     "row": "{C}_Spc_BladeDemon_Hvy",
+     "clip": "combat/special/blade_demon_r_03",
+     "velocityX": 10,
+     "travelFrames": 16,
+     "stopOnHit": true
+    }
+   ],
+   "travelGuess": true
+  },
+  {
+   "name": "Recluse (Fierce)",
+   "input": [
+    "D",
+    "DB",
+    "B",
+    "FK"
+   ],
+   "stance": "any",
+   "row": "{C}_Spc_Recluse_Hvy",
+   "state": 2,
+   "cancelFrom": [
+    1
+   ]
+  },
+  {
+   "name": "Web Cling (Fierce)",
+   "input": [
+    "D",
+    "DB",
+    "B",
+    "FP"
+   ],
+   "stance": "any",
+   "movement": true,
+   "cancelFrom": [
+    1
+   ],
+   "clipGuess": true,
+   "phases": [
+    {
+     "row": "{C}_Spc_WallPull_Hvy",
+     "clip": "navigation/jumping/jumpb_start_r_01",
+     "clipFrames": [
+      0,
+      16
+     ],
+     "jump": "back",
+     "velocityX": 0,
+     "airborne": true
+    },
+    {
+     "clip": "commandattacks/cling_start_r_01",
+     "airborne": true,
+     "velocityX": 0
+    },
+    {
+     "clip": "commandattacks/cling_jump_r_01",
+     "clipFrames": [
+      0,
+      29
+     ],
+     "airborne": true,
+     "jump": "forward",
+     "velocityX": 0,
+     "state": 6
+    }
+   ]
+  },
+  {
+   "name": "Web Cling (Fierce, Air)",
+   "input": [
+    "D",
+    "DB",
+    "B",
+    "FP"
+   ],
+   "stance": "air",
+   "movement": true,
+   "cancelFrom": [
+    1
+   ],
+   "clipGuess": true,
+   "phases": [
+    {
+     "row": "{C}_Spc_WallPull_Hvy",
+     "clip": "navigation/jumping/jumpb_start_r_01",
+     "clipFrames": [
+      0,
+      16
+     ],
+     "jump": "back",
+     "velocityX": 0,
+     "airborne": true
+    },
+    {
+     "clip": "commandattacks/cling_start_r_01",
+     "airborne": true,
+     "velocityX": 0
+    },
+    {
+     "clip": "commandattacks/cling_jump_r_01",
+     "clipFrames": [
+      0,
+      29
+     ],
+     "airborne": true,
+     "jump": "forward",
+     "velocityX": 0,
+     "state": 6
+    }
+   ],
+   "airNote": "KI (2013) Web Cling also works in the air. It reuses the ground rows (the export has no air version), so the first phase kicks off backward from wherever she is."
+  },
+  {
+   "name": "Widow's Bite (Quick)",
+   "input": [
+    "D",
+    "DF",
+    "F",
+    "QP"
+   ],
+   "stance": "air",
+   "airborne": true,
+   "cancelFrom": [
+    6
+   ],
+   "phases": [
+    {
+     "row": "{C}_Spc_WidowBite_Lt",
+     "clip": "combat/special/widowsbite_start_lt_r_01",
+     "velocityX": 0,
+     "projectiles": [
+      {
+       "sprite": "kunai",
+       "tick": 7,
+       "angle": 68,
+       "speed": 10,
+       "offset": [
+        0.45,
+        0.9
+       ],
+       "lifetime": 45,
+       "damage": 9
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Widow's Bite (Medium)",
+   "input": [
+    "D",
+    "DF",
+    "F",
+    "MP"
+   ],
+   "stance": "air",
+   "airborne": true,
+   "cancelFrom": [
+    6
+   ],
+   "phases": [
+    {
+     "row": "{C}_Spc_WidowBite_Med",
+     "clip": "combat/special/widowsbite_start_r_01",
+     "velocityX": 0,
+     "projectiles": [
+      {
+       "sprite": "web",
+       "tick": 7,
+       "angle": 56,
+       "speed": 10,
+       "offset": [
+        0.45,
+        0.9
+       ],
+       "lifetime": 45,
+       "damage": 9,
+       "onHit": "Web Jump"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Widow's Bite (Fierce)",
+   "input": [
+    "D",
+    "DF",
+    "F",
+    "FP"
+   ],
+   "stance": "air",
+   "airborne": true,
+   "cancelFrom": [
+    6
+   ],
+   "phases": [
+    {
+     "row": "{C}_Spc_WidowBite_Hvy",
+     "clip": "combat/special/widowsbite_start_r_01",
+     "velocityX": 0,
+     "projectiles": [
+      {
+       "sprite": "web",
+       "tick": 7,
+       "angle": 48,
+       "speed": 10,
+       "offset": [
+        0.45,
+        0.9
+       ],
+       "lifetime": 45,
+       "damage": 9,
+       "onHit": "Widow's Bite Pull"
+      }
+     ]
+    }
+   ],
+   "ignoresComboCap": true
+  },
+  {
+   "name": "Web Jump",
+   "input": [
+    "MP"
+   ],
+   "stance": "air",
+   "followUp": true,
+   "movement": true,
+   "airborne": true,
+   "clipGuess": true,
+   "phases": [
+    {
+     "row": "{C}_Web_DoubleJmp_Fwd",
+     "clip": "navigation/jumping/jumpf_start_r_01",
+     "jump": "forward",
+     "velocityX": 0,
+     "state": 6
+    }
+   ],
+   "airJump": true
+  },
+  {
+   "name": "Double Jump (Forward)",
+   "input": [
+    "UF"
+   ],
+   "stance": "air",
+   "airJump": true,
+   "movement": true,
+   "airborne": true,
+   "phases": [
+    {
+     "row": "{C}_DoubleJmp_Fwd",
+     "clip": "navigation/jumping/jumpf_start_r_01",
+     "clipFrames": [
+      6,
+      66
+     ],
+     "jump": "forward",
+     "velocityX": 0
+    }
+   ]
+  },
+  {
+   "name": "Double Jump (Back)",
+   "input": [
+    "UB"
+   ],
+   "stance": "air",
+   "airJump": true,
+   "movement": true,
+   "airborne": true,
+   "phases": [
+    {
+     "row": "{C}_DoubleJmp_Bck",
+     "clip": "navigation/jumping/jumpb_start_r_01",
+     "clipFrames": [
+      6,
+      66
+     ],
+     "jump": "back",
+     "velocityX": 0
+    }
+   ]
+  },
+  {
+   "name": "Double Jump",
+   "input": [
+    "U"
+   ],
+   "stance": "air",
+   "airJump": true,
+   "movement": true,
+   "airborne": true,
+   "phases": [
+    {
+     "row": "{C}_DoubleJmp_Neu",
+     "clip": "navigation/jumping/jump_start_r_02",
+     "clipFrames": [
+      6,
+      66
+     ],
+     "jump": "up",
+     "velocityX": 0
+    }
+   ]
+  },
+  {
+   "name": "Widow's Bite Pull",
+   "input": [
+    "FP"
+   ],
+   "stance": "air",
+   "followUp": true,
+   "keepOnLanding": true,
+   "state": 2,
+   "phases": [
+    {
+     "row": "{C}_Spc_WidowsBite_Hvy_Dive",
+     "clip": "combat/special/widowsbite_r_01",
+     "frames": 40,
+     "velocityX": 10,
+     "airborne": true,
+     "stopOnHit": true,
+     "endOnHit": true
+    },
+    {
+     "row": "{C}_Spc_WidowsBite_Hit_Hvy",
+     "velocityX": 0
+    }
+   ],
+   "ignoresComboCap": true,
+   "juggleEnd": true
+  },
+  {
+   "name": "Auto-Double QP",
+   "input": [
+    "QP"
+   ],
+   "stance": "any",
+   "state": 4,
+   "free": false,
+   "cancelFrom": [
+    2,
+    3
+   ],
+   "onHit": true,
+   "clipGuess": true,
+   "phases": [
+    {
+     "row": "{C}_AutoDbl_P_Lt",
+     "clip": "combat/basic/standing/punch_lt_r_01"
+    },
+    {
+     "row": "{C}_AutoDbl_P_Lt_Atk2",
+     "clip": "combat/basic/standing/punch_med_r_01"
+    }
+   ]
+  },
+  {
+   "name": "Auto-Double MP",
+   "input": [
+    "MP"
+   ],
+   "stance": "any",
+   "state": 4,
+   "free": false,
+   "cancelFrom": [
+    2,
+    3
+   ],
+   "onHit": true,
+   "clipGuess": true,
+   "phases": [
+    {
+     "row": "{C}_AutoDbl_P_Med",
+     "clip": "combat/basic/standing/punch_close_med_r_01"
+    },
+    {
+     "row": "{C}_AutoDbl_P_Med_Atk2",
+     "clip": "combat/basic/standing/punch_med_r_01"
+    }
+   ]
+  },
+  {
+   "name": "Auto-Double FP",
+   "input": [
+    "FP"
+   ],
+   "stance": "any",
+   "state": 4,
+   "free": false,
+   "cancelFrom": [
+    2,
+    3
+   ],
+   "onHit": true,
+   "clipGuess": true,
+   "phases": [
+    {
+     "row": "{C}_AutoDbl_P_Hvy",
+     "clip": "combat/basic/standing/punch_close_hvy_r_01"
+    },
+    {
+     "row": "{C}_AutoDbl_P_Hvy_Atk2",
+     "clip": "combat/basic/standing/punch_hvy_r_01"
+    }
+   ]
+  },
+  {
+   "name": "Auto-Double QK",
+   "input": [
+    "QK"
+   ],
+   "stance": "any",
+   "state": 4,
+   "free": false,
+   "cancelFrom": [
+    2,
+    3
+   ],
+   "onHit": true,
+   "clipGuess": true,
+   "phases": [
+    {
+     "row": "{C}_AutoDbl_K_Lt",
+     "clip": "combat/basic/standing/kick_lt_r_01"
+    },
+    {
+     "row": "{C}_AutoDbl_K_Lt_Atk2",
+     "clip": "combat/basic/standing/kick_med_r_01"
+    }
+   ]
+  },
+  {
+   "name": "Auto-Double MK",
+   "input": [
+    "MK"
+   ],
+   "stance": "any",
+   "state": 4,
+   "free": false,
+   "cancelFrom": [
+    2,
+    3
+   ],
+   "onHit": true,
+   "clipGuess": true,
+   "phases": [
+    {
+     "row": "{C}_AutoDbl_K_Med",
+     "clip": "combat/basic/standing/kick_close_med_r_01"
+    },
+    {
+     "row": "{C}_AutoDbl_K_Med_Atk2",
+     "clip": "combat/basic/standing/kick_med_r_01"
+    }
+   ]
+  },
+  {
+   "name": "Auto-Double FK",
+   "input": [
+    "FK"
+   ],
+   "stance": "any",
+   "state": 4,
+   "free": false,
+   "cancelFrom": [
+    2,
+    3
+   ],
+   "onHit": true,
+   "clipGuess": true,
+   "phases": [
+    {
+     "row": "{C}_AutoDbl_K_Hvy",
+     "clip": "combat/basic/standing/kick_close_hvy_r_01"
+    },
+    {
+     "row": "{C}_AutoDbl_K_Hvy_Atk2",
+     "clip": "combat/basic/standing/kick_hvy_r_01"
+    }
+   ]
+  },
+  {
+   "name": "Blade Demon Linker (Quick)",
+   "input": [
+    "D",
+    "DF",
+    "F",
+    "QP"
+   ],
+   "stance": "any",
+   "state": 3,
+   "free": false,
+   "cancelFrom": [
+    2,
+    4
+   ],
+   "onHit": true,
+   "phases": [
+    {
+     "row": "{C}_Lnk_BladeDemon_Lt",
+     "clip": "combat/special/blade_demon_r_03",
+     "velocityX": 3,
+     "travelFrames": 12,
+     "stopOnHit": true
+    }
+   ],
+   "travelGuess": true
+  },
+  {
+   "name": "Recluse Linker (Quick)",
+   "input": [
+    "D",
+    "DB",
+    "B",
+    "QK"
+   ],
+   "stance": "any",
+   "row": "{C}_Lnk_Recluse_Lt",
+   "state": 3,
+   "free": false,
+   "cancelFrom": [
+    2,
+    4
+   ],
+   "onHit": true
+  },
+  {
+   "name": "Blade Demon Linker (Medium)",
+   "input": [
+    "D",
+    "DF",
+    "F",
+    "MP"
+   ],
+   "stance": "any",
+   "state": 3,
+   "free": false,
+   "cancelFrom": [
+    2,
+    4
+   ],
+   "onHit": true,
+   "phases": [
+    {
+     "row": "{C}_Lnk_BladeDemon_Med",
+     "clip": "combat/special/blade_demon_r_03",
+     "velocityX": 3,
+     "travelFrames": 12,
+     "stopOnHit": true
+    }
+   ],
+   "travelGuess": true
+  },
+  {
+   "name": "Recluse Linker (Medium)",
+   "input": [
+    "D",
+    "DB",
+    "B",
+    "MK"
+   ],
+   "stance": "any",
+   "row": "{C}_Lnk_Recluse_Med",
+   "state": 3,
+   "free": false,
+   "cancelFrom": [
+    2,
+    4
+   ],
+   "onHit": true
+  },
+  {
+   "name": "Blade Demon Ender",
+   "input": [
+    "D",
+    "DF",
+    "F",
+    "FP"
+   ],
+   "stance": "any",
+   "state": 5,
+   "free": false,
+   "cancelFrom": [
+    2,
+    3,
+    4
+   ],
+   "onHit": true,
+   "hit": {
+    "record": 27,
+    "level": "mid"
+   },
+   "note": "QCF+HP ender (KI 2013): the last Blade Demon strike launches (End*_BladeDemon rows: Yvel 15-22) and she rises after the opponent. On hit she jumps forward after them (they drift away from the launch, and the air kunai flies down-forward) in the air follow-up state, so Widow's Bite (and other air moves) can follow; on a whiff she lands (the ender clip's landing crouch). Record 27 is the base fighter's launch, as Fang's.",
+   "phases": [
+    {
+     "row": "{C}_End1_BladeDemon_Lnd",
+     "clip": "combat/special/blade_demon_strike_ender_r_03",
+     "state": 5,
+     "endOnHit": true
+    },
+    {
+     "clip": "navigation/jumping/jumpf_start_r_01",
+     "clipFrames": [
+      6,
+      40
+     ],
+     "jump": "forward",
+     "velocityX": 0,
+     "airborne": true,
+     "state": 6,
+     "onHitOnly": true
+    }
+   ]
+  },
+  {
+   "name": "Recluse Ender",
+   "input": [
+    "D",
+    "DB",
+    "B",
+    "FK"
+   ],
+   "stance": "any",
+   "row": "{C}_End1_Recluse",
+   "state": 5,
+   "free": false,
+   "cancelFrom": [
+    2,
+    3,
+    4
+   ],
+   "onHit": true
+  },
+  {
+   "name": "Web Cling Ender (Quick)",
+   "input": [
+    "D",
+    "DB",
+    "B",
+    "QP"
+   ],
+   "stance": "any",
+   "row": "{C}_End1_WebCling",
+   "clip": "commandattacks/widowskick_r_01",
+   "state": 5,
+   "free": false,
+   "cancelFrom": [
+    2,
+    3,
+    4
+   ],
+   "onHit": true,
+   "clipGuess": true
+  },
+  {
+   "name": "Web Cling Ender (Medium)",
+   "input": [
+    "D",
+    "DB",
+    "B",
+    "MP"
+   ],
+   "stance": "any",
+   "row": "{C}_End1_WebCling",
+   "clip": "commandattacks/widowskick_r_01",
+   "state": 5,
+   "free": false,
+   "cancelFrom": [
+    2,
+    3,
+    4
+   ],
+   "onHit": true,
+   "clipGuess": true
+  },
+  {
+   "name": "Web Cling Ender (Fierce)",
+   "input": [
+    "D",
+    "DB",
+    "B",
+    "FP"
+   ],
+   "stance": "any",
+   "row": "{C}_End1_WebCling",
+   "clip": "commandattacks/widowskick_r_01",
+   "state": 5,
+   "free": false,
+   "cancelFrom": [
+    2,
+    3,
+    4
+   ],
+   "onHit": true,
+   "clipGuess": true
+  },
+  {
+   "name": "Shadow Blade Demon",
+   "input": [
+    "D",
+    "DF",
+    "F",
+    "PP"
+   ],
+   "stance": "any",
+   "state": 2,
+   "cancelFrom": [
+    1
+   ],
+   "note": "Shadow (1 bar, QCF + two punches): the flash startup (Shdw_BladeDemon_Begin, which holds the OneBar cost; the 45-frame super-slow-mo shortened) then five Blade Demon strikes (Shdw_BladeDemon hit windows 2-8 ... 34-40). Its clips borrow the Blade Demon animations (the export has none of its own).",
+   "phases": [
+    {
+     "row": "{C}_Shdw_BladeDemon_Begin",
+     "clip": "combat/special/blade_demon_r_03",
+     "clipFrames": [
+      0,
+      6
+     ],
+     "frames": 10,
+     "velocityX": 0
+    },
+    {
+     "row": "{C}_Shdw_BladeDemon",
+     "clip": "combat/special/blade_demon_strike_r_03",
+     "velocityX": 4,
+     "travelFrames": 40,
+     "stopOnHit": true
+    }
+   ],
+   "travelGuess": true
+  },
+  {
+   "name": "Shadow Recluse",
+   "input": [
+    "D",
+    "DB",
+    "B",
+    "KK"
+   ],
+   "stance": "any",
+   "state": 2,
+   "cancelFrom": [
+    1
+   ],
+   "note": "Shadow (1 bar, QCB + two kicks): flash startup then the multi-hit rising Recluse (Shdw_Recluse, recluse_hvy clip). Its export boxes overlap in one window; the five hits (Damage 2,2,2,2,3) are split from it with \"hits\".",
+   "phases": [
+    {
+     "row": "{C}_Shdw_Recluse_Begin",
+     "clipFrames": [
+      0,
+      4
+     ],
+     "frames": 8,
+     "velocityX": 0
+    },
+    {
+     "row": "{C}_Shdw_Recluse",
+     "hits": 5
+    }
+   ]
+  },
+  {
+   "name": "Shadow Widow's Bite",
+   "input": [
+    "D",
+    "DF",
+    "F",
+    "PP"
+   ],
+   "stance": "air",
+   "airborne": true,
+   "cancelFrom": [
+    6
+   ],
+   "note": "Shadow (1 bar, air QCF + two punches): flash then a volley of kunai (Shdw_WidowBite throws four, WidowsBiteShadow_1-4, at frames 6/27/48/69; here closer together). Any that connects starts the shadow dive (Shdw_WidowsBite_Dive, 27 damage).",
+   "phases": [
+    {
+     "row": "{C}_Shdw_WidowBite_Begin",
+     "clip": "combat/special/widowsbite_start_r_01",
+     "clipFrames": [
+      0,
+      4
+     ],
+     "frames": 6,
+     "velocityX": 0
+    },
+    {
+     "row": "{C}_Shdw_WidowBite",
+     "clip": "combat/special/widowsbite_start_r_01",
+     "frames": 40,
+     "velocityX": 0,
+     "projectiles": [
+      {
+       "sprite": "web",
+       "tick": 4,
+       "angle": 48,
+       "speed": 10,
+       "offset": [
+        0.45,
+        0.9
+       ],
+       "lifetime": 45,
+       "damage": 9,
+       "onHit": "Shadow Widow's Bite Dive"
+      },
+      {
+       "sprite": "web",
+       "tick": 14,
+       "angle": 48,
+       "speed": 10,
+       "offset": [
+        0.45,
+        0.9
+       ],
+       "lifetime": 45,
+       "damage": 9,
+       "onHit": "Shadow Widow's Bite Dive"
+      },
+      {
+       "sprite": "web",
+       "tick": 24,
+       "angle": 48,
+       "speed": 10,
+       "offset": [
+        0.45,
+        0.9
+       ],
+       "lifetime": 45,
+       "damage": 9,
+       "onHit": "Shadow Widow's Bite Dive"
+      },
+      {
+       "sprite": "web",
+       "tick": 34,
+       "angle": 48,
+       "speed": 10,
+       "offset": [
+        0.45,
+        0.9
+       ],
+       "lifetime": 45,
+       "damage": 9,
+       "onHit": "Shadow Widow's Bite Dive"
+      }
+     ]
+    }
+   ],
+   "ignoresComboCap": true
+  },
+  {
+   "name": "Shadow Widow's Bite Dive",
+   "input": [
+    "PP"
+   ],
+   "stance": "air",
+   "followUp": true,
+   "keepOnLanding": true,
+   "state": 2,
+   "phases": [
+    {
+     "row": "{C}_Shdw_WidowsBite_Dive",
+     "clip": "combat/special/widowsbite_r_01",
+     "frames": 40,
+     "velocityX": 10,
+     "airborne": true,
+     "stopOnHit": true,
+     "endOnHit": true
+    },
+    {
+     "row": "{C}_Spc_WidowsBite_Hit_Hvy",
+     "velocityX": 0
+    }
+   ],
+   "ignoresComboCap": true,
+   "juggleEnd": true
+  },
+  {
+   "name": "Shadow Blade Demon Linker",
+   "input": [
+    "D",
+    "DF",
+    "F",
+    "PP"
+   ],
+   "stance": "any",
+   "state": 3,
+   "free": false,
+   "cancelFrom": [
+    2,
+    4
+   ],
+   "onHit": true,
+   "note": "Shadow linker (1 bar): Shdw_Lnk_BladeDemon, five hits carrying the combo.",
+   "phases": [
+    {
+     "row": "{C}_Shdw_Lnk_BladeDemon_Begin",
+     "clip": "combat/special/blade_demon_r_03",
+     "clipFrames": [
+      0,
+      6
+     ],
+     "frames": 10,
+     "velocityX": 0
+    },
+    {
+     "row": "{C}_Shdw_Lnk_BladeDemon",
+     "clip": "combat/special/blade_demon_strike_r_03",
+     "velocityX": 3,
+     "travelFrames": 40,
+     "stopOnHit": true
+    }
+   ],
+   "travelGuess": true
+  },
+  {
+   "name": "Shadow Recluse Ender",
+   "input": [
+    "D",
+    "DB",
+    "B",
+    "KK"
+   ],
+   "stance": "any",
+   "state": 5,
+   "free": false,
+   "cancelFrom": [
+    2,
+    3,
+    4
+   ],
+   "onHit": true,
+   "note": "Shadow ender (1 bar): Shdw_End_Recluse. Its export boxes overlap in one window; the five hits (Damage 2,2,2,2,3) are split from it with \"hits\". Its last hit launches (Shdw_End_Recluse_LastHit YVel 27), so record 27 as the Blade Demon Ender.",
+   "phases": [
+    {
+     "row": "{C}_Shdw_End_Recluse_Begin",
+     "clipFrames": [
+      0,
+      4
+     ],
+     "frames": 8,
+     "velocityX": 0
+    },
+    {
+     "row": "{C}_Shdw_End_Recluse",
+     "hits": 5
+    }
+   ],
+   "hit": {
+    "record": 27,
+    "level": "mid"
+   }
+  }
+ ],
+ "cancelMinFrame": 5,
+ "meter": {
+  "name": "Shadow",
+  "bars": 2,
+  "size": 1000
+ },
+ "meterNote": "KI 2013's two-bar Shadow meter. Costs come from the export (a_sadira_shadow.csv ShadowMeterCost: OneBar = 1000). Each move's gain is looked up by its rows' ShadowMeterAttackEntry in meterGainTable below. The real table those names point to is global game data that is not in a character export, so these gains are estimates (bigger moves build more; blocks build about half; shadow and ultra moves build none). Taking damage builds meter too: meterGainOnDamage is per health unit (a full life bar = 30720), so a full bar of damage taken is about 1.2 bars.",
+ "meterGainOnDamage": 0.04,
+ "meterGainDefaults": {
+  "hit": 20,
+  "block": 10
+ },
+ "meterGainTable": {
+  "Normal_Lt": {
+   "hit": 15,
+   "block": 8
+  },
+  "Normal_Med": {
+   "hit": 25,
+   "block": 12
+  },
+  "Normal_Hvy": {
+   "hit": 35,
+   "block": 18
+  },
+  "Throw": {
+   "hit": 100
+  },
+  "Command_1hit": {
+   "hit": 30,
+   "block": 15
+  },
+  "Command_2hit": {
+   "hit": 25,
+   "block": 12
+  },
+  "Command_4hit": {
+   "hit": 15,
+   "block": 8
+  },
+  "AutoDouble_Lt": {
+   "hit": 20
+  },
+  "AutoDouble_Med": {
+   "hit": 25
+  },
+  "AutoDouble_Hvy": {
+   "hit": 30
+  },
+  "Spc_Lt_1hit": {
+   "hit": 40,
+   "block": 20
+  },
+  "Spc_Med_1hit": {
+   "hit": 50,
+   "block": 25
+  },
+  "Spc_Hvy_1hit": {
+   "hit": 60,
+   "block": 30
+  },
+  "Linker_Lt": {
+   "hit": 40
+  },
+  "Linker_Med": {
+   "hit": 50
+  },
+  "Linker_Hvy": {
+   "hit": 60
+  },
+  "Ender": {
+   "hit": 80
+  },
+  "ComboBreaker": {
+   "hit": 100
+  },
+  "InstinctProjectile": {
+   "hit": 40,
+   "block": 20
+  },
+  "Shadow": {
+   "hit": 0,
+   "block": 0
+  },
+  "Ultra": {
+   "hit": 0
+  }
+ },
+ "reactions": [
+  {
+   "anim": 48,
+   "frames": [
+    0,
+    3
+   ],
+   "clip": "reactions/standing/r1_highf_r_01",
+   "sounds": [
+    "Play_Sadira_PainLow_VOX"
+   ]
+  },
+  {
+   "anim": 49,
+   "frames": [
+    0,
+    18
+   ],
+   "clip": "reactions/standing/r3_highf_r_01",
+   "ids": [
+    2,
+    27,
+    28,
+    29,
+    30
+   ],
+   "sounds": [
+    "Play_Sadira_PainHard_VOX"
+   ]
+  },
+  {
+   "anim": 49,
+   "frames": [
+    0,
+    18
+   ],
+   "clip": "reactions/standing/r2_highf_r_01",
+   "sounds": [
+    "Play_Sadira_PainMid_VOX"
+   ]
+  },
+  {
+   "anim": 50,
+   "frames": [
+    0,
+    11
+   ],
+   "clip": "reactions/standing/r3_highf_r_01",
+   "sounds": [
+    "Play_Sadira_PainMid_VOX"
+   ]
+  },
+  {
+   "anim": 52,
+   "frames": [
+    0,
+    17
+   ],
+   "clip": "reactions/standing/r3_highf_stagger_r_01",
+   "sounds": [
+    "Play_Sadira_PainHard_VOX"
+   ]
+  },
+  {
+   "anim": 71,
+   "frames": [
+    0,
+    12
+   ],
+   "clip": "reactions/standing/r2_midf_r_01",
+   "sounds": [
+    "Play_Sadira_PainLow_VOX"
+   ]
+  },
+  {
+   "anim": 51,
+   "frames": [
+    0,
+    21
+   ],
+   "clip": "reactions/standing/r3_midf_r_01",
+   "sounds": [
+    "Play_Sadira_PainHard_VOX"
+   ]
+  },
+  {
+   "anim": 43,
+   "frames": [
+    0,
+    7
+   ],
+   "clip": "reactions/standing/r2_lowf_r_01",
+   "sounds": [
+    "Play_Sadira_PainLow_VOX"
+   ]
+  },
+  {
+   "anim": 54,
+   "frames": [
+    0,
+    15
+   ],
+   "clip": "reactions/standing/r3_lowf_r_01",
+   "sounds": [
+    "Play_Sadira_PainHard_VOX"
+   ]
+  },
+  {
+   "anim": 83,
+   "frames": [
+    0,
+    5
+   ],
+   "clip": "reactions/crouching/r2_highf_r_01",
+   "sounds": [
+    "Play_Sadira_PainLow_VOX"
+   ]
+  },
+  {
+   "anim": 84,
+   "frames": [
+    0,
+    17
+   ],
+   "clip": "reactions/crouching/r3_highf_r_01",
+   "sounds": [
+    "Play_Sadira_PainMid_VOX"
+   ]
+  },
+  {
+   "anim": 86,
+   "frames": [
+    0,
+    13
+   ],
+   "clip": "reactions/standing/stagger_r_01",
+   "loop": true,
+   "soundRow": "Base_R_Stagger"
+  },
+  {
+   "anim": 68,
+   "frames": [
+    0,
+    19
+   ],
+   "clip": "reactions/inair/r3_highf_r_01",
+   "sounds": [
+    "Play_Sadira_PainMid_VOX"
+   ]
+  },
+  {
+   "anim": 99,
+   "frames": [
+    0,
+    23
+   ],
+   "clip": "reactions/inair/r3_highf_r_spinning_01",
+   "soundRow": "Base_R_Launcher"
+  },
+  {
+   "anim": 95,
+   "frames": [
+    0,
+    24
+   ],
+   "clip": "reactions/inair/r3_highf_r_01",
+   "soundRow": "Base_R_Launcher"
+  },
+  {
+   "anim": 104,
+   "frames": [
+    0,
+    19
+   ],
+   "clip": "reactions/inair/r3_highf_r_spinning_01",
+   "soundRow": "Base_R_Launcher"
+  },
+  {
+   "anim": 44,
+   "frames": [
+    0,
+    12
+   ],
+   "clip": "reactions/standing/r4_lowf_r_01",
+   "sounds": [
+    "Play_Sadira_PainMid_VOX"
+   ]
+  },
+  {
+   "anim": 44,
+   "frames": [
+    13,
+    26
+   ],
+   "clip": "navigation/lying/onback_r_01",
+   "soundRow": "Base_R_BackLand"
+  },
+  {
+   "anim": 41,
+   "frames": [
+    0,
+    14
+   ],
+   "clip": "reactions/inair/r3_land_r_01",
+   "soundRow": "Base_R_BackLand"
+  },
+  {
+   "anim": 41,
+   "frames": [
+    15,
+    21
+   ],
+   "clip": "navigation/lying/onback_r_01"
+  },
+  {
+   "anim": 15,
+   "frames": [
+    0,
+    18
+   ],
+   "clip": "navigation/lying/onback_to_idle_r_01",
+   "soundRow": "Base_R_Getup"
+  },
+  {
+   "anim": 90,
+   "frames": [
+    0,
+    45
+   ],
+   "clip": "reactions/standing/crumple_r_01",
+   "sounds": [
+    "Play_Sadira_PainHard_VOX"
+   ]
+  },
+  {
+   "anim": 91,
+   "frames": [
+    0,
+    34
+   ],
+   "clip": "navigation/lying/onback_r_01",
+   "soundRow": "Base_R_BackLand"
+  }
+ ],
+ "koSoundRow": "Base_R_Stnd_Death",
+ "doubleJumpNote": "KI (2013) Sadira double jumps (Sadira_DoubleJmp_Neu/Fwd/Bck rows, with their DoubleJump sounds). airJump moves trigger on pressing up again in the air, once per time in the air (Web Jump counts as hers). The rows have no clip: they use the jump clips from past the take-off crouch (clipFrames 6-66).",
+ "muteSounds": [
+  "Play_Sadira_FLY_SmallBells"
+ ],
+ "muteSoundsNote": "FLY_SmallBells is a costume-bells foley layer (12 takes, each 1.75-3.3 s at full scale); KI (2013) mixes it low in Wwise, which the import can't read, so on its own it drowns standing Medium Punch (the only move here that used it). The punch keeps its swing and footstep."
+}
