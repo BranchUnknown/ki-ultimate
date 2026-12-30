@@ -46,7 +46,7 @@ class Profile {
   for(const [id,value]of Object.entries(this.state.endingStates)){const [game,slot]=id.split(':');if(game==='2')this.addVariant(+slot,historyFlags(value.history),false);}
  }
  save(){try{this.storage?.setItem(KEY,JSON.stringify(this.state));}catch{}}
- set(key,value){if(!['hideDev','devUnlocks','devAll'].includes(key))throw Error('Unknown preference');this.state[key]=!!value;this.save();}
+ set(key,value){if(!['hideDev','devUnlocks','devAll'].includes(key))throw Error('Unknown preference');const opened=key==='hideDev'&&this.state.hideDev&&!value;this.state[key]=!!value;this.save();if(opened)this.onUnlock?.('developer');}
  // Classic Ladder clear (the original program entered its ending). slot: the winner's select / ending slot.
  completeLadder(game,{difficulty,freeplay=false,continues=0,slot}={}){
   if(![1,2].includes(game)||!Number.isInteger(difficulty)||difficulty<0||difficulty>4)return;
@@ -71,7 +71,7 @@ class Profile {
   if(!ch||!/^[a-z][a-z0-9_]*$/.test(ch.id)||!Number.isInteger(difficulty)||difficulty<0||difficulty>9||!Number.isInteger(losses)||losses<0)throw Error('Invalid Ultimate Ladder clear');
   const fresh=[];
   for(const r of KIUltimateLadder.rewards(ch,{difficulty,losses,rival,freeplay})){
-   if(r.id==='developer'){if(this.state.hideDev){this.state.hideDev=false;fresh.push(r.id);}continue;}
+   if(r.id==='developer'){if(this.state.hideDev){this.state.hideDev=false;fresh.push(r.id);this.onUnlock?.(r.id);}continue;}
    if(this.state.unlocks[r.id]!==true){this.earn(r.id);fresh.push(r.id);}
   }
   const prev=this.state.ultimateLadders[ch.id],rec={clears:(prev?.clears||0)+1,best:Math.max(prev?.best??-1,difficulty),losses};
@@ -79,10 +79,12 @@ class Profile {
   this.state.ultimateLadders[ch.id]=rec;this.evaluate();this.save();return fresh;
  }
  // Ultimate Ladder levels: Very Easy..Extreme are always open; Extreme+ and above open one at a time (rewards above)
+ riftRoyaleOpen(){return this.state.unlocks.riftRoyale===true||Object.keys(this.state.ultimateLadders).length>0;}
  ultimateLevelOpen(level){return Number.isInteger(level)&&level>=0&&(level<=5||level<=9&&this.has('ultimateLevel:'+level));}
  // Shadow skins: the global unlock, or this fighter's Ultimate Ladder clear
  shadowFor(ch){return this.has('shadow')||(!!ch&&this.has('shadow:'+ch.id));}
  markVaultNew(id){if(!this.state.vaultNew.includes(id))this.state.vaultNew.push(id);}
+ awardVault(id){this.markVaultNew(id);this.onUnlock?.(id);}
  vaultNew(...ids){return this.state.vaultNew.some(key=>ids.some(id=>id.endsWith(':')?key.startsWith(id):key===id));}
  checkVault(...ids){
   const pending=this.state.vaultNew.filter(id=>!ids.includes(id));
@@ -90,11 +92,16 @@ class Profile {
  }
  earn(id){
   if(this.state.unlocks[id]===true)return false;
-  if(this.state.unlocks[id]===undefined){
+  const first=this.state.unlocks[id]===undefined;
+  if(first){
    if(VAULT_UNLOCK.test(id))this.markVaultNew(id);
    if(CHEAT_IDS.has(id))this.markVaultNew('cheat:'+id);
   }
   this.state.unlocks[id]=true;
+  if(first){
+   this.onUnlock?.(id);
+   if(id.startsWith('labkey:')&&MetaLabKeys.every(color=>this.state.unlocks['labkey:'+color]===true))this.onUnlock?.('labs');
+  }
   return true;
  }
  unlock(id){if(this.earn(id))this.save();}
@@ -119,18 +126,18 @@ class Profile {
  recordMatch(game,type,{win=false,loss=false}={}){
   if(![1,2].includes(game)||!(type>=1&&type<=11))return;const c=this.progress(game,type);
   if(win){const previousBest=c.bestStreak;c.wins++;c.streak++;c.bestStreak=Math.max(c.bestStreak,c.streak);
-   if(game===1&&c.wins===5)this.markVaultNew('pose:1:'+type);
-   if(type!==11&&previousBest<3&&c.bestStreak===3)this.markVaultNew('bio:'+game+':'+type);}else if(loss)c.streak=0;
+   if(game===1&&c.wins===5)this.awardVault('pose:1:'+type);
+   if(type!==11&&previousBest<3&&c.bestStreak===3)this.awardVault('bio:'+game+':'+type);}else if(loss)c.streak=0;
   this.evaluate();this.save();
  }
  // victory levels (KI1 88086230: 2 Supreme, 1 Awesome) and finishers a human fighter performed
- recordVictory(game,type,level){if(!(type>=1&&type<=11))return;const c=this.progress(game,type);if(level>=2){if(game===1&&!c.supreme)this.markVaultNew('victory:'+type+':2');c.supreme++;}else if(level===1)c.awesome++;this.save();}
+ recordVictory(game,type,level){if(!(type>=1&&type<=11))return;const c=this.progress(game,type);if(level>=2){if(game===1&&!c.supreme)this.awardVault('victory:'+type+':2');c.supreme++;}else if(level===1)c.awesome++;this.save();}
  recordFinisher(game,type,kind,move){
   if(!(type>=1&&type<=11)||!(kind in freshChar().finishers))return;
   const previous=game===1?[0,1].map(level=>this.victoryLine(type,level)):[];
   const c=this.progress(game,type);c.finishers[kind]++;
   if(kind==='noMercy'&&Number.isInteger(move)&&!c.noMercyMoves.includes(move))c.noMercyMoves.push(move);
-  if(game===1)previous.forEach((open,level)=>{if(!open&&this.victoryLine(type,level))this.markVaultNew('victory:'+type+':'+level);});
+  if(game===1)previous.forEach((open,level)=>{if(!open&&this.victoryLine(type,level))this.awardVault('victory:'+type+':'+level);});
   this.evaluate();this.save();
  }
  // workbook rules that follow from the progress above
@@ -139,7 +146,11 @@ class Profile {
   if(SLOT_TYPES[2].every((_,i)=>this.state.unlocks['ending:2:'+(i+1)]===true))this.unlock('endings:2');
  }
  addVariant(slot,mask,save=true){const list=this.state.variants[slot]||(this.state.variants[slot]=[]);if(!list.includes(mask))list.push(mask);if(save)this.save();}
- rememberEnding(game,type,player,history){const hex=a=>Array.from(a,v=>v.toString(16).padStart(2,'0')).join('');const saved={player:hex(player),history:hex(history)};this.state.endingStates[game+':'+type]=saved;if(game===2){const mask=historyFlags(saved.history),flags=KI2_FLAGS[type-1]||[],care=flags.reduce((bits,f)=>bits|1<<f,0);if(!(this.state.variants[type]||[]).some(v=>(v&care)===(mask&care)))this.markVaultNew('ending:2:'+type);this.addVariant(type,mask,false);}this.earn('ending:'+game+':'+type);this.evaluate();this.save();}
+ rememberEnding(game,type,player,history){const hex=a=>Array.from(a,v=>v.toString(16).padStart(2,'0')).join('');const saved={player:hex(player),history:hex(history)},id='ending:'+game+':'+type;this.state.endingStates[game+':'+type]=saved;
+  if(game===2){const mask=historyFlags(saved.history),flags=KI2_FLAGS[type-1]||[],care=flags.reduce((bits,f)=>bits|1<<f,0);
+   if(!(this.state.variants[type]||[]).some(v=>(v&care)===(mask&care))){this.markVaultNew(id);if(this.state.unlocks[id]===true)this.onUnlock?.('endingVariant:2:'+type);}
+   this.addVariant(type,mask,false);}
+  this.earn(id);this.evaluate();this.save();}
  // queries used by the menus
  videos(game){return this.has('videos');}
  endingOpen(game,slot){return this.has('videos')||this.has('endings')||this.has('endings:'+game)||this.has('ending:'+game+':'+slot);}

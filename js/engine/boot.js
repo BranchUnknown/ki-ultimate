@@ -206,9 +206,12 @@
     const m=board.m,index=(0x88031250-m.base)>>>2,decode=m.T[index];if(typeof decode!=='function')return;
     m.T[index]=function(){m.cyc+=MOVIE_FRAME_COST;return decode.apply(this,arguments);};
   }
-  async function openArcade(game){
+  async function openArcade(game,{cold=false}={}){
     if(game!==1&&game!==2)throw Error('Classic Ladder requires one original game');
-    const L=await prepare(game),board=new KIBoard(game,L.gen,L.image);restoreSnap(board,L.snap);board.provider=L.disk;
+    const L=await prepare(game),board=new KIBoard(game,L.gen,L.image);
+    // installs made before 1.0.5 have no power-on snapshot (updates don't rerun setup): Restart then resumes the attract one
+    if(cold&&!L.coldBoot)try{L.coldBoot=await gunzip((globalThis.KIBASE||'')+'arcade/state/'+(game===1?'ki':'ki2')+'_cold_boot.gz');}catch(e){cold=false;}
+    restoreSnap(board,cold?L.coldBoot:L.snap);board.provider=L.disk;
     movieTiming(board);
     const records=new KICabinetRecords.Store(globalThis.localStorage);records.restore(board,game);
     // KI1's resume snapshot predates the records init 8802E4B0 (boot caller 88025FB8, a0 = 88500000): the records
@@ -217,7 +220,7 @@
     // The init reads and may rewrite both copies through the drive (sector fetches, completion interrupts), so it runs
     // in the board's own frame loop; a sentinel return address stops it. Afterwards the snapshot's CPU and drive
     // registers come back; the init's RAM results and disk writes are kept.
-    if(game===1&&board.m.rd32(0x88040EC0)===0){
+    if(!cold&&game===1&&board.m.rd32(0x88040EC0)===0){
      const m=board.m,before=board.snapshot(),done=0x88000000,entry=m.T[0];let returned=false;
      m.T[0]=()=>{returned=true;m.stop=true;return done|0;};
      // 8802E4B0 stores a0 in its caller's argument slot at the incoming sp.
@@ -234,14 +237,14 @@
      board.restore({...before,ram:after.ram,ram2:after.ram2,ide:{...before.ide,writes:after.ide.writes}});
     }
     if(game===2){recoverStageFlags(board.m);const m=board.m,index=(0x880028D4-m.base)>>>2,draw=m.T[index];
-     if(typeof draw==='function'){loadShrineArt().catch(()=>{});m.T[index]=()=>{shrineBlit(m);return draw();};}}
+     if(typeof draw==='function'){loadShrine().catch(e=>console.warn('Shrine model:',e.message));m.T[index]=()=>{shrineBlit(m);return draw();};}}
     const m=board.m;
     installArcadeCaptions(game,m,(address,wrap)=>{
       const index=(address-m.base)>>>2,original=m.T[index];
       m.T[index]=()=>wrap(original);
     });
     installArcadeNarration(game,m);
-    return {board,g:L.g,disk:L.disk,records};
+    return {board,g:L.g,disk:L.disk,records,coldStart:cold};
   }
   // KI2 match end (block 8800B444): table 8800B4C0 holds a (flag, prop counter 887FEA18) pair per stage, but the
   // original indexes it by stage 887F5706 instead of stage*2, so most stage-event ending flags (887FEA68[n], copied
@@ -249,44 +252,30 @@
   // 14 Ship gold, 15 Stonehenge artifact, 16 Castle wall, 17 Crash Site cure, 18 Jungle) and resumes at 8800B48C
   // with s1 / s0 as the fixed code would leave them. Ultimate counts "at least N" breaks, not exactly N.
   // Classic KI2 Dojo shrine, once per frame from the arcade viewer: impacts from the fighters' own RAM (P1 887FC0B0,
-  // P2 +100; +04 x 24.8, +2C bit 10 hit reaction); a fresh fight (both full health 7800 on bar 1) starts it over.
+  // P2 +100; +04 x / +08 z 24.8, +2C bit 10 hit reaction); a fresh fight (both full health 7800 on bar 1) starts it over.
   function shrineTick(m){
     if(!globalThis.KINativeShrineKI2||m.rd8(0x887F5706)!==8)return;const P=[0x887FC0B0,0x887FC1B0];
     if(P.every(a=>m.rd16(a+0x54)===0x7800&&!m.rd8(a+0x8F)))m.kiShrine=KINativeShrineKI2.create();
-    KINativeShrineKI2.update(m.kiShrine||(m.kiShrine=KINativeShrineKI2.create()),P.map(a=>({x:m.rd32(a+4)|0,reacting:!!(m.rd8(a+0x2C)&16)})));
+    KINativeShrineKI2.update(m.kiShrine||(m.kiShrine=KINativeShrineKI2.create()),P.map(a=>({x:m.rd32(a+4)|0,z:m.rd32(a+8)|0,reacting:!!(m.rd8(a+0x2C)&16)})));
   }
   // Classic KI2 Dojo shrine drawing: hooked at DrawActors 880028D4, i.e. after the 3D stage and before the actors, so
-  // it lands in the frame being built behind the fighters. Placement is fitted to the fighters' own render positions
-  // (+68 / +6C screen x / feet y in 16.16, +70 scale 1000 = 1x): the shrine stands on their plane at world x
-  // KINativeShrineKI2.X. shrineArt[state] = {w, h, data} RGBA of assets/kimwu-shrine (512px; body 390px over the
-  // shrine's 68px world span, base row 435, centre column 256), loaded by loadShrineArt.
-  let shrineArt=null;
-  async function loadShrineArt(){
-    if(shrineArt)return shrineArt;
-    shrineArt=await Promise.all([0,1,2,3].map(async i=>{const blob=await (await fetch('assets/kimwu-shrine/state'+i+'.png')).blob(),bmp=await createImageBitmap(blob),c=new OffscreenCanvas(bmp.width,bmp.height),x=c.getContext('2d');x.drawImage(bmp,0,0);return {w:bmp.width,h:bmp.height,data:x.getImageData(0,0,bmp.width,bmp.height).data};}));
-    return shrineArt;
-  }
+  // it lands behind the fighters in the frame being built: page 887F56C0, which only flips once the frame is done. The 3D model (render/shrine-model.js) stands at world x
+  // KINativeShrineKI2.X, z 0, seen by the board's own stage camera; the fence in front of it hides it. The stage's
+  // geometry (m.kiShrineStage) is read from the board once per visit to the Dojo.
+  let shrineFaces=null;
+  async function loadShrine(){return shrineFaces||=await KIShrineModel.loadFaces();}
   function shrineBlit(m){
-    const S=globalThis.KINativeShrineKI2;if(!S||!shrineArt||m.rd8(0x887F5706)!==S.STAGE)return;const P=[0x887FC0B0,0x887FC1B0];
-    if(!P.every(a=>m.rd8(a)))return;
-    const sx=P.map(a=>(m.rd32(a+0x68)|0)/65536),sy=P.map(a=>(m.rd32(a+0x6C)|0)/65536),wx=P.map(a=>(m.rd32(a+4)|0)/256),sc=P.map(a=>(m.rd32(a+0x70)|0)/4096);
-    if(Math.abs(wx[1]-wx[0])>24)m.kiShrineK=(sx[1]-sx[0])/(wx[1]-wx[0]);
-    const k=m.kiShrineK||(sc[0]+sc[1])/2,f=Math.abs(k)*(2*S.HALF/256)/390,cx=sx[0]+(S.X/256-wx[0])*k,
-     // floor under each fighter: render y plus its height (+0C, 24.8, up) back down, so jumps do not lift the shrine
-     feet=P.reduce((n,a,i)=>n+sy[i]+((m.rd32(a+0x0C)|0)/256)*sc[i],0)/2;
-    const art=shrineArt[S.frame(m.kiShrine)],left=cx-256*f,top=feet-435*f,flip=k<0;
-    const flag=m.rd8(0x887F56C0),base=(0x30000+((flag&1)^1)*0x28000)>>1,dst=m.r_16;
-    const x0=Math.max(0,Math.floor(left)),x1=Math.min(320,Math.ceil(left+art.w*f)),y0=Math.max(0,Math.floor(top)),y1=Math.min(240,Math.ceil(top+art.h*f));
-    for(let y=y0;y<y1;y++){const ty=Math.floor((y-top)/f);if(ty<0||ty>=art.h)continue;
-     for(let x=x0;x<x1;x++){let tx=Math.floor((x-left)/f);if(tx<0||tx>=art.w)continue;if(flip)tx=art.w-1-tx;const o=(ty*art.w+tx)*4;if(art.data[o+3]<128)continue;
-      dst[base+y*320+x]=(art.data[o]>>3)|((art.data[o+1]>>3)<<5)|((art.data[o+2]>>3)<<10);}}
+    const S=globalThis.KINativeShrineKI2;if(!S||m.rd8(0x887F5706)!==S.STAGE){m.kiShrineStage=null;return;}
+    if(!shrineFaces||![0x887FC0B0,0x887FC1B0].every(a=>m.rd8(a)))return;
+    const input={ram2:m.ram2},scene=m.kiShrineStage||=KINativeStage3DPort.decode(input);
+    KIShrineModel.paint(shrineFaces[S.frame(m.kiShrine)],KINativeStage3DPort.boardView(scene,input,{x:S.X,z:0}),m.r_16,(0x30000+(m.rd8(0x887F56C0)&1)*0x28000)>>1);
   }
   function recoverStageFlags(m){
     const index=(0x8800B444-m.base)>>>2;if(typeof m.T[index]!=='function')throw new Error('KI2 stage flag block 8800B444 not found');
     m.T[index]=()=>{const at=0x8800B4C0+2*m.rd8(0x887F5706),flag=m.rd8(at),set=flag&&m.rd8(0x887FEA18)>=m.rd8(at+1)?1:0;   // at least the listed count (the original compared ==)
      if(flag)m.wr8(0x887FEA68+flag,set);
-     // Ultimate: Kim Wu's dragon shrine (native-shrine-ki2.js) on the Dojo, which has no table entry: flag 19 = it survived.
-     if(m.rd8(0x887F5706)===8&&globalThis.KINativeShrineKI2)m.wr8(0x887FEA68+19,KINativeShrineKI2.survived(m.kiShrine||KINativeShrineKI2.create())?1:0);m.rl[17]=flag;m.rh[17]=0;m.rl[16]=set;m.rh[16]=0;return 0x8800B48C|0;};
+     // Ultimate: Kim Wu's dragon shrine (native-shrine-ki2.js) on the Dojo, which has no table entry: flag 19 = it was destroyed (her worse endings).
+     if(m.rd8(0x887F5706)===8&&globalThis.KINativeShrineKI2)m.wr8(0x887FEA68+19,KINativeShrineKI2.survived(m.kiShrine||KINativeShrineKI2.create())?0:1);m.rl[17]=flag;m.rh[17]=0;m.rl[16]=set;m.rh[16]=0;return 0x8800B48C|0;};
   }
   // Ending gallery. spec: a slot number 1..11 (that slot's ending) or {slot, part, flags, line, clips, list}.
   // KI1 8802BC50 plays the slot's clip list (8803DB7C[slot]) then the credits 8802A4D4; KI2 880294B8 plays
@@ -433,11 +422,15 @@
       hook(0x88029794,original=>{if(shown){m.arcadeCaption=null;shown=0;}return original();});
     }
   }
+  // The snapshot a board starts from still holds an attract picture (the Midway card) in both of its display buffers.
+  // Movies and record pages are entered straight from it, so blank both: whichever one is shown before the first
+  // picture is drawn, or while the disk is read, is black.
+  function blankPicture(board){for(const base of [0x30000,0x58000])board.m.r_16.fill(0,base>>1,(base>>1)+320*240);}
   async function openEnding(game,spec){
     if(typeof spec==='number')spec={slot:spec,part:'ending'};
     const part=spec?.part||'ending',slot=spec?.slot|0;
     if(![1,2].includes(game)||(part==='ending'&&(slot<1||slot>11)))throw Error('Invalid ending');
-    const result=await openArcade(game),b=result.board,m=b.m,done=0x88000000;
+    const result=await openArcade(game),b=result.board,m=b.m,done=0x88000000;blankPicture(b);
     const finish=()=>{b.presentationDone=true;m.stop=true;return done|0;};
     const hook=(address,fn)=>{const index=(address-m.base)>>>2,original=m.T[index];m.T[index]=()=>fn(original);};
     const enter=(pc,a0)=>{if(a0!==undefined){m.rl[4]=a0|0;m.rh[4]=a0<0||a0>=0x80000000?-1:0;}m.rl[31]=done|0;m.rh[31]=-1;b.pc=pc|0;b.npc=undefined;};
@@ -475,6 +468,7 @@
     // uses clip 30, leaving clip 2 - her alternate victory pose - unreferenced). This board is discarded afterwards.
     if(part==='movie'&&spec.file!==undefined)m.wr8(0x8803B7F4+(spec.movie&255)*16,spec.file&255);
     if(part==='movie')hook(0x8802BB28,original=>{b.movieStarted=true;b.sound.length=0;m.wr8(0x887FF49A,spec.movie&255);m.wr8(0x887FF49B,0xFF);m.wr32(0x887FF49C,0x887FF49A);return original();});
+    if(part==='gargos')hook(0x8802BB28,original=>{b.movieStarted=true;b.sound.length=0;return original();});
     if(part!=='gargos'&&part!=='movie'){
      // Skip Gargos's death (character endings only): the movie-1B loop sees its movie as finished at once (8802BCDC returns nonzero).
      let gargos=false;hook(0x8802BB28,original=>{gargos=true;return original();});hook(0x8802BB38,original=>{gargos=false;return original();});
@@ -484,7 +478,7 @@
     enter(0x880294B8,0x887FF148);return result;
   }
   async function openRecords(game){
-    const result=await openArcade(game),b=result.board,m=b.m,done=0x88000000;let phase=0;
+    const result=await openArcade(game),b=result.board,m=b.m,done=0x88000000;let phase=0;blankPicture(b);
     if(game===1){for(const p of[0x8808F3F4,0x88039AF0,0x8808F3F0,0x8808F312,0x8808F37A,0x8808F326,0x8808F38E])m.wr8(p,0);}
     else{m.wr8(0x887FF110,0);m.wr8(0x887FF3B4,0);}
     m.T[0]=()=>{if(game===2&&!phase++){m.rl[31]=done|0;m.rh[31]=-1;return (game===1?0x88027038:0x88024F44)|0;}b.presentationDone=true;m.stop=true;return done|0;};
@@ -494,7 +488,7 @@
     // gallery board must first read and validate the persisted IDE block.
     m.rl[31]=done|0;m.rh[31]=-1;b.pc=(game===1?0x88026CF8:0x880247DC)|0;b.npc=undefined;return result;
   }
-  globalThis.KIBoot = { shrineTick, shrineBlit, loadShrineArt, startFight, prepare, frame, GAMES, openArcade, openEnding, openRecords, movieSpeed, setMovieSpeed };
+  globalThis.KIBoot = { shrineTick, shrineBlit, loadShrine, startFight, prepare, frame, GAMES, openArcade, openEnding, openRecords, movieSpeed, setMovieSpeed };
 })();
 
 

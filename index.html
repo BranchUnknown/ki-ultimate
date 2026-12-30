@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>KI Ultimate</title>
-<link rel="stylesheet" href="css/style.css?v=empower-1">
+<link rel="stylesheet" href="css/style.css?v=vs-worker">
 <link rel="stylesheet" href="css/updates.css">
 <link rel="icon" type="image/png" href="img/kiu-icon.png">
 </head>
@@ -19,7 +19,9 @@
 <script>
 // Files under js/engine/gen and the arcade data are built by the installer from the user's own game files. If one is
 // missing the build did not finish: say so plainly instead of failing later with "X is not defined".
+window.KIClassicSetup = new URLSearchParams(location.search).get('classicSetup') === '1';
 (function(){const missing=[];addEventListener('error',e=>{const s=e.target&&e.target.src;if(!s||!/\/js\/engine\/gen\//.test(s)||/[?&]dadfighter\b/.test(location.search))return;
+ if(window.KIClassicSetup&&/\/(?:ki1-humiliation-inputs|ki2-stream-art|ai-ki[12]|ki2-art-tables)\.js(?:\?|$)/.test(s))return;
  missing.push(decodeURIComponent(s.replace(/^.*\/js\//,'js/')));const b=document.getElementById('err');b.hidden=false;
  b.textContent='The game data is not fully built (missing: '+missing.join(', ')+'). Run KI Ultimate Setup again: it continues where the build stopped. The setup log says which step failed.';},true);})();
 </script>
@@ -32,18 +34,23 @@
 <script defer src="js/data/strings-locales.js"></script>
 <script defer src="js/data/strings-cheats.js"></script>
 <script defer src="js/data/strings-replays.js"></script>
-<script defer src="js/data/strings-1-0-3.js"></script>
-<script defer src="js/data/strings-ru-nl.js"></script>
-<script defer src="js/data/strings-1-0-4.js?v=1"></script>
+<script defer src="js/data/strings-1-0-3.js?v=crt"></script>
+<script defer src="js/data/strings-ru-nl.js?v=crt"></script>
+<script defer src="js/data/strings-1-0-4.js?v=4"></script>
+<script defer src="js/data/strings-ki2013.js"></script>
+<script defer src="js/data/strings-nerd-stats.js"></script>
+<script defer src="js/data/strings-rift-queue.js"></script>
+<script defer src="js/data/strings-spectate.js"></script>
+<script defer src="js/data/strings-assists.js"></script>
 <script defer src="js/ui/i18n.js"></script>
-<script defer src="js/render/gl.js?v=opts-1"></script>
+<script defer src="js/render/gl.js?v=classic-overscan"></script>
 <script defer src="js/render/texture-packs.js"></script>
 <script defer src="js/render/texture-source.js"></script>
 <script defer src="js/render/direct-stream.js"></script>
 <script defer src="js/render/textures.js"></script>
 <script defer src="js/render/fight-assets.js"></script>
-<script defer src="js/ui/input.js?v=easy-reach-2"></script>
-<script defer src="js/ui/keyboard-help.js"></script>
+<script defer src="js/ui/input.js?v=dualsense-rumble">
+<script defer src="js/ui/keyboard-help.js?v=top-focus-warning"></script>
 <script defer src="js/data/roster.js"></script>
 <script defer src="js/data/shadow-skins.js"></script>
 <script defer src="js/data/customization.js"></script>
@@ -53,16 +60,17 @@
 <script defer src="js/engine/engine-host.js"></script>
 <script defer src="js/ui/fx.js"></script>
 <script defer src="js/ui/announcer-secret.js"></script>
-<script defer src="js/ui/select.js?v=lower-res"></script>
-<script defer src="js/ui/menu.js?v=vault-new-2"></script>
-<script defer src="js/ui/narrator.js"></script>
+<script defer src="js/ui/select.js?v=select-sting"></script>
+<script defer src="js/ui/menu.js?v=command-pause"></script>
+<script defer src="js/ui/nerd-stats.js"></script>
+<script defer src="js/ui/narrator.js?v=nerd-stats-1"></script>
 <script defer src="js/ui/narration-phrases.js"></script>
 <script defer src="js/data/moves_ki1.js"></script>
 <script defer src="js/data/projectile-pass.js"></script>
 <script defer src="js/data/moves_ki2.js"></script>
 <script defer src="js/ui/moveicons.js"></script>
-<script defer src="js/ui/cmdlist.js?v=custom-shortcuts"></script>
-<script defer src="js/ui/stagesel.js?v=ui-buttons-5"></script>
+<script defer src="js/ui/cmdlist.js?v=command-pause"></script>
+<script defer src="js/ui/stagesel.js?v=ultimate-modes"></script>
 <script defer src="js/ui/posters.js"></script>
 <script defer src="js/ui/title-fx.js"></script>
 <script defer src="js/ui/splash.js"></script>
@@ -73,9 +81,9 @@
 <script defer src="js/engine/disk.js"></script>
 <script defer src="js/engine/transplant.js"></script>
 <script defer src="js/engine/difficulty.js"></script>
-<script defer src="js/engine/boot.js?v=bio-1795"></script>
+<script defer src="js/engine/boot.js?v=restart-fallback"></script>
 <script defer src="js/data/classic-stage-music.js?v=4"></script>
-<script defer src="js/audio/dcs.js?v=stage-music-3"></script>
+<script defer src="js/audio/dcs.js?v=cabinet-screen-transition"></script>
 <script defer src="js/engine/native.js"></script>
 <script defer src="js/engine/native-idle.js"></script>
 <script defer src="js/engine/native-ai-hints.js"></script>
@@ -89,28 +97,29 @@
 <script defer src="js/engine/humiliation-loops.js"></script>
 <script defer src="js/engine/animation-edits.js"></script>
 <script defer src="js/engine/native-humiliation.js"></script>
-<script defer src="js/engine/native-santa-teleport.js"></script>
+<script defer src="js/engine/native-santa-teleport.js?v=nerd-stats-1"></script>
 <script defer src="js/engine/native-santa-sack.js"></script>
 <script defer src="js/engine/native-santa-orchid.js"></script>
-<script defer src="js/engine/native-draw-order.js"></script>
-<script defer src="js/engine/native-projectiles.js"></script>
+<script defer src="js/engine/native-draw-order.js?v=layer-order"></script>
+<script defer src="js/engine/native-projectiles.js?v=separate-hit-sparks"></script>
 <script defer src="js/engine/native-projectiles-ki2.js"></script>
-<script defer src="js/engine/native-particles-ki2.js"></script>
+<script defer src="js/engine/native-particles-ki2.js?v=separate-hit-sparks"></script>
 <script defer src="js/engine/native-hit-starburst-ki2.js"></script>
 <script defer src="js/engine/gen/ki2-stream-art.js"></script>
 <script defer src="js/engine/native-art-stream-ki2.js"></script>
 <script defer src="js/engine/native-art-stream.js"></script>
 <script defer src="js/engine/native-finisher-death.js"></script>
 <script defer src="js/engine/native-launch.js"></script>
-<script defer src="js/engine/native-finisher-state.js"></script>
-<script defer src="js/engine/native-vm.js"></script>
+<script defer src="js/engine/native-finisher-state.js?v=team-relay-3"></script>
+<script defer src="js/engine/native-vm.js?v=layer-order"></script>
 <script defer src="js/engine/eyedol-finishers.js"></script>
 <script defer src="js/engine/ki1-ruleset.js?v=ki1-ruleset-1"></script>
 <script defer src="js/engine/gargos-knockoff.js"></script>
-<script defer src="js/engine/gargos-finishers.js"></script>
+<script defer src="js/engine/gargos-finishers.js?v=team-relay-3"></script>
 <script defer src="js/engine/native-input.js"></script>
-<script defer src="js/engine/native-custom-fighter.js"></script>
-<script defer src="js/engine/native-input-conditions.js"></script>
+<script defer src="js/engine/native-ki2013.js"></script>
+<script defer src="js/engine/native-custom-fighter.js?v=team-ready"></script>
+<script defer src="js/engine/native-input-conditions.js?v=layer-order"></script>
 <script defer src="js/engine/native-input-control.js"></script>
 <script defer src="js/engine/native-physics.js"></script>
 <script defer src="js/engine/native-locomotion.js"></script>
@@ -122,7 +131,7 @@
 <script defer src="js/engine/native-bodies.js"></script>
 <script defer src="js/engine/native-continuations.js"></script>
 <script defer src="js/engine/native-status.js"></script>
-<script defer src="js/engine/native-knockout.js"></script>
+<script defer src="js/engine/native-knockout.js?v=team-relay-3"></script>
 <script defer src="js/engine/native-placement.js"></script>
 <script defer src="js/engine/native-screen-effects.js"></script>
 <script defer src="js/engine/native-life-bar.js"></script>
@@ -130,7 +139,7 @@
 <script defer src="js/engine/native-records.js"></script>
 <script defer src="js/engine/native-bats-ki1.js"></script>
 <script defer src="js/engine/native-sparks.js"></script>
-<script defer src="js/engine/native-hit-effects.js"></script>
+<script defer src="js/engine/native-hit-effects.js?v=separate-hit-sparks"></script>
 <script defer src="js/engine/native-hit-flare-ki1.js"></script>
 <script defer src="js/engine/native-shadow-trail-ki1.js"></script>
 <script defer src="js/engine/native-auras.js"></script>
@@ -142,7 +151,7 @@
 <script defer src="js/engine/easy-reach-mappings.js"></script>
 <script defer src="js/engine/native-training-danger.js"></script>
 <script defer src="js/engine/easy-finishers.js"></script>
-<script defer src="js/engine/native-grabs.js"></script>
+<script defer src="js/engine/native-grabs.js?v=nerd-stats-1"></script>
 <script defer src="js/engine/native-effects.js"></script>
 <script defer src="js/engine/native-beams.js"></script>
 <script defer src="js/engine/native-collision.js"></script>
@@ -151,7 +160,7 @@
 <script defer src="js/engine/native-guard.js"></script>
 <script defer src="js/engine/native-priority.js"></script>
 <script defer src="js/engine/native-combo.js"></script>
-<script defer src="js/engine/native-breaker.js"></script>
+<script defer src="js/engine/native-breaker.js?v=nerd-stats-1"></script>
 <script defer src="js/engine/native-contact.js"></script>
 <script defer src="js/engine/native-block.js"></script>
 <script defer src="js/engine/native-reaction-choice.js"></script>
@@ -162,17 +171,17 @@
 <script defer src="js/engine/native-spinal-morph-ki1.js"></script>
 <script defer src="js/engine/native-shared-children-ki2.js"></script>
 <script defer src="js/engine/native-eyedol-defeat-ki1.js"></script>
-<script defer src="js/engine/native-gargos-defeat-ki2.js"></script>
+<script defer src="js/engine/native-gargos-defeat-ki2.js?v=ultimate-modes"></script>
 <script defer src="js/engine/native-absorption.js"></script>
 <script defer src="js/engine/native-projectile-rules.js"></script>
-<script defer src="js/engine/native-combat.js?v=zero-hp-1"></script>
+<script defer src="js/engine/native-combat.js?v=ultimate-modes"></script>
 <script defer src="js/engine/native-meter.js"></script>
 <script defer src="js/engine/native-actor-layers.js"></script>
 <script defer src="js/data/native-palette-overrides.js"></script>
 <script defer src="js/data/native-cross-blood.js"></script>
 <script defer src="js/audio/dad-announcer.js"></script>
-<script defer src="js/engine/native-audio.js"></script>
-<script defer src="js/engine/native-match.js"></script>
+<script defer src="js/engine/native-audio.js?v=no-mercy-result"></script>
+<script defer src="js/engine/native-match.js?v=team-fall"></script>
 <script defer src="js/engine/native-flat-projection.js"></script>
 <script defer src="js/engine/gen/ai-ki1.js"></script>
 <script defer src="js/engine/gen/ai-ki2.js"></script>
@@ -180,27 +189,28 @@
 <script defer src="js/engine/native-ai.js"></script>
 <script defer src="js/engine/native-camera.js"></script>
 <script defer src="js/engine/native-cross-finisher-ki2.js"></script>
+<script defer src="js/engine/native-team-fall.js?v=team-fall"></script>
 <script defer src="js/engine/native-ringout-rules.js"></script>
 <script defer src="js/engine/native-ringout-boundaries.js"></script>
 <script defer src="js/engine/native-ringout-presentation.js"></script>
-<script defer src="js/engine/native-ringout-world-ki2.js"></script>
-<script defer src="js/engine/native-ringout-world-ki1.js"></script>
-<script defer src="js/engine/native-shrine-ki2.js"></script>
+<script defer src="js/engine/native-ringout-world-ki2.js?v=team-fall"></script>
+<script defer src="js/engine/native-ringout-world-ki1.js?v=knockoff"></script>
+<script defer src="js/engine/native-shrine-ki2.js?v=shrine-flag"></script>
 <script defer src="js/engine/ultimate-stats.js"></script>
-<script defer src="js/engine/native-match-stats.js"></script>
+<script defer src="js/engine/native-match-stats.js?v=nerd-stats-1"></script>
 <script defer src="js/engine/native-air-capture.js"></script>
-<script defer src="js/engine/native-world.js?v=zero-hp-1"></script>
-<script defer src="js/data/native-stages.js"></script>
-<script defer src="js/render/native-sky.js"></script>
+<script defer src="js/engine/native-world.js?v=fixed-spot"></script>
+<script defer src="js/data/native-stages.js?v=sky-right-edge"></script>
+<script defer src="js/render/native-sky.js?v=no-store"></script>
 <script defer src="js/render/native-shadows.js"></script>
 <script defer src="js/render/native-beams.js"></script>
 <script defer src="js/render/native-additive.js"></script>
 <script defer src="js/engine/gen/ki2-art-tables.js"></script>
 <script defer src="js/engine/native-frames.js"></script>
-<script defer src="js/render/native-stage-motion.js"></script>
+<script defer src="js/render/native-stage-motion.js?v=no-store"></script>
 <script defer src="js/render/shrine-birds.js"></script>
 <script defer src="js/render/native-skybox.js"></script>
-<script defer src="js/render/native-stage.js"></script>
+<script defer src="js/render/native-stage.js?v=stickers"></script>
 <script defer src="js/render/video-stage.js?v=opts-2"></script>
 <script defer src="js/render/mesh-stage.js"></script>
 <script defer src="js/render/scene-stage.js"></script>
@@ -213,11 +223,12 @@
 <script defer src="js/engine/custom-stages.js"></script>
 <script defer src="js/ui/community.js"></script>
 <script defer src="js/ui/stage-editor.js"></script>
-<script defer src="js/render/native-stage3d-port.js"></script>
-<script defer src="js/render/native-stage3d-port-ki1.js"></script>
+<script defer src="js/render/native-stage3d-port.js?v=shrine-classic"></script>
+<script defer src="js/render/native-stage3d-port-ki1.js?v=shrine-3d-2"></script>
 <script defer src="js/render/native-stage3d-port-ki1-bridge.js"></script>
 <script defer src="js/render/native-stage3d-port-ki2-bridge.js"></script>
-<script defer src="js/render/native-stage3d.js"></script>
+<script defer src="js/render/shrine-model.js?v=shrine-classic"></script>
+<script defer src="js/render/native-stage3d.js?v=shrine-3d"></script>
 <script defer src="js/render/cube-stage.js"></script>
 <script defer src="js/render/native-ringout.js"></script>
 <script defer src="js/engine/native-stage-actors-ki2.js"></script>
@@ -226,14 +237,14 @@
 <script defer src="js/engine/native-stage-particles-ki2.js"></script>
 <script defer src="js/engine/native-weather-ki2.js"></script>
 <script defer src="js/engine/native-stage-draw-order-ki2.js"></script>
-<script defer src="js/render/native-stage-props.js"></script>
+<script defer src="js/render/native-stage-props.js?v=layer-order"></script>
 <script defer src="js/ui/training-tools.js"></script>
-<script defer src="js/render/extra-impact-particles.js?v=opts-2"></script>
+<script defer src="js/render/extra-impact-particles.js?v=separate-hit-sparks"></script>
 <script defer src="js/render/native-announcer-ki1.js"></script>
 <script defer src="js/game/weather-defaults.js"></script>
 <script defer src="js/render/native-hud-vectors.js"></script>
 <script defer src="js/render/native-particle-colors.js"></script>
-<script defer src="js/game/fighter-warm.js"></script>
+<script defer src="js/game/fighter-warm.js?v=vs"></script>
 <script defer src="assets/holiday-cosmetics/rig.js"></script>
 <script defer src="js/render/cosmetic-tracking.js"></script>
 <script defer src="js/render/holiday-cosmetics.js"></script>
@@ -242,35 +253,39 @@
 <script defer src="js/ui/voice-banks.js"></script>
 <script defer src="js/data/creator-parts.js" onerror="this.remove()"></script>
 <script defer src="js/ui/character-creator.js" onerror="this.remove()"></script>
-<script defer src="js/ui/blitz.js"></script>
+<script defer src="js/ui/blitz.js?v=toast-layer"></script>
 <script defer src="js/netplay/rollback.js"></script>
 <script defer src="js/netplay/direct.js"></script>
-<script defer src="js/netplay/versus.js?v=relay-3"></script>
+<script defer src="js/engine/team-elimination.js?v=team-relay-3"></script>
+<script defer src="js/netplay/versus.js?v=team-ready"></script>
+<script defer src="js/netplay/spectate.js"></script>
 <script defer src="js/netplay/player-key.js?v=lb-2"></script>
-<script defer src="js/netplay/rift.js?v=i18n"></script>
-<script defer src="js/game/native-test.js?v=custom-shortcuts"></script>
-<script defer src="js/game/fight.js?v=ki1-ruleset-1"></script>
+<script defer src="js/netplay/rift.js?v=layer-order"></script>
+<script defer src="js/game/native-test.js?v=behind-vs-2"></script>
+<script defer src="js/game/fight.js?v=vs-worker"></script>
 <script defer src="js/ui/cabinet-scene.js"></script>
 <script defer src="js/ui/power-down.js"></script>
-<script defer src="js/ui/cabinet-stage.js"></script>
+<script defer src="js/ui/cabinet-stage.js?v=ultimate-modes"></script>
 <script defer src="js/ui/arcade-hints.js"></script>
-<script defer src="js/game/classic-shapes.js"></script>
+<script defer src="js/game/classic-shapes.js?v=classic-underscan"></script>
 <script defer src="js/game/dad-fighter-engine.js"></script>
-<script defer src="js/game/dad-fighter.js"></script>
-<script defer src="js/game/arcade.js?v=custom-shortcuts"></script>
-<script defer src="js/engine/arcade-profile.js?v=ki1-ruleset-1"></script>
-<script defer src="js/engine/meta-profile.js?v=cheat-hints-1"></script>
-<script defer src="js/engine/ultimate-ladder.js?v=sv-vs-1"></script>
+<script defer src="js/game/dad-fighter.js?v=command-pause"></script>
+<script defer src="js/game/arcade.js?v=restart-fallback"></script>
+<script defer src="js/engine/arcade-profile.js?v=ultimate-modes"></script>
+<script defer src="js/engine/meta-profile.js?v=retro-royale"></script>
+<script defer src="js/engine/ultimate-ladder.js?v=time-crystal"></script>
 <script defer src="js/ui/keycard-award.js"></script>
-<script defer src="js/ui/lab-door.js"></script>
-<script defer src="js/ui/ultimate-ladder.js?v=sv-vs-1"></script>
+<script defer src="js/ui/unlock-toasts.js?v=retro-royale"></script>
+<script defer src="js/ui/lab-door.js?v=lab-motion-2"></script>
+<script defer src="js/ui/time-crystal.js?v=time-crystal"></script>
+<script defer src="js/ui/ultimate-ladder.js?v=select-sting"></script>
 <script defer src="js/engine/cabinet-records.js"></script>
 <script defer src="js/engine/arcade-vs-input.js"></script>
 <script defer src="js/ui/records-view.js"></script>
 <script defer src="js/ui/unlock-list.js?v=vault-cast-1"></script>
 <script defer src="js/ui/unlock-counts.js?v=unlock-counts-1"></script>
 <script defer src="js/ui/preferred-colors.js?v=pref-colors-1"></script>
-<script defer src="js/ui/credits.js?v=opts-2"></script>
+<script defer src="js/ui/credits.js?v=metric-lab"></script>
 <script defer src="js/ui/dev-trial.js"></script>
 <script defer src="js/ui/shadow-pin.js"></script>
 <script defer src="js/ui/animation-catalog.js"></script>
@@ -278,7 +293,7 @@
 <script defer src="js/ui/humiliation-editor.js"></script>
 <script defer src="js/ui/finisher-reaction-editor.js"></script>
 <script defer src="js/ui/leaderboards.js?v=modes-1"></script>
-<script defer src="js/ui/online-matches.js?v=relay-2"></script>
+<script defer src="js/ui/online-matches.js?v=retro-royale"></script>
 <script defer src="js/ui/online-fx.js?v=sound-1"></script>
   <script defer src="js/ui/tournament.js"></script>
 <script defer src="js/ui/backstory.js"></script>
@@ -286,19 +301,21 @@
 <script defer src="js/ui/wire-model.js"></script>
 <script defer src="js/ui/menu-scan.js"></script>
 <script defer src="js/ui/menu-controller.js"></script>
-<script defer src="js/ui/mainmenu.js?v=zero-hp-1"></script>
+<script defer src="js/ui/developer-rant.js"></script>
+<script defer src="js/ui/mainmenu.js?v=power-quit"></script>
 <script defer src="js/ui/dev-console.js"></script>
 <script defer src="js/ui/bug-report.js"></script>
 <script defer src="js/ui/replays.js?v=zero-hp-1"></script>
 <script defer src="js/ui/vs-backdrop.js"></script>
-<script defer src="js/ui/access.js?v=wheel"></script>
+<script defer src="js/ui/access.js?v=access-rumble"></script>
 <script defer src="js/ui/color-wheel.js?v=3"></script>
 <script defer src="js/data/sound-banks.js"></script>
-<script defer src="js/ui/options.js?v=wheel"></script>
+<script defer src="js/ui/options.js?v=crt-default"></script>
 <script defer src="js/ui/updates.js"></script>
-<script defer src="js/audio/menu-2013.js"></script>
+<script defer src="js/audio/menu-2013.js?v=select-theme"></script>
 <script defer src="js/ui/perf-guard.js?v=i18n"></script>
-<script defer src="js/main.js?v=lower-res"></script>
+<script defer src="js/ui/lab-lights.js?v=aria-lab"></script>
+<script defer src="js/main.js?v=crt-default-2"></script>
 <!-- Whiten the gold lettering baked into the PlayStation shoulder glyphs. -->
 <svg width="0" height="0" aria-hidden="true" style="position:absolute">
   <filter id="ps-white-lettering" color-interpolation-filters="sRGB">

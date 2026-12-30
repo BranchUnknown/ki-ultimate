@@ -31,7 +31,7 @@ class Stage3D {
   if(this.definition.game===1&&[6,7,8].includes(this.definition.n)&&this.scene.sprites)this.scene.sprites.onStage=true;
   progress?.({complete:1,total:1});return this;
  }
- release(){this.disposed=true;this.shrineLease?.release();this.shrineLease=null;if(this.texture)this.gl?.free(this.texture);if(this.frontTexture)this.gl?.free(this.frontTexture);this.texture=this.frontTexture=null;this.scene=null;this.state=null;}
+ release(){this.disposed=true;this.shrineModel?.release();this.shrineModel=null;if(this.shrineTexture)this.gl?.free(this.shrineTexture);this.shrineTexture=null;this.shrineLease?.release();this.shrineLease=null;if(this.texture)this.gl?.free(this.texture);if(this.frontTexture)this.gl?.free(this.frontTexture);if(this.coverTexture)this.gl?.free(this.coverTexture);if(this.fixedCoverTexture)this.gl?.free(this.fixedCoverTexture);this.texture=this.frontTexture=this.coverTexture=this.fixedCoverTexture=null;this.scene=null;this.state=null;}
  reset(actors,frame=0){
   if(this.scene){
    const yaw=this.yawOffset;this.yawOffset=0;
@@ -58,12 +58,31 @@ class Stage3D {
    // KI1 5 / 20: they stand on the planks (the canyon's sway and sag; port.ground), the camera follows the floor word +A0
    if(this.definition.port==='ki1-bridge'){const g=this.port.ground(this.scene,this.state,this.mirror?-x:x);f.y=(f.y+g.floor)|0;f.z+=0x10C00;f.air=a.read(0x98,4)|0;f.vy=a.read(0x10,4)|0;f.floor=g.camera;}
    return f;});let result;
-  for(let n=0;n<times;n++){result=this.port.step(this.scene,this.state,fighters,{mirror:this.mirror,ringOut:options.ringOut,freezeCamera:!!this.cameraLocked,yawOffset:this.yawOffset|0,...(this.width>320?{width:this.width,height:240}:{})});this.state=result.state;}
+  for(let n=0;n<times;n++){result=this.port.step(this.scene,this.state,fighters,{mirror:this.mirror,ringOut:options.ringOut,captureForeground:!!options.ringOut,fixedPoint:this.fixedPoint,freezeCamera:!!this.cameraLocked,yawOffset:this.yawOffset|0,...(this.width>320?{width:this.width,height:240}:{})});this.state=result.state;}
   // layers the original draws after the actors (KI2 5's mist): an RGBA overlay for drawFront
   if(result.front?.alpha){const o=this.front||=new ImageData(320,240),d=o.data;for(let i=0;i<76800;i++){const v=result.front.colour[i],p=i*4;d[p]=(v&31)*255/31;d[p+1]=((v>>>5)&31)*255/31;d[p+2]=((v>>>10)&31)*255/31;d[p+3]=result.front.alpha[i];}this.frontDirty=true;}
   const px=result.pixels,rgba=this.image.data;
   for(let i=0,n=this.width*240;i<n;i++){const v=px[i],p=i*4;rgba[p]=(v&31)*255/31;rgba[p+1]=((v>>>5)&31)*255/31;rgba[p+2]=((v>>>10)&31)*255/31;rgba[p+3]=255;}
+  this.coverActive=!!(result.actorCoverage);
+  if(this.coverActive){
+   const cover=this.cover||=new ImageData(this.width,240),d=cover.data;
+   for(let i=0;i<px.length&&i<this.width*240;i++){
+    const at=i*4;
+    d[at]=rgba[at];d[at+1]=rgba[at+1];d[at+2]=rgba[at+2];
+    d[at+3]=result.actorCoverage[i];
+   }
+   this.coverDirty=true;
+  }
   this.dirty=true;
+  // fixedPoint {x, z}: a prop standing at one spot of the arena (the Dojo shrine), where the camera sees that spot, and the
+  // stage pixels in front of it
+  this.fixedView=result.fixedPoint?.depth?{x:240+4.5*result.fixedPoint.x/65536,y:4.5*result.fixedPoint.y/65536,scale:4.5*result.fixedPoint.depth/0x1000}:null;
+  if(this.fixedView)Object.assign(this.fixedView,{camera:result.actorCamera,world:result.fixedWorld,turned:!!this.mirror});
+  if(this.fixedView&&result.fixedCoverage){
+   const d=(this.fixedCover||=new ImageData(this.width,240)).data;
+   for(let i=0,n=this.width*240;i<n;i++){const at=i*4;d[at]=rgba[at];d[at+1]=rgba[at+1];d[at+2]=rgba[at+2];d[at+3]=result.fixedCoverage[i];}
+   this.fixedCoverDirty=true;
+  }
   // each fighter where the arcade projects it; a linear fit (screen x = 160 + (x - centre) * k) for everything else
   const sx=result.fighters.map(f=>f.x/65536),sy=result.fighters.map(f=>f.y/65536),wx=[0,1].map(i=>(actors[i].read(4,4)|0)/256);
   this.fighters=[0,1].map(i=>{const size=result.fighters[i].depth|0,scale=4.5*(size>0?size/0x1000:1),y=4.5*sy[i],x=actors[i].read(4,4)|0;return {x:240+4.5*sx[i],y,scale,screenY:result.fighters[i].y,depth:size,worldX:this.mirror?-x:x,wx:x,wz:actors[i].read(8,4)|0,floor:y+((actors[i].read(0x0C,4)|0)/256)*scale};});
@@ -96,6 +115,29 @@ class Stage3D {
  hasSides(){return this.width>320;}
  drawSides(){}
  // after the actors: the stage's front layer, if it has one
+ drawKnockoffCover(gl){
+  if(!this.coverActive)return;
+  if(this.coverDirty){
+   if(this.coverTexture)gl.updateTexture(this.coverTexture,this.cover);
+   else{this.coverTexture=gl.texture(this.cover);this.gl=gl;}
+   this.coverDirty=false;
+  }
+  const [x,y,w,h]=this.view().viewport,extra=(this.width-320)*w/640;
+  gl.draw(this.coverTexture,x-extra,y+Math.max(-31.5,Math.min(31.5,this.shakeY||0)),w+2*extra,h,{filter:true,add:false});
+ }
+ // the shrine's 3D model (shrine-model.js) through this stage's camera; false = not loaded
+ drawShrine(gl,state,shake=0){
+  const p=this.fixedView,tile=p&&this.shrineModel?.render(state,p.camera,p.world,p.turned);if(!tile)return false;
+  if(!this.shrineTexture){this.shrineTexture=gl.texture(tile.canvas);this.gl=gl;}else if(tile.changed)gl.updateTexture(this.shrineTexture,tile.canvas);
+  gl.draw(this.shrineTexture,p.x+4.5*tile.x,p.y+4.5*tile.y+shake,4.5*tile.size,4.5*tile.size,{filter:true});return true;
+ }
+ // the stage in front of the fixed prop, drawn over the prop
+ drawFixedCover(gl){
+  if(!this.fixedView||!this.fixedCover)return;
+  if(this.fixedCoverDirty){if(this.fixedCoverTexture)gl.updateTexture(this.fixedCoverTexture,this.fixedCover);else{this.fixedCoverTexture=gl.texture(this.fixedCover);this.gl=gl;}this.fixedCoverDirty=false;}
+  const [x,y,w,h]=this.view().viewport,extra=(this.width-320)*w/640;
+  gl.draw(this.fixedCoverTexture,x-extra,y+Math.max(-31.5,Math.min(31.5,this.shakeY||0)),w+2*extra,h,{filter:true,add:false});
+ }
  drawFront(gl){
   if(!this.front)return;
   if(this.frontDirty){if(this.frontTexture)gl.updateTexture(this.frontTexture,this.front);else{this.frontTexture=gl.texture(this.front);this.gl=gl;}this.frontDirty=false;}

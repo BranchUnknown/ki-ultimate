@@ -1,0 +1,7 @@
+/* In-game updates (js/ui/updates.js). Nothing here animates or flashes. */
+/* the main menu is 1920 wide; the 4:3 safe area (always visible) starts at x 240 */
+.mm-version { position:absolute; left:262px; top:22px; font:16px/1.2 var(--ui-font); letter-spacing:.04em; color:#c9bad7; opacity:.75; pointer-events:none; z-index:40; }
+.mm-version.has-update { color:#f6dc8c; opacity:1; }
+.mm-update-note { position:absolute; left:262px; top:52px; max-width:560px; font:19px/1.35 var(--ui-font); color:#fff; background:rgba(10,6,20,.88); border:1px solid #c9a24a; padding:10px 16px; z-index:40; }
+.update-menu .menu-subtitle { white-space:pre-line; }
+.update-notes .menu-subtitle { text-align:left; max-height:520px; overflow-y:auto; font-size:19px; }

@@ -89,7 +89,6 @@ class Motion{
   const key=index+':'+W+':'+L+':'+R+':'+B+':'+this.maskId(this.skyMask),cache=this.sideCache||(this.sideCache=new Map());let hit=cache.get(key);if(hit){cache.delete(key);cache.set(key,hit);return hit;}
   const n=this.frames.length,F=this.frames,speed=this.speeds(index),SKY=-2,FEATHER=3;
   const at=(k,i)=>!F[k][i]&&this.isSky(k,i)?SKY:F[k][i];
-  const diff=(u,w)=>Math.abs((u&31)-(w&31))+Math.abs(((u>>>5)&31)-((w>>>5)&31))+Math.abs(((u>>>10)&31)-((w>>>10)&31));
   const moving=Array.from(speed).filter(v=>Math.abs(v)>=0.08).sort((a,b)=>Math.abs(a)-Math.abs(b)),vref=moving.length?moving[moving.length>>1]:0;
   const put=(data,p,v,k,a)=>{p*=4;if(v===SKY||a<=0){data[p+3]=0;return;}data[p]=(v&31)*255/31*k;data[p+1]=((v>>>5)&31)*255/31*k;data[p+2]=((v>>>10)&31)*255/31*k;data[p+3]=255*Math.min(1,a);};
   const build=(side,N)=>{
@@ -100,16 +99,28 @@ class Motion{
    let D=Math.round(vref*d*steps),seam=new Int32Array(240).fill(B);   // seam[y]: band columns < seam come from the copy
    if(steps){
     // cost of joining at (y, t): how much the copy and the picture differ there (a 3-px row window); sky agrees
-    const cost=new Float32Array(240*B),acc=new Float32Array(240*B),from=new Int8Array(240*B);let best=Infinity,bestD=D,bestSeam=null;
-    for(let o=-12;o<=12;o++){const Dc=D+o;let bad=false;
-     for(let y=0;y<240&&!bad;y++){const row=y*320;for(let t=0;t<B;t++){let c=0;for(let q=-1;q<=1;q++){const tt=Math.max(0,Math.min(B-1,t+q)),x=bx(tt),xk=x+Dc;if(xk<0||xk>=W){bad=true;break;}const u=F[index][row+x],w=F[k][row+xk];if(u||w)c+=diff(u,w);}cost[y*B+t]=c;}}
-     if(bad)continue;
-     // lowest-cost path top to bottom, moving at most one column a row; it must leave at least 4 px of copy
-     for(let t=0;t<B;t++)acc[t]=t<4?Infinity:cost[t];
-     for(let y=1;y<240;y++)for(let t=0;t<B;t++){let m=acc[(y-1)*B+t],f=0;if(t>0&&acc[(y-1)*B+t-1]<m){m=acc[(y-1)*B+t-1];f=-1;}if(t<B-1&&acc[(y-1)*B+t+1]<m){m=acc[(y-1)*B+t+1];f=1;}acc[y*B+t]=(t<4?Infinity:cost[y*B+t])+m;from[y*B+t]=f;}
-     let end=4;for(let t=4;t<B;t++)if(acc[239*B+t]<acc[239*B+end])end=t;
-     const total=acc[239*B+end]+Math.abs(o)*40;
-     if(total<best){best=total;bestD=Dc;const sm=new Int32Array(240);let t=end;for(let y=239;y>=0;y--){sm[y]=t;t+=from[y*B+t];}bestSeam=sm;}}
+    // lowest-cost path top to bottom, moving at most one column a row; it must leave at least 4 px of copy.
+    // This runs whenever the camera reaches a new view, so it has to fit in a frame: offsets are tried from 0 outward and one
+    // is dropped as soon as its cheapest path so far already costs more than the best (the result is the same as trying all).
+    const A=F[index],C=F[k],NONE=1e9,from=new Int8Array(240*B),d0=side<0?1:-1,x0=side<0?0:W-1;let best=Infinity,bestO=0,bestSeam=null;
+    let prev=new Int32Array(B),acc=new Int32Array(B);const near=new Int32Array(B);
+    for(let n=0;n<25;n++){const o=n&1?(n+1)>>1:-(n>>1),Dc=D+o,far=x0+d0*(B-1),extra=Math.abs(o)*40;
+     if(Math.min(x0,far)+Dc<0||Math.max(x0,far)+Dc>=W)continue;
+     let y=0;
+     for(;y<240;y++){
+      for(let t=0,p=y*320+x0;t<B;t++,p+=d0){const u=A[p],w=C[p+Dc];if(u===w){near[t]=0;continue;}
+       const r=(u&31)-(w&31),g=((u>>>5)&31)-((w>>>5)&31),b=((u>>>10)&31)-((w>>>10)&31);near[t]=(r<0?-r:r)+(g<0?-g:g)+(b<0?-b:b);}
+      let low=NONE;acc[0]=acc[1]=acc[2]=acc[3]=NONE;
+      for(let t=4;t<B;t++){const c=near[t-1]+near[t]+near[t<B-1?t+1:t];let m=0,f=0;
+       if(y){m=prev[t];if(prev[t-1]<m){m=prev[t-1];f=-1;}if(t<B-1&&prev[t+1]<m){m=prev[t+1];f=1;}}
+       const v=acc[t]=c+m;from[y*B+t]=f;if(v<low)low=v;}
+      if(low+extra>best)break;
+      const swap=prev;prev=acc;acc=swap;}
+     if(y<240)continue;
+     let end=4;for(let t=4;t<B;t++)if(prev[t]<prev[end])end=t;
+     const total=prev[end]+extra;
+     if(total<best||(total===best&&o<bestO)){best=total;bestO=o;const sm=new Int32Array(240);let t=end;for(let y=239;y>=0;y--){sm[y]=t;t+=from[y*B+t];}bestSeam=sm;}}
+    const bestD=D+bestO;
     if(bestSeam){D=bestD;seam=bestSeam;}
    }
    for(let y=0;y<240;y++){const row=y*320;
@@ -138,9 +149,10 @@ class Motion{
 }
 // side pack: 'KIWS', u32 views, u16 left, u16 right, then per view the left then right strip, 240 rows each, as
 // little-endian 1-5-5-5 as the camera views (red in the low bits; top bit = opaque, clear where the live sky shows)
-async function loadSides(url){const response=await fetch(url);if(!response.ok)return null;const buffer=await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(),data=new DataView(buffer);
+// no-store: these files are tens of MB, and the browser's disk cache returns them far slower than the game's own server
+async function loadSides(url){const response=await fetch(url,{cache:'no-store'});if(!response.ok)return null;const buffer=await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(),data=new DataView(buffer);
  if(String.fromCharCode(...new Uint8Array(buffer,0,4))!=='KIWS')throw Error('Invalid stage side pack');const count=data.getUint32(4,true),L=data.getUint16(8,true),R=data.getUint16(10,true);
  if(buffer.byteLength!==12+count*(L+R)*480)throw Error('Truncated stage side pack');return {count,L,R,data:new Uint16Array(buffer,12)};}
-async function load(url){const response=await fetch(url);if(!response.ok)throw Error('Cannot preload camera views '+url);return new Motion(await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());}
+async function load(url){const response=await fetch(url,{cache:'no-store'});if(!response.ok)throw Error('Cannot preload camera views '+url);return new Motion(await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());}
 globalThis.KINativeStageMotion=Object.freeze({decode,Motion,load,loadSides});
 })();

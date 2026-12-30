@@ -2,6 +2,22 @@
 (function () {
   'use strict';
   const ULTRA_GRACE = 8;   // frames: see the KI1 Ultra allowance in tick()
+  const CROSS_ENDER_GRACE=3,enderMoves=new WeakMap();
+  function crossEnderRecovery(actor,context){
+    const source=context.opponent;
+    if(context.actorIndex>=2||actor.definition.game!==1||source?.definition.game!==2||
+       !(actor.read(0x2C)&16)||source.read(0x8D)<2||actor.crossEnderRecovery===actor.reactionSerial)return false;
+    let moves=enderMoves.get(source.definition);
+    if(!moves){
+      moves=new Set();const inputs=new KINativeInputs(source.definition);
+      for(const stance of [0,1,2,3])for(const entry of inputs.list(stance))for(const motion of entry.motions)
+        if(motion.steps.some(step=>step.op===0xE2&&step.min>=2&&step.max===0))moves.add(motion.move);
+      enderMoves.set(source.definition,moves);
+    }
+    if(context.sceneState?.ultra!==1&&!moves.has(source.read(-0x180)))return false;
+    actor.crossEnderRecovery=actor.reactionSerial;
+    return true;
+  }
   class VM {
     tick(actor, budget = 1024, context = {}) {
       if (actor.ended) return;
@@ -40,7 +56,7 @@
           const rate = actor.read(0x42, 2);
           if (!rate) throw new Error('Zero animation rate');
           actor.frame = frame; actor.script = pc;
-          const timing=(actor.read(0x2C)&16)&&actor.reactionTiming;
+          const state=actor.read(0x2C),timing=(state&16)&&actor.reactionTiming||(state&8)&&actor.guardTiming;
           const index=actor.reactionFrameIndex||0,ticks=timing?.durations?timing.durations[index]:op;
           if(ticks===undefined)throw Error('Mapped reaction exhausted its frame timing');
           actor.reactionFrozen=!!((timing?.freeze&&index===timing.holdIndex)||(!timing&&actor.reactionFreezeHold&&op>=32));if(timing?.durations)actor.reactionFrameIndex=index+1;
@@ -85,7 +101,7 @@
             const state=context.sceneState;if(!state||!context.opponent)throw new Error('Native Ultra requires match state and opponent');
             if(state.ultra===1)state.ultra=2;
             else{
-              context.opponent.write(0xF4,1,0);state.ultra=1;
+              context.opponent.write(0xF4,1,0);state.ultra=1;state.ultraSide=context.actorIndex;state.ultraMove=actor.read(0x1E);
               if(actor.definition.game===1){actor.write(0x26,1,200);state.endMusic=3;}
               else{state.finisherState=2;state.finisherExit=2;state.finisherInput=2;state.endMusic=255;}
             }
@@ -154,7 +170,10 @@
             }
             break;
           }
-          case 0x17: {comboEnd();break;}
+          case 0x17: {
+            if(crossEnderRecovery(actor,context)){actor.script=at;actor.timer=CROSS_ENDER_GRACE*256;return;}
+            comboEnd();break;
+          }
           case 0x31: case 0x32: case 0x53: case 0x4C: {
             if(op===0x53&&actor.definition.game!==1){actor.script=at;throw new Error('Unimplemented native KI2 opcode 53 at '+at.toString(16));}
             const to=pointer(),hp=actor.read(0x54,2),bar=actor.read(0x8F),ki2=actor.definition.game===2;
@@ -186,6 +205,7 @@
             if(actor.finisherDeath && !actor.finisherDeath.started && !actor.read(0x54,2)) {actor.script=at;actor.timer=0x700;return;}
             if(op===0 && context.endHold) {context.onPoseComplete?.();actor.script=at;actor.timer=0x700;return;}
             if(op===0 && (actor.read(0x2C)&0x10) && actor.read(0x47)) {actor.timer=0;return;}
+            if(op===0&&context.sceneState?.ultra!==1&&crossEnderRecovery(actor,context)){actor.script=at;actor.timer=CROSS_ENDER_GRACE*256;return;}
             // Ultimate allowance: a KI1 Ultra victim's hit-stun gets up to ULTRA_GRACE more frames, once per hit, before the
             // combo can end. In the arcade T.J. Combo's Ultra drops on Riptor: Riptor stands wider, so the launcher (hit 21)
             // reaches him 5 frames after hit 20's stun runs out, the combo ends at 20 and the last hits count as a new
@@ -194,6 +214,7 @@
               const hit=context.opponent.read(0x8D);
               if(hit>0 && actor.ultraGraceHit!==hit) {actor.ultraGraceHit=hit;actor.write(0x47,1,ULTRA_GRACE);actor.timer=0;return;}
             }
+            if(op===0&&context.teamRemaining&&context.sceneState?.ultra===1&&context.sceneState.ultraSide===context.actorIndex)context.sceneState.ultra=2;
             pc=KINativeIdle.reset(actor,context,op===0);break;
           }
           case 3: {
@@ -215,7 +236,7 @@
               if(!context.drawOrder || context.actorIndex===undefined)throw new Error('Native draw-order command requires scene order and actor index');
               let index=context.actorIndex,position=rank;
               if(index<2 && rank>=10){index^=1;position=1;}
-              context.drawOrder.set(index,position);
+              context.drawOrder.set(index,position,context.actorIndex);
             }
             break;
           }
@@ -292,7 +313,7 @@
             if(startUltra){
               if(!context.opponent)throw new Error('Native Ultra command requires opponent');
               if(state.ultra===1)state.ultra=2;
-              else {context.opponent.write(0xF4,1,0);state.finisherState=2;state.finisherExit=2;state.finisherInput=2;state.endMusic=255;if(!state.musicState)state.musicState=1;state.ultra=1;}
+              else {context.opponent.write(0xF4,1,0);state.finisherState=2;state.finisherExit=2;state.finisherInput=2;state.endMusic=255;if(!state.musicState)state.musicState=1;state.ultra=1;state.ultraSide=context.actorIndex;state.ultraMove=actor.read(-0x180);}
             }
             break;
           }
@@ -593,6 +614,7 @@
           case 0x22: actor.write(0x94, 1, 0); break;
           case 0x2F: case 0x5A: {
             const field = byte() - (op === 0x5A ? 0x200 : 0), delta = signed8(byte());
+            if (field === -0x1FB && delta < 0 && !context.finisher) context.stats?.superMove(context.actorIndex);
             actor.write(field, 1, Math.max(0, actor.read(field) + delta)); break;
           }
           case 0x34:   // KI1 88007854 / KI2 8800BEC4: four-byte command, including two padding bytes.
@@ -609,10 +631,10 @@
             const field = byte(), mask = byte(), n = actor.read(field);
             actor.write(field, 1, op === 0x76 ? n | mask : op === 0x77 ? n & mask : n ^ mask); break;
           }
-          case 0x8B: { const delta = signed8(byte()); byte(); actor.write(-0x1FB, 1, Math.max(0, Math.min(192, actor.read(-0x1FB) + delta))); break; }
+          case 0x8B: { const delta = signed8(byte()); byte(); if (delta < 0 && !context.finisher) context.stats?.superMove(context.actorIndex); actor.write(-0x1FB, 1, Math.max(0, Math.min(192, actor.read(-0x1FB) + delta))); break; }
           case 0x8D: {
             const delta=signed8(byte()),minimum=byte();
-            if(actor.read(-0x1E2)>=minimum)actor.write(-0x1FB,1,Math.max(0,Math.min(192,actor.read(-0x1FB)+delta)));break;
+            if(actor.read(-0x1E2)>=minimum){if(delta<0&&!context.finisher)context.stats?.superMove(context.actorIndex);actor.write(-0x1FB,1,Math.max(0,Math.min(192,actor.read(-0x1FB)+delta)));}break;
           }
           case 0x88: {
             byte();const mask=byte(),seen=actor.read(-0x1AC);
@@ -636,7 +658,7 @@
               next=Math.max(128,health-amount);
             }
             delete actor.rallyTimer;
-            if(!context.bubbleDamage||context.finisher||context.ultra)actor.write(0x54,2,next);break;
+            if(!context.bubbleDamage||context.finisher||context.ultra){actor.write(0x54,2,next);if(context.actorIndex<2)context.stats?.comboPayout(context.actorIndex^1,Math.max(0,health-next));}break;
           }
           case 0x98: { const field = byte(), delta = signed8(byte()); actor.write(field, 2, signed16(actor.read(field, 2)) + delta); break; }
           case 1: { const f = byte(), n = byte(); actor.write(f, 2, n); break; }

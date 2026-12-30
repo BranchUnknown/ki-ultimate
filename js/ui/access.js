@@ -28,7 +28,7 @@ const SILHOUETTES=[['cyan','Cyan',[.2,.9,1,1]],['yellow','Yellow',[1,.9,.15,1]],
 const hexRGBA=hex=>{const m=/^#([0-9a-f]{6})$/i.exec(hex||'');if(!m)return null;const n=parseInt(m[1],16);return [(n>>16&255)/255,(n>>8&255)/255,(n&255)/255,1];};
 const VOLUMES=[[0,'Off'],[.33,'Low'],[.66,'Medium'],[1,'High']];
 const SHAPES=[['off','Off'],['overlay','Overlay'],['blocks','Blocks']];
-// [value, label] steps; READY is ~1190 of the 1440-wide fight picture at Normal, so callouts stop at 120% (wider is cut off)
+// [value, label] steps; callout scaling is capped to keep the large award art inside the fight picture.
 const sizes=list=>list.map(v=>[v,v===1?'Normal':Math.round(v*100)+'%']);
 const GAME_SPEEDS=[.5,.6,.7,.8,.9,1];
 const CLOCK_SIZES=sizes([.5,.6,.7,.8,.9,1,1.1,1.25,1.5]),CALLOUT_SIZES=sizes([.5,.6,.7,.75,.8,.9,1,1.1,1.2]);
@@ -37,6 +37,9 @@ const load=(k,d)=>{try{const v=localStorage.getItem(k);return v===null?d:JSON.pa
 const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));}catch{}};
 const state={colorblind:load('kiu.colorblind','off'),hudHiVis:!!load('kiu.hudHiVis',false),shake:load('kiu.shake',1),holdRepeat:!!load('kiu.holdRepeat',false),panning:load('kiu.panning','normal'),mirrorPitch:load('kiu.mirrorPitch',true)!==false,sideCalls:load('kiu.sideCalls','off'),shapes:load('kiu.shapes','off'),plainStage:!!load('kiu.plainStage',false),hudClock:hudSize(CLOCK_SIZES,'kiu.hudClock',1.25),hudCallouts:hudSize(CALLOUT_SIZES,'kiu.hudCallouts',.75)};
 if(!SHAPES.some(p=>p[0]===state.shapes))state.shapes='off';
+// Fighter Shapes and Plain Stage are in Developer > Gameplay Tools > Experimental: a saved choice counts only while
+// Developer is unlocked, so nobody is left with one on and no menu to turn it off.
+const devOpen=()=>globalThis.__app?.metaProfile?.state.hideDev===false;
 if(!SIDE_CALLS.some(p=>p[0]===state.sideCalls))state.sideCalls='off';
 if(!PANNING.some(p=>p[0]===state.panning))state.panning='normal';
 if(!MATRIX[state.colorblind])state.colorblind='off';
@@ -63,8 +66,14 @@ const api={GAME_SPEEDS,COLORBLIND,SHAKE,PANNING,SIDE_CALLS,SHAPES,SILHOUETTES,VO
  setProximity(v){state.proximity=v;save('kiu.proximity',v);},
  cueVolume(cue){const v=state[cue]??=load('kiu.cue.'+cue,0);return VOLUMES.some(x=>x[0]===v)?v:0;},
  setCueVolume(cue,v){if(!VOLUMES.some(x=>x[0]===v))return;state[cue]=v;save('kiu.cue.'+cue,v);},
- get gameSpeed(){const v=state.gameSpeed??=load('kiu.gameSpeed',1);return GAME_SPEEDS.includes(v)?v:1;},
+ get gameSpeedEnabled(){return state.gameSpeedEnabled??=load('kiu.gameSpeedEnabled',false)===true;},
+ setGameSpeedEnabled(v){state.gameSpeedEnabled=!!v;save('kiu.gameSpeedEnabled',state.gameSpeedEnabled);},
+ get gameSpeed(){if(!this.gameSpeedEnabled)return 1;const v=state.gameSpeed??=load('kiu.gameSpeed',1);return GAME_SPEEDS.includes(v)?v:1;},
  setGameSpeed(v){if(!GAME_SPEEDS.includes(v))return;state.gameSpeed=v;save('kiu.gameSpeed',v);},
+ get rumble(){return state.rumble??=load('kiu.rumble',true)!==false;},
+ setRumble(v){state.rumble=!!v;save('kiu.rumble',state.rumble);},
+ get rumbleStrength(){const v=state.rumbleStrength??=load('kiu.rumbleStrength',1);return Number.isFinite(v)?Math.max(.1,Math.min(1,v)):1;},
+ setRumbleStrength(v){if(!Number.isFinite(v))return;state.rumbleStrength=Math.max(.1,Math.min(1,v));save('kiu.rumbleStrength',state.rumbleStrength);},
  get simpleSpecials(){return state.simpleSpecials??=load('kiu.simpleSpecials',false)===true;},
  setSimpleSpecials(v){state.simpleSpecials=!!v;save('kiu.simpleSpecials',state.simpleSpecials);},
  get simpleCombat(){const v=state.simpleCombat??=load('kiu.simpleCombat',0);return [0,1,2,3].includes(v)?v:0;},
@@ -72,8 +81,8 @@ const api={GAME_SPEEDS,COLORBLIND,SHAKE,PANNING,SIDE_CALLS,SHAPES,SILHOUETTES,VO
  get hudClock(){return state.hudClock;},setHudClock(v){if(!CLOCK_SIZES.some(p=>p[0]===v))return;state.hudClock=v;save('kiu.hudClock',v);applyHud();},
  get hudCallouts(){return state.hudCallouts;},setHudCallouts(v){if(!CALLOUT_SIZES.some(p=>p[0]===v))return;state.hudCallouts=v;save('kiu.hudCallouts',v);applyHud();},
  hudVars,
- get plainStage(){return state.plainStage;},setPlainStage(v){state.plainStage=!!v;save('kiu.plainStage',state.plainStage);},
- get shapes(){return state.shapes;},setShapes(v){if(!SHAPES.some(p=>p[0]===v))return;state.shapes=v;save('kiu.shapes',v);},
+ get plainStage(){return devOpen()&&state.plainStage;},setPlainStage(v){state.plainStage=!!v;save('kiu.plainStage',state.plainStage);},
+ get shapes(){return devOpen()?state.shapes:'off';},setShapes(v){if(!SHAPES.some(p=>p[0]===v))return;state.shapes=v;save('kiu.shapes',v);},
  get sideCalls(){return state.sideCalls;},setSideCalls(v){if(!SIDE_CALLS.some(p=>p[0]===v))return;state.sideCalls=v;save('kiu.sideCalls',v);},
  get panning(){return state.panning;},get mirrorPitch(){return state.mirrorPitch;},
  setPanning(v){if(!PANNING.some(p=>p[0]===v))return;state.panning=v;save('kiu.panning',v);},

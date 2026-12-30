@@ -15,6 +15,7 @@ function inviteURL(text){
  if(!link.searchParams.has('netplay')||!/^[0-9a-f-]{36}$/i.test(room||''))return null;
  const q=new URLSearchParams({room});if(relay){try{if(new URL(relay).protocol!=='wss:')return null;}catch{return null;}q.set('relay',relay);}
  const delay=link.searchParams.get('inputDelay');if(delay!==null&&/^[0-8]$/.test(delay))q.set('inputDelay',delay);
+ const teamSize=link.searchParams.get('teamSize');if(/^[345]$/.test(teamSize||''))q.set('teamSize',teamSize);
  return location.origin+'/?netplay&'+q;
 }
 const NAMES={1:'Killer Instinct',2:'Killer Instinct 2'};
@@ -35,21 +36,30 @@ class Online{
    {label:'Via UltraCombo by thefixinhixon',cls:'mi-sub ultracombo-credit',skip:true},
    {label:'Rift Invasion',act:()=>KIRift.openInvadeMenu(this.mm),info:'Step into another player’s Ultimate Ladder run. Costs a stake of '+KIRift.STAKE+' banked Rift Shards; win it back with a reward and a share of their shards at risk. Players with the most at risk come first. They cannot decline. Needs Rift Invasions on.'},
    {label:'Public Lobby',act:()=>this.lobby(),info:'Find a public Ultimate match or host one for anyone in the lobby to join.'},
+   {label:'Team Elimination · Private Room',act:()=>this.teamRoom(),info:'Host a team match for a friend. Each fighter has one health bar.'},
+   {label:'Watch Live Matches',act:()=>this.live(),info:'Watch a public match being played now, or paste a watch link from a friend. You see the fight about two seconds behind the players. You need the same version of KI Ultimate as they do.'},
    {label:'Host Private Room',act:async()=>{const menu=mm.menu;const relay=await KINetplayVersus.selectRelay();if(mm.menu===menu)location.assign('/?netplay&relay='+encodeURIComponent(relay));},info:'Opens a room for a friend over the internet: copy the invite from the panel at the top and send it to them. You pick fighters together, the host picks the stage, then best of 3 with rematches.\n\nThe first room after a quiet spell can take about a minute while the shared server wakes up. Both players need the same version of KI Ultimate and the same game data.\n\nThe shared server is a free account with limited monthly use: it runs the rooms and is only a fallback for matches that cannot connect directly. Please report connection problems and desyncs so it keeps working for everyone.'},
    {label:'Join Private Room',act:()=>this.edit('Paste the invite link your friend sent','',v=>location.assign(inviteURL(v)),v=>!!inviteURL(v)),info:'Paste the invite link from the host (Ctrl+V), then Enter. The link works even if the host’s KI Ultimate uses a different port from yours.'},
    {label:'Leaderboards',act:()=>this.boards(),info:'Rift captures and defenses, fastest Ultimate Ladder clears and Survival records from players everywhere, read from kiultimate.com, with your own place on each board. This PC shows your own records, also offline.'},
    {label:'Online Settings',act:()=>this.settings(),info:'Set your online name and choose whether to try a direct connection.'},
-   {label:'Back',act:()=>mm.play(2)}],
-  {cls:'online-matches-menu',page:10,onCancel:()=>{this.closeEdit();mm.play(2);}});
+   {label:'Back',act:()=>mm.play(3)}],
+  {cls:'online-matches-menu',page:10,onCancel:()=>{this.closeEdit();mm.play(3);}});
   mm.menu.i=selection;mm.menu.paint();}
+ teamRoom(){
+  const mm=this.mm;mm.menu?.close();
+  mm.menu=new KIMenu(mm.root,'ONLINE TEAM ELIMINATION',[3,4,5].map(teamSize=>({
+   label:teamSize+' Fighters Per Team',act:async()=>{const menu=mm.menu,relay=await KINetplayVersus.selectRelay();if(mm.menu===menu)location.assign('/?netplay&teamSize='+teamSize+'&relay='+encodeURIComponent(relay));}
+  })),{onCancel:()=>this.open(4)});
+ }
  // the in-game boards (js/ui/leaderboards.js), a main-menu screen in place of the menu
- boards(){const mm=this.mm;this.closeEdit();mm.menu?.close();mm.menu=new KILeaderboards.Boards(mm,{onBack:()=>this.open(6)});}
- settings(){const mm=this.mm,back=()=>this.open(7);this.closeEdit();mm.menu?.close();
+ boards(){const mm=this.mm;this.closeEdit();mm.menu?.close();mm.menu=new KILeaderboards.Boards(mm,{onBack:()=>this.open(8)});}
+ settings(){const mm=this.mm,back=()=>this.open(9);this.closeEdit();mm.menu?.close();
   mm.menu=new KIMenu(mm.root,'ONLINE SETTINGS',[
    {label:()=> 'Online Name · '+(KINetplayName.get()||'Not set'),act:()=>this.edit('Your online name (up to 16 letters, digits, spaces, . _ -)',KINetplayName.get(),v=>{KINetplayName.set(v);this.settings();},v=>KINetplayName.clean(v)===v&&v.length>0),info:'The name your opponent sees in online rooms: character select, the set score and who won. There are no accounts, so it is only a label.'},
    {label:()=> 'Direct Connection (Beta) · '+(KINetplayDirectSetting.get()?'On':'Off'),adjust:()=>{KINetplayDirectSetting.set(!KINetplayDirectSetting.get());this.mm.menu.paint();},act:()=>{KINetplayDirectSetting.set(!KINetplayDirectSetting.get());this.mm.menu.paint();},info:'Beta. Online rooms try to connect the two PCs directly (peer to peer): lower lag, and the shared server only runs the room. When no direct path exists (some routers and mobile networks) or it drops mid-match, the room carries on through the shared server, so it is safe to leave on.\n\nA direct connection shows each player the other’s IP address, as in any peer-to-peer game. Turn it off to always use the shared server. The panel under the room shows Direct or Relay.'},
    {label:()=> 'Rift Invasions · '+(KIRift.enabled()?'On':'Off')+(KIRift.wallet().owed?' · Locked for '+KIRift.wallet().owed+' fights':''),adjust:()=>{KIRift.setEnabled(!KIRift.enabled());this.mm.menu.paint();},act:()=>{KIRift.setEnabled(!KIRift.enabled());this.mm.menu.paint();},info:'On: while you play an Ultimate Ladder run, online players (or CPU shadows) may invade it, and you cannot decline. Never on your rival or boss fights. You need this on to invade others. Off: nobody invades your runs and you cannot invade. After you invade, it stays on for your next '+KIRift.OWED+' ladder fights.'},
    {label:()=> 'Post Scores to Leaderboards · '+(KIPlayerKey.posting()?'On':'Off'),adjust:()=>{KIPlayerKey.setPosting(!KIPlayerKey.posting());this.mm.menu.paint();},act:()=>{KIPlayerKey.setPosting(!KIPlayerKey.posting());this.mm.menu.paint();},info:'On: your Ultimate Ladder clears, Survival runs, banked Rift Shards and Rift Invasion results go to the leaderboards on kiultimate.com under your online name. Off: they stay on this PC only.\n\nOnly your online name, fighter, score and date are shown. This PC keeps a player key so nobody else can post scores as you.'},
+   {label:()=> 'Spectators · '+(KISpectate.setting.get()?'On':'Off'),adjust:()=>{KISpectate.setting.set(!KISpectate.setting.get());this.mm.menu.paint();},act:()=>{KISpectate.setting.set(!KISpectate.setting.get());this.mm.menu.paint();},info:'On: public matches you host appear under Watch Live Matches with both online names, and up to 8 people can watch. Off: nobody can watch them. Private rooms never appear there: they can only be watched by people you send the watch link to.'},
    {label:'Back to Online Matches',act:back}],
   {cls:'online-matches-menu',onCancel:back});}
  // The relay lists waiting public hosts. Joining still goes through the room WebSocket, which assigns the guest slot.
@@ -94,6 +104,25 @@ class Online{
   }catch{
    if(mm.menu===loading&&loading.el.isConnected)show(null,'Could not load public matches. Choose Refresh Matches to try again.');
   }
+ }
+ // Public matches being played now (js/netplay/spectate.js)
+ async live(selection=0){
+  const mm=this.mm;this.closeEdit();
+  const show=(matches,status)=>{
+   mm.menu?.close();
+   const menu=mm.menu=new KIMenu(mm.root,'WATCH LIVE MATCHES',[
+    {label:'Refresh',act:()=>this.live(),info:status},
+    ...(matches||[]).map(m=>({label:(m.names[0]||'P1')+' vs '+(m.names[1]||'P2'),disabled:m.full,
+     act:()=>location.assign(KISpectate.link(m.id)),info:m.full?'This match has as many spectators as it can take.':m.watching?m.watching+' watching now.':'Nobody is watching yet.'})),
+    {label:'Paste a Watch Link',act:()=>this.edit('Paste the watch link your friend sent','',v=>location.assign(KISpectate.linkFrom(v)),v=>!!KISpectate.linkFrom(v)),info:'Paste the link (Ctrl+V), then Enter. The host gets it from Copy watch link, in the panel at the bottom of an online room.'},
+    {label:'Back to Online Matches',act:()=>this.open(4)}
+   ],{cls:'online-matches-menu public-lobby',page:7,onCancel:()=>this.open(4),subtitle:status});
+   menu.i=selection;menu.paint();return menu;
+  };
+  const loading=show(null,'Looking for live matches…');
+  let matches=null,status='Could not load live matches. Choose Refresh to try again.';
+  try{matches=await KISpectate.list();status=matches.length?matches.length+(matches.length===1?' live match':' live matches'):'No public matches are being played right now.';}catch{}
+  if(mm.menu===loading&&loading.el.isConnected)show(matches,status);
  }
  // Arcade Netplay: game, host, join, plus finding / getting UltraCombo
  arcade(selection=0){const mm=this.mm,s=this.s;this.closeEdit();mm.menu?.close();

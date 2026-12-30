@@ -4,12 +4,16 @@
 //    Rift Shard level, difficulty and rung. When an invader steps in, the run's next VS screen (the ladder tower) shows
 //    "The rift opens and a new challenger steps through." and the invader's name, and the fight starts: no declining.
 //    Never on the rival or boss rungs, never mid-fight or in a menu. Afterwards the ladder goes on where it was.
+//    The room stays open for the whole run, also while the run cannot be invaded (its invasions are used up): an
+//    invader who joins then is queued and steps through at the first VS screen where the rift is open again.
 //  * CPU invaders: at a VS screen with no online invader in, a random chance (higher the better the run is going:
 //    win streak, no losses, difficulty) that a CPU shadow steps through instead: a random KI1 / KI2 fighter in the black
-//    Shadow costume. Same stakes as an online invader (smaller rewards), same limit per run; works offline too. Not on
+//    Shadow costume. Same stakes as an online invader (smaller rewards), a limit of their own per run (the same size: they
+//    never use up an online invasion); works offline too. Not on
 //    the online records.
-//  * The invader: Online Matches › Rift Invasion lists open rifts, priority first (the most shards at risk, then the
-//    highest difficulty), picks one, chooses a fighter, and waits for the target's next VS screen. Invading needs
+//  * The invader: Online Matches › Rift Invasion lists the players on a ladder run, priority first (those who can be
+//    invaded now, then (the most shards at risk, then the
+//    highest difficulty), picks one, chooses a fighter, and waits (queued) for the target's next VS screen. Invading needs
 //    Rift Invasions on (your own runs open to invaders) and puts up a stake of STAKE banked shards; each invasion
 //    then keeps the setting on for OWED more ladder fights.
 //  * Rift Shards (a currency): every ladder win earns shards on any difficulty (EARN: 1 on Very Easy … 6 on Extreme,
@@ -26,7 +30,7 @@
   'use strict';
   const RELAY = 'wss://ki-ultimate-netplay-relay.onrender.com';
   const SETTING = 'kiu.riftInvasions', RECORD = 'kiu.riftRecord';
-  const WAIT_LIMIT = 5 * 60 * 1000, CARD_MS = 4600;
+  const WAIT_LIMIT = 15 * 60 * 1000, QUEUE_LIMIT = 60 * 60 * 1000, CARD_MS = 4600;
   // the Rift Shard economy (starting values; see the header)
   const STAKE = 10, INVADE_WIN = 15, DEFEND = 25, STEAL = .25, STEAL_CAP = 50, DAILY_CPU = 100, OWED = 3, PER_INVASION = 25;
   const EARN = difficulty => difficulty <= 5 ? Math.max(1, difficulty + 1) : 6 + (difficulty - 5);
@@ -71,7 +75,7 @@
   const levelName = level => globalThis.KIUltimateLadder?.LEVELS?.[level] || 'Level ' + level;
 
   // ---- Rift Shards on a run (app.ladderRun.rift: streak, atRisk, invasions) ----
-  function state(run) { const s = run.rift ||= {streak: 0, atRisk: 0, invasions: 0}; s.atRisk ??= 0; return s; }
+  function state(run) { const s = run.rift ||= {streak: 0, atRisk: 0, invasions: 0, shadows: 0}; s.atRisk ??= 0; s.shadows ??= 0; return s; }
   function shard(run) { return run ? state(run).atRisk : 0; }   // the shards at risk on this run
   const fightNo = run => run.survival ? run.wins : run.rung;   // fights won so far (Survival) or the ladder rung
   const allowed = run => 1 + Math.floor(shard(run) / PER_INVASION);
@@ -87,15 +91,26 @@
   // online invaders: the ladder and Rift Collapse (VS screens); CPU shadows (cpu): Survival too, between fights
   function eligible(run, cpu = false) {
     const r = run?.current;
-    return !!run && (cpu || !run.survival) && !run.over && !run.collapsed && !run.cleared && !!r && r.kind !== 'rival' && r.kind !== 'boss' && !r.skullRoom && original(run.player?.char) && state(run).invasions < allowed(run);
+    return !!run && (cpu || !run.survival) && !run.over && !run.collapsed && !run.cleared && !!r && r.kind !== 'rival' && r.kind !== 'boss' && !r.skullRoom && original(run.player?.char) && state(run)[cpu ? 'shadows' : 'invasions'] < allowed(run);
   }
-  // Survival: each win earns by the difficulty of the fight just won (it climbs every 5 wins); each boss win (every 10th
+  // a run other players can see and queue for: not over, and with a fight still ahead that can be invaded
+  const invadable = r => !!r && r.kind !== 'rival' && r.kind !== 'boss';
+  function live(run) {
+    return !!run && !run.survival && !run.over && !run.collapsed && !run.cleared && !!run.current && original(run.player?.char) &&
+      (invadable(run.current) || !!run.rungs?.slice(run.rung).some(invadable));
+  }
+  // can it be invaded now, and if not, the shards at risk it takes (0: only this fight is in the way)
+  function status(run) {
+    const s = state(run), used = s.invasions >= allowed(run);
+    return {open: eligible(run), need: used ? s.invasions * PER_INVASION : 0, shard: s.atRisk};
+  }
+  // Survival: each win earns by the difficulty of the fight just won (it climbs every 10 wins); each boss win (every 10th
   // fight) banks the shards at risk; the loss that ends the run loses the rest
   function survivalResult(run, outcome) {
     const s = state(run), fighter = run.player.char.id;
     if (outcome === 'won') {
       s.streak++;
-      run.riftEarned = earn(run, Math.min(5, run.difficulty + Math.floor((run.wins - 1) / 5)));
+      run.riftEarned = earn(run,Math.min(5,run.tier(run.wins)));
       if (run.wins % 10 === 0 && s.atRisk) {
         const banked = s.atRisk; s.atRisk = 0;
         run.riftBanked = banked; run.riftBankedTotal = (run.riftBankedTotal || 0) + banked;
@@ -105,13 +120,14 @@
       } else run.riftBanked = 0;
     } else if (outcome === 'over') {
       s.streak = 0; run.riftLost = s.atRisk; s.atRisk = 0;
-      if (run.wins > 0) globalThis.KIPlayerKey?.submit({board: 'survival', difficulty: run.difficulty, value: run.wins, fighter});
+      if (run.wins > run.startWins) globalThis.KIPlayerKey?.submit({board: 'survival', difficulty: run.difficulty, value: run.wins, fighter});
     }
   }
   // js/ui/ultimate-ladder.js matchOver, once per ladder fight
   function ladderResult(run, outcome) {
     if (!run) return;
     if (run.survival) return survivalResult(run, outcome);
+    if (outcome === 'cleared' || outcome === 'over' || outcome === 'collapsed') closeHost('over');
     const s = state(run);
     if (enabled()) spend(w => { w.owed--; });   // a ladder fight with your rift open pays off an invasion you made
     if (outcome === 'won' || outcome === 'cleared') {
@@ -137,7 +153,7 @@
   const STYLE = `
 .rift-badge{position:absolute;left:300px;top:10px;z-index:6;display:flex;flex-direction:row;align-items:center;gap:14px;white-space:nowrap;font:700 22px/1.2 var(--menu-font,system-ui);letter-spacing:.06em;text-transform:uppercase;color:#e9d8ff;text-shadow:0 0 8px #7a2cff,0 2px 2px #000;pointer-events:none}
 .rift-badge .shard{display:flex;align-items:center;gap:8px;padding:4px 12px 4px 8px;border:1px solid #b07cff;border-radius:3px;background:linear-gradient(90deg,#2a0b4dcc,#5a1d9ccc);box-shadow:0 0 14px #8e4dffaa}
-.rift-badge .open{font-size:17px;opacity:.85}
+.rift-badge .state{position:absolute;left:750px;top:12px;display:flex;flex-direction:column;font-size:17px;opacity:.9}   /* right of the portraits, above the time stream */
 .rift-card{position:absolute;inset:0;z-index:40;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:radial-gradient(ellipse at center,#3b0d6ee6 0%,#12021fee 55%,#000 100%);color:#f3e8ff;text-align:center;animation:rift-in .5s ease-out both;font-family:var(--menu-font,system-ui)}
 .rift-card .tear{width:min(60vw,640px);height:8px;border-radius:50%;background:radial-gradient(#fff,#c69bff 40%,#6c1cff 70%,transparent);box-shadow:0 0 40px 12px #8b44ff;animation:rift-tear 1.2s ease-out both}
 .rift-card .line{max-width:80vw;font:700 clamp(20px,3vw,34px)/1.25 var(--menu-font,system-ui);letter-spacing:.04em;text-shadow:0 0 12px #9a5cff,0 3px 3px #000}
@@ -199,7 +215,7 @@
         socket.onmessage = event => { const was = this.peer; handle(event); if (!was && this.peer && !this.ended) this.joined(); };
       }
       joined() {
-        if (this.side) { this.lobby({t: 'invader', id: this.mine.id, color: this.mine.color}); waitScreen?.paint('joined'); }
+        if (this.side) { this.lobby({t: 'invader', id: this.mine.id, color: this.mine.color, name: this.names[1]}); waitScreen?.paint('joined'); }
       }
       // a new card while waiting (shard, rung): the relay updates the rift list
       updateCard(c) {
@@ -214,10 +230,22 @@
           const char = charById(message.id);
           if (!original(char)) { this.refuse('setup'); return; }
           this.invader = {id: char.id, color: Math.max(0, Math.min(15, message.color | 0))};
+          this.names[1] ||= KINetplayName.clean(message.name);   // the versus hello can come later than this
           hostArrived();
+          this.sendStatus();
+          if (!this.fighting && this.run && towerScreen(this.app)) badge(this.app.screen, this.run);   // "… is queued to invade"
+        } else if (message.t === 'rift-status' && this.side && !this.fighting) {
+          const n = v => Math.max(0, Math.min(9999, v | 0));
+          this.targetStatus = {open: message.open !== false, need: n(message.need), shard: n(message.shard)};
+          waitScreen?.paint('joined');
+        } else if (message.t === 'rift-over' && this.side && !this.fighting) {
+          const who = this.nameOf(0);
+          this.finish(message.why === 'past' ? who + ' is past the last fight that can be invaded.' : who + '’s ladder run is over.');
         } else if (message.t === 'rift-fight' && this.side && !this.fighting) this.guestFight(message);
         else super.receiveLobby(message);
       }
+      // the invaded player's side: tells a queued invader whether the rift is open
+      sendStatus() { if (this.invader && this.run && !this.fighting) this.lobby({t: 'rift-status', ...status(this.run)}); }
       // both sides build the same pick from fighter ids, colours and the stage
       pickFrom(p0, p1, stage) {
         const a = charById(p0.id), b = charById(p1.id);
@@ -290,7 +318,7 @@
         const items = this.side
           ? [{label: 'Invade Again', act: () => this.leave(true)}, {label: 'Main Menu', act: () => this.leave()}]
           : [{label: 'Return to the Ladder', act: () => this.leave()}];
-        this.menu = new KIMenu(this.screen.root, title, items, {cls: 'nt-match-options', subtitle: subtitle + '\n' + recordLine()});
+        this.menu = new KIMenu(this.screen.root, title, KINerdStats.add(items, this.screen, this), {cls: 'nt-match-options', subtitle: subtitle + '\n' + recordLine()});
       }
       // the end of the room: an error, the other player leaving, or a choice after the result
       finish(message) {
@@ -314,11 +342,12 @@
 
   // ---- the invaded player (host) ----
   const host = {session: null, run: null, app: null, poll: 0};
-  function cardFor(run) { return {name: KINetplayName.get(), shard: shard(run), level: run.difficulty, rung: run.rung + 1}; }
-  function closeHost() {
+  function cardFor(run) { return {name: KINetplayName.get(), shard: shard(run), level: run.difficulty, rung: run.rung + 1, open: eligible(run) ? 1 : 0}; }
+  // why: what a queued invader is told ('over': the run ended, 'past': no fight left that can be invaded)
+  function closeHost(why = 'over') {
     clearInterval(host.poll); host.poll = 0;
     const s = host.session; host.session = null; host.run = null;
-    if (s && !s.fighting) { s.close(); s.panel?.remove(); }
+    if (s && !s.fighting) { if (s.invader) s.lobby({t: 'rift-over', why}); s.close(); s.panel?.remove(); }
   }
   const towerScreen = app => app.screen instanceof globalThis.KIUltimateLadderScreen && app.screen.view === 'tower' && !app.screen.disposed;
   // js/ui/ultimate-ladder.js show(): every ladder tower (the VS screen before each fight)
@@ -327,15 +356,19 @@
     if (!run) { closeHost(); return; }
     badge(screen, run);
     if (run.survival) { closeHost(); if (cpuRoll(run)) cpuInvade(app, run, screen); return; }   // Survival: CPU shadows only
-    if (!host.session?.invader && cpuRoll(run)) { if (host.session) closeHost(); cpuInvade(app, run, screen); return; }   // no online invader in: maybe a CPU shadow
-    if (!ready() || !enabled() || !eligible(run)) { if (!host.session?.invader) closeHost(); return; }
     if (host.session && host.run !== run) closeHost();
-    if (!host.session) {
-      const session = host.session = new (sessionClass())(app, {side: 0});
-      host.run = run; host.app = app;
-      session.begin(cardFor(run)).catch(() => { if (host.session === session) host.session = null; });
-    } else host.session.updateCard(cardFor(run));
-    if (host.session.invader) hostArrived();
+    if (!ready() || !enabled() || !live(run)) closeHost(enabled() && !live(run) ? 'past' : 'over');
+    else if (!host.session) openHost(app, run);
+    else { host.session.updateCard(cardFor(run)); host.session.sendStatus(); }
+    // no online invader who can step in now: maybe a CPU shadow (the rift stays open behind it)
+    if (!(host.session?.invader && eligible(run)) && cpuRoll(run)) { cpuInvade(app, run, screen); return; }
+    if (host.session?.invader) hostArrived();
+  }
+  // this run's room on the relay, listed (and queued for) until the run ends
+  function openHost(app, run) {
+    const session = host.session = new (sessionClass())(app, {side: 0});
+    host.run = session.run = run; host.app = app;
+    session.begin(cardFor(run)).catch(() => { if (host.session === session) host.session = null; });
   }
   // the Rift Shard: a violet crystal that brightens with its level (1–2 dim, 3–5 bright, 6–8 cracked with light, 9+ gold-rimmed)
   let shardIds = 0;
@@ -359,22 +392,24 @@
     if (!screen?.root) return;
     style();
     screen.root.querySelector('.rift-badge')?.remove();
-    const level = shard(run), open = ready() && enabled() && eligible(run);
-    if (!level && !open) return;
+    const level = shard(run), can = ready() && enabled() && live(run), {open, need} = status(run), queued = can && !open && host.session?.run === run && host.session.invader ? host.session.nameOf(1) : '';
+    if (!level && !can) return;
     const el = document.createElement('div');
     el.className = 'rift-badge';
-    el.innerHTML = (level ? '<span class="shard"></span>' : '') + (open ? '<span class="open"></span>' : '');
+    el.innerHTML = (level ? '<span class="shard"></span>' : '') + (can ? '<div class="state"><span class="open"></span>' + (queued ? '<span class="open queued"></span>' : '') + '</div>' : '');
     if (level) {
       el.querySelector('.shard').innerHTML = shardSvg(tier(level), 48) + '<span></span>';
       el.querySelector('.shard span').textContent = t('Rift Shards') + ' · ' + level + ' ' + t('at risk');
     }
-    if (open) el.querySelector('.open').textContent = t('The rift is open');
+    if (can) el.querySelector('.open').textContent = t(open ? 'The rift is open' : need ? 'The rift opens again at ' + need + ' shards at risk' : 'The rift is closed for this fight');
+    if (queued) el.querySelector('.queued').textContent = t(queued + ' is queued to invade');
     screen.root.appendChild(el);
   }
-  // an invader is in: the card and the fight at this run's next VS screen (now, if it is showing and no menu is open)
+  // an invader is in: the card and the fight at this run's next VS screen with the rift open (now, if it is showing and no menu is open)
   function hostArrived() {
     const s = host.session, app = host.app;
-    if (!s?.invader || s.fighting || host.poll) return;
+    if (!s?.invader || s.fighting) return;
+    clearInterval(host.poll); host.poll = 0;
     const go = () => {
       if (host.session !== s || s.ended || s.fighting) { clearInterval(host.poll); host.poll = 0; return; }
       const screen = app.screen;
@@ -382,7 +417,7 @@
       clearInterval(host.poll); host.poll = 0;
       s.fighting = true;
       screen.menu = {step() {}, close() {}, paint() {}};   // the VS screen's input is off from here: no declining
-      card(screen.root, app, s.nameOf(1), (charById(s.invader.id)?.name || '') + ' · ' + stakes(host.run, DEFEND), shard(host.run));
+      card(screen.root, app, s.nameOf(1), (charById(s.invader.id)?.name || '').toUpperCase() + ' · ' + stakes(host.run, DEFEND), shard(host.run));
       app.stopCustom?.();
       setTimeout(() => { if (host.session === s && !s.ended) s.hostFight(host.run); }, CARD_MS);
     };
@@ -398,15 +433,25 @@
   }
   function hostEnded(session, fighting, message) {
     const app = session.app;
-    if (!fighting) {   // the rift dropped while waiting (relay restart, an invader who left): it opens again at the next VS screen
+    if (!fighting) {   // the rift dropped while waiting (relay restart, an invader who left): it opens again in a moment
       if (host.session === session) { host.session = null; host.run = null; clearInterval(host.poll); host.poll = 0; }
       session.panel?.remove();
-      if (towerScreen(app)) setTimeout(() => { if (towerScreen(app) && !host.session) tower(app, app.screen); }, 15000);
+      const run = session.run;
+      setTimeout(() => { if (run && app.ladderRun === run && !host.session && ready() && enabled() && live(run)) openHost(app, run); }, 15000);
+      return;
+    }
+    const run = app.ladderRun;
+    if (session.forfeit) {   // this game stopped responding: the same loss as losing the fight
+      const take = stolen(session.stake?.shard || 0), s = run && state(run);
+      if (s) { s.streak = 0; s.atRisk = Math.max(0, s.atRisk - take); }
+      bump(r => r.lost++);
+      session.menu = new KIMenu(session.screen?.root || app.ui, 'Fight Forfeited', [{label: 'Return to the Ladder', act: () => backToLadder(session)}],
+        {cls: 'nt-match-options', subtitle: message + ' It counts as a loss' + (take ? ': ' + take + ' of your shards at risk are gone' : '') + '. Your streak starts over.'});
       return;
     }
     // mid-fight: the invader left, so the invaded player keeps their run and their shard
     bump(r => r.won++);
-    const run = app.ladderRun; if (run) state(run).atRisk += DEFEND;
+    if (run) state(run).atRisk += DEFEND;
     session.menu = new KIMenu(session.screen?.root || app.ui, 'The Invader Fled', [{label: 'Return to the Ladder', act: () => backToLadder(session)}],
       {cls: 'nt-match-options', subtitle: (message || 'The connection was lost.') + ' The win is yours: +' + DEFEND + ' shards at risk.'});
   }
@@ -437,10 +482,10 @@
     if (!ch) return false;
     screen.menu = {step() {}, close() {}, paint() {}};   // the VS screen's input is off from here: no declining
     const level = shard(run);
-    state(run).invasions++;
+    state(run).shadows++;
     setTimeout(() => {
       if (app.screen !== screen || screen.disposed) return;
-      card(screen.root, app, t('Shadow') + ' ' + ch.name, (ch.game === 1 ? 'KI1' : 'KI2') + ' · ' + stakes(run, cpuReward(run)), level);
+      card(screen.root, app, t('Shadow') + ' ' + ch.name.toUpperCase(), KIRoster.gameTag(ch) + ' · ' + stakes(run, cpuReward(run)), level);
       app.stopCustom?.();
       setTimeout(() => { if (app.screen === screen && !screen.disposed) cpuFight(app, run, ch, level); }, CARD_MS);
     }, 700);
@@ -461,7 +506,7 @@
       if (winner === 1) { s.streak = 0; s.atRisk = Math.max(0, s.atRisk - stolen(stake)); } else if (winner === 0) s.atRisk += cpuReward(run);
     }
     // whole English sentences, translated once (strings-1-0-4.js has them as patterns around the name and numbers)
-    const who = 'Shadow ' + char.name, take = stolen(stake);
+    const who = 'Shadow ' + char.name.toUpperCase(), take = stolen(stake);
     const [title, line] = winner === 0 ? [t('Shadow Repelled'), t(who + ' is cast back through the rift. +' + cpuReward(run) + ' shards at risk (' + shard(run) + ').')]
       : winner === 1 ? [take ? t('Shards Stolen') : t('The Shadow Wins'), t((take ? who + ' took ' + take + ' of your shards at risk. ' : '') + 'Your streak starts over.')]
       : [t('Draw'), t('The rift closes.')];
@@ -474,19 +519,22 @@
   class WaitScreen {
     constructor(app, target, session) {
       style();
-      this.app = app; this.target = target; this.session = session; this.prev = 0xFFFF; this.started = Date.now();
+      this.app = app; this.target = target; this.session = session; this.prev = 0xFFFF; this.since = Date.now();
       app.ui.innerHTML = '';
       this.root = document.createElement('div');
       this.root.className = 'rift-wait';
       this.root.innerHTML = '<h2>THE RIFT</h2><p class="msg"></p><p class="hint">Press B, Escape or Back to step out of the rift.</p>';
       app.ui.appendChild(this.root);
       this.paint('connecting');
-      this.timer = setInterval(() => { if (Date.now() - this.started > WAIT_LIMIT && !session.fighting) session.finish('The rift closed: ' + this.who() + ' did not reach a fight in time.'); }, 2000);
+      this.timer = setInterval(() => { if (Date.now() - this.since > (session.targetStatus?.open === false ? QUEUE_LIMIT : WAIT_LIMIT) && !session.fighting) session.finish('The rift closed: ' + this.who() + ' did not reach a fight in time.'); }, 2000);
     }
     who() { return this.target.name || 'Your target'; }
     paint(phase, text) {
-      const msg = this.root.querySelector('.msg');
+      const msg = this.root.querySelector('.msg'), s = this.session.targetStatus;
+      if (phase === 'joined') this.since = Date.now();   // news from the target
       msg.textContent = text || (phase === 'connecting' ? 'Stepping into ' + this.who() + '’s rift…'
+        : s && !s.open ? 'You are in the queue. ' + this.who() + (s.need ? ' cannot be invaded yet: their rift opens again at ' + s.need + ' shards at risk (' + s.shard + ' now). You step through as soon as it does.'
+          : ' cannot be invaded during this fight. You step through as soon as their rift opens.')
         : 'You are in. You step through at ' + this.who() + '’s next VS screen (if they are mid-fight, when it ends).');
     }
     step(pads) {
@@ -501,12 +549,20 @@
   function guestEnded(session, fighting, message) {
     const app = session.app;
     if (!fighting) { waitScreen?.paint('ended', message + ' Press B to choose another rift.'); return; }
+    const choices = [{label: 'Invade Again', act: () => session.leave(true)}, {label: 'Main Menu', act: () => session.leave()}];
+    if (session.forfeit) {   // this game stopped responding: the stake is lost
+      bump(r => r.lost++);
+      session.menu = new KIMenu(session.screen?.root || app.ui, 'Fight Forfeited', choices,
+        {cls: 'nt-match-options', subtitle: message + ' It counts as a loss' + (session.paid ? ': your ' + STAKE + '-shard stake is gone' : '') + '.'});
+      return;
+    }
     bump(r => r.won++);
     if (session.paid) spend(w => { w.banked += STAKE; });
-    session.menu = new KIMenu(session.screen?.root || app.ui, 'They Fled the Rift', [{label: 'Invade Again', act: () => session.leave(true)}, {label: 'Main Menu', act: () => session.leave()}],
+    session.menu = new KIMenu(session.screen?.root || app.ui, 'They Fled the Rift', choices,
       {cls: 'nt-match-options', subtitle: (message || 'The connection was lost.') + ' The win is yours. Your stake comes back (nothing stolen: the fight did not finish).'});
   }
-  // Online Matches › Rift Invasion: the open rifts of this build, priority first
+  // Online Matches › Rift Invasion: the players on a ladder run with this build, those who can be invaded now first. A relay
+  // from before the queue leaves out "open" (the wait screen then says how things stand) and players with someone queued
   async function openInvadeMenu(mm, selection = 0) {
     if (!mm?.root || !ready()) return;
     mm.menu?.close();
@@ -518,9 +574,9 @@
       const items = [
         {label: 'Refresh Rifts', act: () => openInvadeMenu(mm, 0), info: 'Look again for open rifts.'},
         ...(rifts || []).map(r => ({
-          label: (r.name || 'A player') + (r.shard ? ' · ' + r.shard + ' shards at risk' : '') + ' · ' + levelName(r.level) + ' · Fight ' + r.rung,
-          act: () => invade(mm.app, r), disabled: !!lock,
-          info: lock || ('Stake: ' + STAKE + ' banked shards (you have ' + w.banked + '). Win: your stake back, +' + INVADE_WIN + (r.shard ? ' and ' + stolen(r.shard) + ' of their shards at risk' : '') + '. Lose: the stake. Afterwards your own rift stays open for ' + OWED + ' ladder fights. Choose your fighter, then wait for their next VS screen. They cannot decline.'),
+          label: (r.name || 'A player') + ' · ' + (r.taken ? 'Queue Full' : r.open === false ? 'Rift Closed' : r.open ? 'Rift Open' : 'Fight ' + r.rung),
+          act: () => invade(mm.app, r), disabled: !!lock || !!r.taken,
+          info: (r.shard ? r.shard + ' shards at risk · ' : '') + levelName(r.level) + ' · Fight ' + r.rung + '\n' + (lock || (r.taken ? 'Another player is already queued for this run. Look again later.' : (r.open === false ? 'They cannot be invaded yet: choose your fighter to queue, and you step through as soon as their rift opens.\n' : '') + 'Stake: ' + STAKE + ' banked shards (you have ' + w.banked + '). Win: your stake back, +' + INVADE_WIN + (r.shard ? ' and ' + stolen(r.shard) + ' of their shards at risk' : '') + '. Lose: the stake. Afterwards your own rift stays open for ' + OWED + ' ladder fights. Choose your fighter, then wait for their next VS screen. They cannot decline.')),
         })),
         {label: 'Back to Online Matches', act: back},
       ];
@@ -540,7 +596,8 @@
       if (!response.ok) throw Error('unavailable');
       const rifts = (await response.json()).filter(r => r && /^[0-9a-f-]{36}$/i.test(r.id) && Number.isInteger(r.shard))
         .map(r => ({...r, relay: origin}));
-      if (mm.menu === loading) show(rifts, rifts.length ? rifts.length + (rifts.length === 1 ? ' rift is open.' : ' rifts are open, Rift Shard carriers first.') : 'No rifts are open right now. Players on an Ultimate Ladder run open one.');
+      if (mm.menu === loading) show(rifts, rifts.length === 1 ? '1 player is on a ladder run. Choose them to step in, or to queue until they can be invaded.'
+        : rifts.length ? rifts.length + ' players are on a ladder run. Choose one to step in, or to queue until they can be invaded.' : 'No one is on an Ultimate Ladder run right now. Choose Refresh Rifts to look again.');
     } catch { if (mm.menu === loading) show([], 'Could not reach the rifts. Choose Refresh Rifts to try again.'); }
   }
   // the invader picks a fighter (the single-player select), then steps in
@@ -568,6 +625,6 @@
     waitScreen?.close();
   }
 
-  globalThis.KIRift = Object.freeze({original, wallet, STAKE, OWED, EARN, stolen, cpuChance, cpuRoll, cpuFighter, cpuOver, shardSvg, enabled, setEnabled, relay, record, recordLine, shard, eligible, allowed, ladderResult, tower, openInvadeMenu, invadePicked, leftToMenu,
+  globalThis.KIRift = Object.freeze({original, wallet, STAKE, OWED, EARN, stolen, cpuChance, cpuRoll, cpuFighter, cpuOver, shardSvg, enabled, setEnabled, relay, record, recordLine, shard, eligible, live, status, allowed, ladderResult, tower, openInvadeMenu, invadePicked, leftToMenu,
     TEXT, _host: host});
 })();

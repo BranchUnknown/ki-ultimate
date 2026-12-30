@@ -7,12 +7,21 @@ class Stage {
  static visibleWidth(definition){if(definition.video||definition.customStage)return 320;return definition.stage3d?(definition.port==='ki2-bridge'?312:320):definition.game===1?313:312;}
  // Widescreen (Options > Display): the 240-px bars either side of the 4:3 fight show more stage. Display only: the fight,
  // camera, hit boxes, replays and online play are unchanged. kiu.widescreen = '1'.
- static widescreen(){try{return localStorage.getItem('kiu.widescreen')==='1';}catch{return false;}}
+ static widescreen(){try{return localStorage.getItem('kiu.widescreen')!=='0';}catch{return true;}}
+ static sideStyle(){try{return localStorage.getItem('kiu.flatStageSides')==='blur'?'blur':'stickers';}catch{return 'stickers';}}
+ static setSideStyle(style){try{localStorage.setItem('kiu.flatStageSides',style==='stickers'?'stickers':'blur');}catch{}}
+ static mirrorEdges(gl,texture,options={}){
+  if(!texture)return;
+  const sx=options.sx||0,sy=options.sy||0,sw=options.sw||texture.w,sh=options.sh||texture.h,strip=sw/6;
+  gl.draw(texture,0,0,240,1080,{sx,sy,sw:strip,sh,flip:true,filter:true});
+  gl.draw(texture,1680,0,240,1080,{sx:sx+sw-strip,sy,sw:strip,sh,flip:true,filter:true});
+ }
  // Widescreen: only real stage picture goes in the 16:9 sides, never a stand-in. Pre-rendered stages with camera views
  // rebuild them from neighbouring views (native-stage-motion.js sides); live-sky and legacy stages have none and stay 4:3.
  hasSides(){return !!this.motion?.frames?.shifts;}
  drawSides(gl,view){
-  if(!this.hasSides())return;const W=Stage.visibleWidth(this.definition),viewport=view.viewport.slice();viewport[1]+=Math.max(-31.5,Math.min(31.5,this.shakeY||0));
+  if(!this.hasSides()){Stage.mirrorEdges(gl,this.sky?.texture||this.textures.get(this.url(this.frame)));return;}
+  const W=Stage.visibleWidth(this.definition),viewport=view.viewport.slice();viewport[1]+=Math.max(-31.5,Math.min(31.5,this.shakeY||0));
   this.motion.drawSides(gl,this.position(),viewport,W);
  }
  constructor(textures,definition){
@@ -26,7 +35,7 @@ class Stage {
   if(this.definition.motion){
    const motion=await KINativeStageMotion.load('arcade/'+this.definition.dir+'/'+this.definition.motion);if(this.disposed)motion.release();else this.motion=motion;
    // widescreen: outpainted side strips where the stage has them (else the stitched sides from neighbouring views)
-   if(this.motion&&this.definition.wideSides&&Stage.widescreen()){const wide=await KINativeStageMotion.loadSides('arcade/'+this.definition.dir+'/'+this.definition.wideSides).catch(()=>null);if(this.motion&&wide?.count===this.motion.frames.length)this.motion.wide=wide;}
+   if(this.motion&&this.definition.wideSides){const wide=await KINativeStageMotion.loadSides('arcade/'+this.definition.dir+'/'+this.definition.wideSides).catch(()=>null);if(this.motion&&wide?.count===this.motion.frames.length)this.motion.wide=wide;}
    // Ultimate stage sky behind a black arcade sky (native-skybox.js; Options > Graphics > Stage Sky)
    if(globalThis.KINativeSkybox?.enabled(this.definition.id)){try{const sky=await KINativeSkybox.load(this.definition.id);if(this.disposed)sky.release();else this.skybox=sky;}catch(error){console.warn('stage sky unavailable',error);}}
   }else if(this.definition.sky&&globalThis.KINativeSky){
@@ -56,7 +65,7 @@ class Stage {
   if(frame===this.cameraFrame)return this.view(actors);
   this.clock+=frame-this.cameraFrame;this.swayClock=(this.swayClock||0)+1;
   const target=this.target(actors),camera=this.camera;
-  camera.center=KINativeCamera.follow(this.definition.camera,Math.round(camera.center*256),Math.round(target.center*256))/256;
+  if(!this.cameraHeld)camera.center=KINativeCamera.follow(this.definition.camera,Math.round(camera.center*256),Math.round(target.center*256))/256;
   this.cameraFrame=frame;return this.view(actors);
  }
  view(actors){

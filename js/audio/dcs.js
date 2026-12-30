@@ -130,6 +130,20 @@
     remaining(index = 0) { const c = this.ch[index]; return c.src ? Math.max(0, c.endsAt - this.ctx.currentTime) : 0; }
     // true while track n is loading or still sounding on its channel (false once it ends, is replaced or stopped)
     playing(n) { return this.ch.some((c) => c.cmd === n && (!c.started || (!!c.src && c.endsAt > this.ctx.currentTime))); }
+    stopCue(index, command) {
+      if (this.ch[index].cmd === command) this.stopChannel(index);
+    }
+    // The versus result freezes the board before it can send its channel stops.
+    stopLoops() {
+      this.ch.forEach((channel, index) => {
+        const key = channel.cmd.toString(16).padStart(4, '0');
+        if (!channel.started && this.index?.[key]?.[2]) this.stopChannel(index);
+        else if (channel.src?.loop) {
+          channel.src.stop();
+          channel.src = null;
+        }
+      });
+    }
     stopAll() { this.pending=-1;this.vol=false;for(let i=0;i<this.ch.length;i++)this.stopChannel(i); }
 
   }

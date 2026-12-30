@@ -86,16 +86,22 @@ class StageProps {
    const r=await fetch(base+bank+'/meta.json');if(!r.ok)continue;const meta=await r.json();
    for(const g of meta.frames){if(g.empty||!g.file)continue;const url=base+bank+'/'+g.file,key=(bank==='boot'?'boot:':'')+g.chunk+':'+g.frame;if(this.particleFrames.has(key))continue;
     if(meta.blend==='add'){this.particleFrames.set(key,{g,url,add:true});continue;}
-    const bitmap=await createImageBitmap(await (await fetch(url)).blob()),c=new OffscreenCanvas(bitmap.width,bitmap.height),x=c.getContext('2d');x.drawImage(bitmap,0,0);
-    this.particleFrames.set(key,{g,index:x.getImageData(0,0,bitmap.width,bitmap.height),add:false,palette:meta.palette});}
+    this.particleFrames.set(key,{g,url,add:false,palette:meta.palette});}
   }
-  this.particleLease=await this.app.tex.preload([...this.particleFrames.values()].filter(f=>f.url).map(f=>f.url),{concurrency:8});
+  this.particleLease=await this.app.tex.preload([...this.particleFrames.values()].map(f=>f.url),{concurrency:8,upload:false});
+  for(const [key,f]of this.particleFrames){
+   if(f.add)continue;
+   const bitmap=this.app.tex.map.get(f.url)?.bitmap;
+   if(!bitmap){this.particleFrames.delete(key);continue;}
+   const c=new OffscreenCanvas(bitmap.width,bitmap.height),x=c.getContext('2d');x.drawImage(bitmap,0,0);
+   f.index=x.getImageData(0,0,bitmap.width,bitmap.height);
+  }
  }
  colouredFrame(f,palette){
   const pal=this.palettes[palette]||this.palettes[f.palette]||this.palettes['78'];const key=f.g.chunk+':'+f.g.frame+':'+palette;let tex=this.coloured.get(key);if(tex)return tex;
   const img=new ImageData(new Uint8ClampedArray(f.index.data),f.index.width,f.index.height),d=img.data;
   for(let i=0;i<d.length;i+=4){const v=pal?.[d[i]>>1]||0;d[i]=(v&31)*255/31;d[i+1]=((v>>5)&31)*255/31;d[i+2]=((v>>10)&31)*255/31;}
-  tex=this.app.gl.texture(img);this.coloured.set(key,tex);this.particleTextures.push(tex);return tex;
+  tex=this.app.gl.texture(img);tex.w=f.g.w;tex.h=f.g.h;this.coloured.set(key,tex);this.particleTextures.push(tex);return tex;
  }
  release(){this.lease?.release();this.lease=null;this.spriteLease?.release();this.spriteLease=null;this.particleLease?.release();this.particleLease=null;for(const t of this.particleTextures||[])this.app.gl.free(t);this.particleTextures=[];this.rampTex=null;this.rampIndex=null;if(this.weatherTexture)this.app.gl.free(this.weatherTexture);this.weatherTexture=null;}
  // one simulation frame: the fighters in arcade units (x + origin, lane z), sounds to the caller's audio queue
@@ -158,9 +164,16 @@ class StageProps {
  }
  updateQueue(actors,options={},gameplay=actors.slice(2).flatMap((a,i)=>a?.read(0)?[{slot:i+2,nativeIndex:i+2,read:(o,n)=>a.read(o,n)}]:[])){
   if(!this.queue)return;const count=this.queue.length,requests=this.state.actors.filter(a=>a.slot<count&&a.fields[0]&&a.fields[0x54]>=1&&a.fields[0x54]<=count).sort((a,b)=>a.slot-b.slot).map(a=>({slot:a.slot,position:a.fields[0x54]}));
-  // KI1 88002038 / KI2 880034A8 visit physical slots in ascending order.
-  // Merge requests from the separately simulated pools in that source order.
-  const pending=[...(options.drawRequests||[]).filter(r=>r.slot<count).map(r=>({...r,position:Math.min(count,r.position)})),...requests].sort((a,b)=>a.slot-b.slot);
+  // The board runs every actor once per frame in slot order (KI1 88002038 / KI2 880034A8) and applies each insert as it
+  // executes. Gameplay requests already carry that order; each prop's goes in at the turn of its own slot. Sorting by the
+  // slot MOVED is wrong: a fighter's script can move the other fighter after itself.
+  const pending=[];let next=0;
+  for(const r of options.drawRequests||[]){
+   if(r.slot>=count)continue;
+   for(const by=r.by??r.slot;by>1&&next<requests.length&&requests[next].slot<by;)pending.push(requests[next++]);
+   pending.push({slot:r.slot,position:Math.min(count,r.position)});
+  }
+  pending.push(...requests.slice(next));
   this.queue=KINativeStageDrawOrderKI2.update(this.queue,pending);this.groups=null;this.gameplay=gameplay;this.fighters=actors.slice(0,2).map((a,i)=>({depth:options.view?.project?.(i)?.depth??(a.read(0x70,4)||0x1000)}));
  }
  // arcade screen position of world point (24.8) for the camera centred on the native view

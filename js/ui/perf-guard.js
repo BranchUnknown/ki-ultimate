@@ -1,5 +1,5 @@
 // Slowdown Guard can suspend stage weather during a fight. It asks before disabling other effects,
-// and restores optional effects at the end of the match. Rendering quality reductions remain session-only.
+// and restores optional effects at the end of the match. The main menu warns before suspending its own VFX.
 // main.js calls KIPerfGuard.frame(app, now, rendered) once a display frame; effects ask KIPerfGuard.off('weather') etc.
 // Options > Graphics > Hardware Settings > Slowdown Guard turns it off (kiu.perfGuard = 'off'). Classic (emulated arcade)
 // screens are left alone.
@@ -12,9 +12,12 @@
 'use strict';
 const WINDOW=2000;        // ms of play judged at a time
 const SETTLE=3000;        // ms ignored after a screen change (loading, texture uploads)
-const BAD_WINDOWS=2;      // windows in a row below the bar before acting
-const BAR=.8;             // below 80% of the target picture rate counts as struggling
+const BAD_WINDOWS=3;      // sustained slowdown, including 50 FPS at a 60 FPS target
+const SEVERE_WINDOWS=2;   // act sooner on steep drops or sustained heap pressure
+const BAR=.9;
+const SEVERE_BAR=.8;
 const MEMORY_BAR=.88;     // JS heap above 88% of its limit counts too (Chromium reports it)
+const MENU_VFX_DELAY=30000;
 
 const EFFECTS=['weather','particles','menuVfx','ladderEffects'];
 const NAMES={weather:'weather',particles:'extra hit effects',menuVfx:'menu fire and smoke',ladderEffects:'extra ladder effects',upscales:'Upscaled fighter art',supersample:'Supersampling'};
@@ -23,6 +26,7 @@ const enabled=()=>{try{return localStorage.getItem('kiu.perfGuard')!=='off';}cat
 const currentMatch=app=>app.screen?.world?.training?null:app.screen?.world?.match;
 const running=match=>!!match&&['intro','fight','bar-break','finisher'].includes(match.phase);
 const inFight=app=>{const match=currentMatch(app);return running(match)&&!match.paused;};
+const mainMenu=app=>!!globalThis.KIMainMenu&&app.screen instanceof KIMainMenu;
 // Classic mode (the original arcade code on the emulated board: arcade.js, fight.js) is never judged: its speed is the
 // emulator's, and nothing this guard turns off is drawn there
 const classic=app=>{const s=app.screen;return !!(s&&((globalThis.KIFight&&s instanceof KIFight)||(globalThis.KIArcade&&s instanceof KIArcade)));};
@@ -44,11 +48,11 @@ const list=names=>{
 const G={
  dropped:new Set(),keepEffects:false,declined:false,pending:false,menu:null,warnedStill:false,
  card:null,cardShown:false,
- stats:{fps:0,target:60,bad:0,memory:0,windows:0},
+ stats:{fps:0,target:60,bad:0,severe:0,memory:0,windows:0},
  off(name){return this.dropped.has(name);},
  enabled,
  setEnabled(on){try{localStorage.setItem('kiu.perfGuard',on?'on':'off');}catch{}if(!on){this.restoreEffects();this.pending=false;}this.reset(performance.now());},
- reset(now){this.start=now;this.pictures=0;this.stats.bad=0;},
+ reset(now){this.start=now;this.pictures=0;this.stats.bad=0;this.stats.severe=0;this.menuSlowSince=null;},
 
  restoreEffects(){for(const name of EFFECTS)this.dropped.delete(name);},
  setKeepEffects(on){this.keepEffects=on;if(on)this.restoreEffects();this.pending=false;this.declined=false;this.reset(performance.now()+SETTLE);},
@@ -60,6 +64,7 @@ const G={
  },
 
  frame(app,now,rendered){
+  const onMainMenu=mainMenu(app);
   const match=currentMatch(app);
   if(this.match&&(this.match!==match||!running(match)||match.frame<this.matchFrame)){
    this.restoreEffects();this.reset(now+SETTLE);
@@ -68,24 +73,46 @@ const G={
   if(this.menu&&!this.menu.el.isConnected)this.menu=null;
   if(!this.card&&app.gl)this.checkCard(app);
   if(this.card?.wrong&&!this.cardShown&&!this.menu&&!inFight(app)&&!document.hidden&&!this.cardDismissed())this.askCard(app);
-  if(this.pending&&!this.menu&&!inFight(app)&&!document.hidden&&enabled()&&!classic(app))this.ask(app);
+  if(onMainMenu)this.pending=false;
+  else if(this.pending&&!this.menu&&!inFight(app)&&!document.hidden&&enabled()&&!classic(app))this.ask(app);
   const gap=now-(this.lastFrame??now);this.lastFrame=now;
   if(!enabled()||document.hidden||!app.screen||classic(app)){this.reset(now);this.screen=app.screen;return;}
   // Backgrounded browser panes may report visible while their frame cadence is throttled.
   if(gap>=500&&document.hasFocus?.()===false){this.reset(now);return;}
-  if(app.screen!==this.screen){this.screen=app.screen;this.reset(now+SETTLE);return;}
+  const target=Math.min(60,app.renderFPS||60);
+  if(app.screen!==this.screen||this.target!==target||this.scale!==app.renderScale){
+   this.screen=app.screen;this.target=target;this.scale=app.renderScale;this.reset(now+SETTLE);return;
+  }
   if(now<this.start)return;
   if(rendered)this.pictures++;
   const span=now-this.start;if(span<WINDOW)return;
   // the goal: 60 pictures a second (the game's own rate), or the Rendering cadence when that is lower. Not the measured
   // display rate: it is measured from the pictures drawn, so it sinks with them when the PC struggles
-  const target=Math.min(60,app.renderFPS||60);
   const fps=this.pictures*1000/span,m=performance.memory,memory=m&&m.jsHeapSizeLimit?m.usedJSHeapSize/m.jsHeapSizeLimit:0;
   Object.assign(this.stats,{fps,target,memory,windows:this.stats.windows+1});
+  const sampleStart=this.start;
   this.start=now;this.pictures=0;
-  const struggling=fps<target*BAR||memory>MEMORY_BAR;
+  const highMemory=memory>MEMORY_BAR;
+  const struggling=fps<target*BAR||highMemory;
   this.stats.bad=struggling?this.stats.bad+1:0;
-  if(this.stats.bad>=BAD_WINDOWS){this.stats.bad=0;this.act(app,fps,target,memory>MEMORY_BAR);this.start=now+SETTLE;}
+  this.stats.severe=fps<target*SEVERE_BAR||highMemory?this.stats.severe+1:0;
+  if(onMainMenu){
+   if(!struggling){this.menuSlowSince=null;return;}
+   this.menuSlowSince??=sampleStart;
+   if(!this.menuWarned&&(this.stats.bad>=BAD_WINDOWS||this.stats.severe>=SEVERE_WINDOWS)){
+    this.menuWarned=true;
+    app.toast?.(t('The main menu is running slow.'));
+   }
+   if(now-this.menuSlowSince>MENU_VFX_DELAY&&app.menuVfx&&!this.keepEffects&&!this.declined&&!this.off('menuVfx')){
+    this.drop(app,'menuVfx');
+   }
+   return;
+  }
+  if(!struggling&&this.pending&&inFight(app))this.pending=false;
+  if(this.stats.bad>=BAD_WINDOWS||this.stats.severe>=SEVERE_WINDOWS){
+   this.act(app,fps,target,highMemory);
+   this.reset(now+SETTLE);
+  }
  },
 
  act(app,fps,target,memory){
@@ -99,7 +126,7 @@ const G={
    return;
   }
   if(!this.declined&&!this.pending&&this.askLeft(app).length){
-   this.pending=true;this.why=why;
+   this.pending=true;this.why=why;this.memoryPressure=memory;
    if(inFight(app))app.toast?.(why+'. You will get options to speed it up after this fight.');
    return;
   }
@@ -132,6 +159,13 @@ const G={
   const drawingName=globalThis.KIGL?.shortName?KIGL.shortName(fake?.renderer??app.gl?.renderer).replace(/ · .*$/,''):renderer;
   const fastName=info.description||MAKERS[fast]||'';
   this.card={drawing,fast,drawingName,fastName,wrong:!!(drawing&&fast&&drawing!==fast&&(fast==='nvidia'||fast==='amd')&&!app.gl?.software)};
+  // the player picked the slower card by name (Hardware Settings › Use Graphics Card): nothing to warn about
+  if(this.card.wrong){
+   let s=fake?.settings;
+   if(!fake)try{s=await fetch('api/launcher/settings',{cache:'no-store',headers:{'X-KI-Ultimate':'1'}}).then(r=>r.ok?r.json():null);}catch{}
+   const picked=s?.gpuCards?.find(c=>c.id===s.gpu);
+   if(picked&&maker(picked.name)===drawing){this.card.wrong=false;this.card.picked=true;}
+  }
   return this.card;
  },
  cardKey(){return this.card?this.card.drawing+'>'+this.card.fast:'';},
@@ -155,24 +189,33 @@ const G={
   style();
   const host=document.createElement('div');host.className='perf-guard';document.body.appendChild(host);
   const close=()=>{this.menu?.close();this.menu=null;host.remove();};
+  const step=app.renderScale>1?1:lower(app);
+  const disable={label:'Turn Off Slowdown Guard',act:()=>{this.setEnabled(false);close();}};
+  const resolution={label:'Lower It To '+step+'x For This Session',act:()=>{
+   this.drop(app,app.renderScale>1?'supersample':'lowres');close();
+   app.toast?.('Drawing at '+step+'x resolution until the game is closed.');
+  }};
   if(EFFECTS.includes(names[0])){
    this.menu=new KIMenu(host,'RUNNING SLOW',[
     {label:'Turn Off Effects',act:()=>{for(const name of names)this.drop(app,name);close();}},
+    ...(!this.memoryPressure&&app.renderScale>.5?[resolution]:[]),
     {label:'Keep Them',act:()=>{this.declined=true;close();}},
+    disable,
    ],{onCancel:()=>{this.declined=true;close();},subtitle:this.why+'. '+t('Turn off optional effects until the next match ends?')+' '+list(names.map(n=>NAMES[n]))});
    return;
   }
   if(names[0]==='lowres'){
-   const step=lower(app);
    this.menu=new KIMenu(host,'RUNNING SLOW',[
-    {label:'Lower It To '+step+'x For This Session',act:()=>{this.drop(app,'lowres');close();app.toast?.('Drawing at '+step+'x resolution until the game is closed.');}},
+    resolution,
     {label:'Keep It',act:()=>{this.declined=true;close();}},
+    disable,
    ],{onCancel:()=>{this.declined=true;close();},subtitle:this.why+'. Drawing at '+step+'x resolution ('+Math.round(step*step/app.renderScale/app.renderScale*100)+'% of the pixels) is much lighter on the graphics card; the picture gets softer. Your saved Resolution stays as it is.'});
    return;
   }
   this.menu=new KIMenu(host,'RUNNING SLOW',[
    {label:'Turn Off For This Session',act:()=>{for(const n of names)this.drop(app,n);close();app.toast?.(list(names.map(n=>NAMES[n]))+' off until the game is closed.');}},
    {label:'Keep Them',act:()=>{this.declined=true;close();}},
+   disable,
   ],{onCancel:()=>{this.declined=true;close();},subtitle:this.why+'. '+list(names.map(n=>NAMES[n]))+(names.length>1?' cost':' costs')+' the most to draw. Your saved settings stay as they are.'});
  },
 };

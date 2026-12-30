@@ -285,7 +285,7 @@
  }
 
  // ---- the Replays list (The Vault > Replays) ----
- function names(r) { return (r.setup.pick || []).map((p, i) => KIRoster.cast.find(c => c.id === p.char)?.name || r.setup.names?.[i] || p.char || '?').map(x => String(x).slice(0, 40)); }
+ function names(r) { return (r.setup.pick || []).map((p, i) => KIRoster.cast.find(c => c.id === p.char)?.name || r.setup.names?.[i] || p.char || '?').map(x => String(x).toUpperCase().slice(0, 40)); }
  function when(time) { const d = new Date(time); return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' ' + d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }); }
  function describe(r) {
   const n = names(r), win = r.result?.winner;
@@ -368,10 +368,10 @@
  }
 
  const css = document.createElement('style');
- css.textContent = `.kirp-tag{position:absolute;left:50%;top:13%;transform:translateX(-50%);z-index:40;display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 22px;border:3px solid #ffd34d;border-radius:6px;background:rgba(10,6,24,.72);color:#ffd34d;font:700 34px system-ui,Segoe UI,sans-serif;letter-spacing:.08em;pointer-events:none;white-space:nowrap}
+ css.textContent = `.kirp-tag{position:absolute;left:50%;top:13%;transform:translateX(-50%);z-index:40;display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 22px;border:3px solid #ffd34d;border-radius:6px;background:rgba(10,6,24,.72);color:#ffd34d;font:700 34px var(--ui-font);letter-spacing:.08em;pointer-events:none;white-space:nowrap}
  .main-menu .replays-browser .mi.mi-sub{height:auto;min-height:0;padding-top:1px;padding-bottom:1px;margin-top:-4px;font-size:21px;line-height:1.15}
- .kirp-tag small{font:600 20px system-ui,Segoe UI,sans-serif;letter-spacing:.02em;color:#e8dcff}
- .kirp-done{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:50;display:flex;flex-direction:column;gap:14px;align-items:center;max-width:70%;padding:30px 40px;border:3px solid #7d5cff;border-radius:8px;background:rgba(14,9,32,.92);color:#eee;font:26px system-ui,Segoe UI,sans-serif;text-align:center}
+ .kirp-tag small{font:600 20px var(--ui-font);letter-spacing:.02em;color:#e8dcff}
+ .kirp-done{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:50;display:flex;flex-direction:column;gap:14px;align-items:center;max-width:70%;padding:30px 40px;border:3px solid #7d5cff;border-radius:8px;background:rgba(14,9,32,.92);color:#eee;font:26px var(--ui-font);text-align:center}
  .kirp-done b{font-size:44px;letter-spacing:.06em;text-transform:uppercase;color:#fff}.kirp-done small{font-size:22px;color:#a99fd0}`;
  document.head.appendChild(css);
 

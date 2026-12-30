@@ -1,14 +1,36 @@
 (function(){
 'use strict';
+const MONITOR_CLOSEUP='var(--monitor-closeup)';
 class MainMenu {
- constructor(app){
+ constructor(app,{preserveMusic=false}={}){
   // the lab door's sound file (lab-door.js) loads in the background, ready for the first door
   globalThis.KILabDoor?.preload(app);
   // title music: the user's audio/MX_Menu.ogg by default; Xbox Y (pad bit X) cycles MX_Menu.ogg / KI1 theme / KI2 theme
-  this.app=app;this.game=Math.random()<.5?1:2;this.t=0;this.musicStarted=false;this.prevPad=0xFFFF;app.ui.innerHTML='';app.sfxStop();app.menuMusic=0;app.perf.el.hidden=true;
+  this.app=app;this.game=Math.random()<.5?1:2;this.t=0;this.musicStarted=preserveMusic;this.prevPad=0xFFFF;app.ui.innerHTML='';
+  if(!preserveMusic){app.sfxStop();app.menuMusic=0;}
+  app.perf.el.hidden=true;
   this.root=document.createElement('div');this.root.className='main-menu';app.ui.appendChild(this.root);const logo=document.createElement('img');logo.className='main-menu-logo';logo.src='img/ultimate.png';logo.alt='Killer Instinct Ultimate';this.root.appendChild(logo);
-  const community=KICommunity.link('Join the community.');
+  const computer=document.createElement('div');computer.className='main-computer';computer.setAttribute('aria-hidden','true');
+  computer.innerHTML='<div class="main-computer-lights"><i></i><i></i><i></i></div>';
+  this.root.prepend(computer);
+  const community=KICommunity.link('Join The Community');
   community.classList.add('menu-community');community.hidden=true;this.root.append(community);
+  const cheatBlaster=KICommunity.link('CheatBlaster.com');
+  cheatBlaster.href='https://kiultimate.com/ki-ultimate/cheatblaster';
+  cheatBlaster.classList.add('menu-cheatblaster');cheatBlaster.hidden=true;
+  const blasty=document.createElement('img');blasty.src='img/ui/blasty-sticker.webp';blasty.alt='';
+  cheatBlaster.prepend(blasty);this.root.append(cheatBlaster);
+  const floppy=document.createElement('button');floppy.type='button';floppy.className='main-floppy';
+  floppy.innerHTML='<span>BACKSTORY</span>';floppy.title='Backstory';floppy.hidden=!!globalThis.KIClassicSetup;
+  const diskStack=document.createElement('div');diskStack.className='main-floppy-stack';diskStack.setAttribute('aria-hidden','true');
+  diskStack.innerHTML='<i></i><i></i><i></i><i></i><i></i><i></i>';
+  this.root.append(diskStack);
+  floppy.onclick=()=>this.selectBackstory();this.root.append(floppy);
+  // the tower's power button (the larger black one in the artwork), and the dark glass while the computer is off
+  const power=document.createElement('button');power.type='button';power.className='main-power';power.tabIndex=-1;power.setAttribute('aria-label','Power');
+  power.onclick=()=>{power.blur();this.setComputerPower(!!this.computerOff&&!this.bootTimer);};
+  const glass=document.createElement('div');glass.className='main-glass';glass.setAttribute('aria-hidden','true');glass.innerHTML='<i></i><div class="main-os" data-no-i18n><img src="img/ui/ultratech.png" alt=""><b>ULTRA-OS</b><span><u></u><u></u><u></u></span></div>';
+  this.root.append(glass,power);app.preloadCustom?.('Power Off');
   // Developer: RESTRICTED AREA tape across the logo (css: shown while a .sec-dev menu is up)
   const tape=document.createElement('div');tape.className='dev-tape';tape.setAttribute('aria-hidden','true');for(const k of ['a','b'])tape.insertAdjacentHTML('beforeend','<div class="dt dt-'+k+'">'+'RESTRICTED AREA · DO NOT ENTER · '.repeat(6)+'</div>');this.root.appendChild(tape);
   // video menus: a "Press X for more info" pill (pad X / Y role); the menu theme lives in Options > Sound
@@ -21,13 +43,13 @@ class MainMenu {
     if(!el.classList.contains('easy-reach-stage-menu'))MainMenu.decorate(el,this);
     if(this.labKeysEl)this.labKeysEl.hidden=!el.classList.contains('main-top');
    }
-   community.hidden=!this.root.querySelector(':scope > .main-options, :scope > .online-matches-menu, :scope > .online-netplay');
+   community.hidden=cheatBlaster.hidden=!this.root.querySelector(':scope > .main-top');
   }).observe(this.root,{childList:true});
   this.open();
   // the cabinet scenes (Arcade Ladders, Records) download in the background so they open quickly
   setTimeout(()=>globalThis.KICabinetScene?.preload(),1200);
  }
- open(selection=0){this.section=null;this.cheatListener=null;this.cheatWindow?.remove();this.cheatWindow=null;this.app.metaProfile||=new KIMetaProfile.Profile(globalThis.localStorage);this.optionsUI=null;this.menu?.close();this.menu=new KIMenu(this.root,'',[
+ open(selection=0){this.section=null;this.cheatListener=null;this.cheatWindow?.remove();this.cheatWindow=null;this.app.metaProfile||=new KIMetaProfile.Profile(globalThis.localStorage);this.optionsUI=null;this.menu?.close();if(globalThis.KIClassicSetup){this.classicSetupMenu();return;}this.menu=new KIMenu(this.root,'',[
   // Without the arcade data (MainMenu.noData, from KIDadFighter.dataMissing) PLAY, THE VAULT and ULTRATECH LABS are
   // greyed out and DAD FIGHTER DEMO is added last (the rows above keep their places) and selected
   {label:'PLAY',disabled:MainMenu.noData===true,act:()=>this.play()},
@@ -38,10 +60,37 @@ class MainMenu {
   // Developer is for development builds only (hidden for public release); cheats live under The Vault.
   ...(this.app.metaProfile.state.hideDev?[]:[{label:'DEVELOPER',act:()=>this.developerOptions()}]),
   ...(MainMenu.noData===true?[{label:'DAD FIGHTER DEMO',act:()=>this.dadFighter()}]:[])
- ],{cls:'main-options main-top'});this.menu.rows[3]?.classList.toggle('locked',!this.app.metaProfile.labOpen());
+ ].map(item=>({...item,act:()=>{if(item.label==='ULTRATECH LABS'&&!this.app.metaProfile.labOpen())item.act();else this.zoomMonitor(item.act,['PLAY','OPTIONS','THE VAULT','DEVELOPER'].includes(item.label));}})),{cls:'main-options main-top'});this.menu.rows[3]?.classList.toggle('locked',!this.app.metaProfile.labOpen());
   // DEVELOPER looks forbidden: red glitched-warning text (css .forbidden); Reduce Flashing keeps it still
   const dev=this.menu.rows[this.menu.items.findIndex(it=>it.label==='DEVELOPER')];if(dev){dev.classList.add('forbidden');dev.classList.toggle('steady',!!this.app.reduceFlashing);}this.menu.i=MainMenu.noData===true&&selection===0?this.menu.items.length-1:selection;this.menu.paint();this.labKeys();
   if(MainMenu.noData===undefined&&globalThis.KIDadFighter){MainMenu.noData=null;const m=this.menu;KIDadFighter.dataMissing().then(missing=>{MainMenu.noData=missing;if(missing&&this.menu===m&&!this.app.screen?.released&&this.app.screen===this)this.open(0);});}}
+ classicSetupMenu(){
+  this.menu=new KIMenu(this.root,'CLASSIC ARCADE',[
+   {label:'KI1 ARCADE',act:()=>this.app.toArcade(1)},
+   {label:'KI2 ARCADE',act:()=>this.app.toArcade(2)},
+   {label:'OPTIONS',act:()=>{this.section='options';this.optionsUI=new KIOptions(this);}}
+  ],{cls:'main-options main-top'});
+  this.setupNotice?.remove();
+  const notice=this.setupNotice=document.createElement('p');
+  notice.className='menu-subtitle';
+  notice.style.cssText='position:absolute;bottom:5%;left:10%;width:80%;text-align:center;pointer-events:none';
+  notice.setAttribute('role','status');
+  notice.textContent='You can play KI1 and KI2 Arcade while setup builds Ultimate.';
+  this.root.append(notice);
+  const check=async()=>{
+   if(!notice.isConnected)return;
+   try{
+    const r=await fetch('api/setup/status',{cache:'no-store'});
+    const status=r.ok&&await r.json();
+    if(status?.state==='complete'){
+     notice.textContent='Setup complete. Close and relaunch KI Ultimate to apply. Your progress is saved.';
+     return;
+    }
+   }catch{}
+   if(notice.isConnected)setTimeout(check,3000);
+  };
+  check();
+ }
  // Dad Fighter Demo (js/game/dad-fighter.js): the author's own Dad Fighter, versus the CPU; needs no arcade data
  dadFighter(){this.releaseTextures();this.app.mode='demo';this.app.screen=new KIDadFighter(this.app);}
  // The three Ultratech Labs keycards along the bottom of the top-level menu: lit when found (Red = KI1, Black = KI2,
@@ -59,26 +108,88 @@ class MainMenu {
  // Ultratech Labs picked while locked: the missing cards flash red and the access-denied buzz plays
  labDenied(){const el=this.labKeysEl;if(!el)return;el.classList.remove('denied');void el.offsetWidth;el.classList.add('denied');}
  // PLAY: the match modes (same headerless, boxless look as the top level)
- // PLAY › BACKSTORY: the story so far on an old terminal (KIBackstory); back to PLAY with it selected
- backstory(){this.menu?.close();this.menu=null;this.infoHint.hidden=true;this.infoBox.hidden=true;this.recordsView=new KIBackstory.View(this.root,()=>{this.recordsView=null;this.play(4);});}
+ selectBackstory(){
+  if(this.computerOff||!this.menu?.el.classList.contains('main-top')||globalThis.KIClassicSetup)return;
+  KIMenu.onPick?.();this.zoomMonitor(()=>this.backstory(),true);
+ }
+ // The title computer's power button: the picture collapses, the lights go out and the menu music stops, under the
+ // shutdown sound. The button again, or any game button (step), starts it: ULTRA-OS loads for BOOT_MS (css .computer-boot), then the
+ // menu comes up and its theme starts over. computerOff holds until then; the power button also cuts a boot short.
+ // Left off for QUIT_MS, the game quits (app.quitGame).
+ setComputerPower(on){
+  const running=!this.computerOff||!!this.bootTimer,look=name=>{for(const n of ['off','boot','on'])this.root.classList.toggle('computer-'+n,n===name);};
+  if(on===running||this.monitorZoom||!this.menu?.el.classList.contains('main-top'))return;
+  clearTimeout(this.bootTimer);this.bootTimer=null;clearTimeout(this.quitTimer);this.quitTimer=null;this.computerOff=true;
+  if(on){look('boot');this.bootTimer=setTimeout(()=>{this.bootTimer=null;if(this.released)return;
+   look('on');this.computerOff=false;this.powerHeld=true;this.musicStarted=false;this.musicFallback=false;this.powerCycled();},MainMenu.BOOT_MS);return;}
+  look('off');
+  this.app.titleAmbience?.fadeOut?.(.2);this.app.sfxStop();this.app.playEffect('Power Off');
+  this.quitTimer=setTimeout(()=>{this.quitTimer=null;if(!this.released&&this.computerOff&&!this.bootTimer)this.app.quitGame?.();},MainMenu.QUIT_MS);
+ }
+ // Off and back on again: the first time, it unlocks the ALLY cheat as entering the code does (switched off later in
+ // The Vault, it stays off).
+ powerCycled(){
+  const profile=this.app.metaProfile;if(profile.state.unlocks.startingCash!==undefined)return;
+  profile.unlock('startingCash');if(this.app.arcadeProfile.state.cash<=5)this.app.arcadeProfile.setCash(10);
+  this.cheatAccepted('startingCash','Extra Credits Unlocked','Have you tried powering off and then powering it back on?',6000);
+ }
+ zoomMonitor(open,computerMenu=false){
+  if(this.monitorZoom)return;
+  if(!computerMenu&&(!document.body.classList.contains('wide-view')||globalThis.KIAccess?.shake===0||
+     matchMedia('(prefers-reduced-motion: reduce)').matches)){open();return;}
+  if(computerMenu)this.root.classList.add('monitor-tuning');
+  const zoom=this.monitorZoom=this.root.animate([
+   {transformOrigin:'0 0',transform:'translate(0,0) scale(1)'},
+   {transformOrigin:'0 0',transform:computerMenu?MONITOR_CLOSEUP:'translate(-510px,-490px) scale(2.75)'}
+  ],{duration:computerMenu?580:340,easing:'cubic-bezier(.48,0,.22,1)',fill:'forwards'});
+  zoom.onfinish=()=>{this.monitorZoom=null;this.root.classList.remove('monitor-tuning');zoom.cancel();if(this.app.screen===this&&!this.released)open();};
+ }
+ revealDesktop(poster){
+  this.app.setWideView('desktop');
+  this.root.classList.add('desktop-revealing');
+  if(poster){poster.classList.replace('sp-poster','desktop-reveal-poster');this.menu.el.append(poster);
+   poster.animate([{opacity:1},{opacity:1,offset:.28},{opacity:0,offset:.78},{opacity:0}],{duration:820,fill:'both'});
+  }
+  const reveal=this.monitorZoom=this.root.animate([
+   {transformOrigin:'0 0',transform:MONITOR_CLOSEUP},
+   {transformOrigin:'0 0',transform:'none'}
+  ],{duration:820,easing:'cubic-bezier(.34,0,.22,1)'});
+  reveal.onfinish=()=>{this.monitorZoom=null;poster?.remove();this.root.classList.remove('desktop-revealing');};
+ }
+ backstory(){this.section='backstory';this.menu?.close();this.menu=null;this.infoHint.hidden=true;this.infoBox.hidden=true;this.recordsView=new KIBackstory.View(this.root,()=>{this.recordsView=null;this.open(0);});}
  play(selection=0){this.section='play';this.menu?.close();this.menu=new KIMenu(this.root,'',[
   {label:'ARCADE LADDERS',act:()=>this.ladders()},
+  {label:'RIFT ROYALE',cls:this.app.metaProfile.riftRoyaleOpen()?'':'locked',act:()=>this.riftRoyale()},
   {label:'LOCAL VERSUS',act:()=>this.versusModes()},
   {label:'ONLINE MATCHES',act:()=>(this.online||=new KIOnlineMatches.Online(this)).open()},   // js/ui/online-matches.js
   {label:'TRAINING DOJO',act:()=>this.app.startMode('training')},
-  {label:'BACKSTORY',act:()=>this.backstory()},   // js/ui/backstory.js
   {label:'BACK',act:()=>this.open(0)}
  ],{cls:'main-options',onCancel:()=>this.open(0)});this.menu.i=selection;this.menu.paint();}
+ riftRoyale(){
+  if(!this.app.metaProfile.riftRoyaleOpen()){this.app.toast?.('Clear the Ultimate Ladder on any difficulty to unlock Rift Royale.');return;}
+  this.menu?.close();this.menu=new KIMenu(this.root,'RIFT ROYALE',[
+   {label:'Rift Collapse',info:'Fight the other game’s roster before Rift instability reaches its limit.',act:()=>this.ultimateOptions(0,'collapse')},
+   {label:'Survival',info:'Carry your health forward, fight a boss every tenth match, and earn Time Crystals.',act:()=>this.ultimateOptions(0,'survival')},
+   {label:'Back',act:()=>this.play(1)}
+  ],{onCancel:()=>this.play(1)});
+ }
  // Local Versus: Head to Head, Tournament (js/ui/tournament.js), and the Game Mode both use
  versusModes(selection=0){this.menu?.close();const T=KITournament,mode=()=>T.mode(),cycle=d=>{const i=T.MODES.findIndex(m=>m[0]===mode());T.setMode(T.MODES[(i+d+T.MODES.length)%T.MODES.length][0]);this.menu.paint();};
   this.menu=new KIMenu(this.root,'LOCAL VERSUS',[
   {label:'2 Player · Head to Head',info:'One match between Player 1 and Player 2 in the Game Mode below.',act:()=>{if(this.app.tournament)this.app.tournament.live=false;this.app.startMode('versus',T.modeOptions(mode()));}},
+  {label:'Team Elimination',act:()=>this.teamElimination(),info:'Choose three to five fighters. Each has one health bar, and surviving fighters carry their remaining health forward.'},
   {label:()=>this.app.tournament?'Tournament · Resume':'Tournament · Multiplayer',info:'Three to eight players take turns: everyone plays everyone once, best of 3 matches per matchup. Each player can be given their own controller, or the pad is passed along.',act:()=>this.app.tournament?T.open(this):T.setup(this)},
   {label:()=>'Blitz Codes: < '+(KIBlitz.enabled()?'On':'Off')+' >',info:'On: on the VS screen each player sets three icons with Light, Medium and Heavy attacks. Some combinations switch on a match modifier, e.g. Riptor, Sabrewulf, Spinal for Turbo. Ultimate Game Mode only.',adjust:()=>{KIBlitz.setEnabled(!KIBlitz.enabled());this.menu.paint();},act:()=>{KIBlitz.setEnabled(!KIBlitz.enabled());this.menu.paint();}},
   {label:'Game Mode:',cls:'mi-head',skip:true},
   {label:()=> '< '+T.MODES.find(m=>m[0]===mode())[1]+' >',cls:'mi-sub',info:'Ultimate: both casts and all stages on the Ultimate engine. KI1 / KI2 Classic: one arcade game’s fighters, stages and rules.',adjust:cycle,act:()=>cycle(1)},
-  {label:'Back',act:()=>this.play(1)}
- ],{onCancel:()=>this.play(1),cls:'versus-menu'});this.menu.i=selection;this.menu.paint();}
+  {label:'Back',act:()=>this.play(2)}
+ ],{onCancel:()=>this.play(2),cls:'versus-menu'});this.menu.i=selection;this.menu.paint();}
+ teamElimination(){
+  this.menu?.close();
+  this.menu=new KIMenu(this.root,'TEAM ELIMINATION',[3,4,5].map(teamSize=>({
+   label:teamSize+' Fighters Per Team',act:()=>{if(this.app.tournament)this.app.tournament.live=false;this.app.startMode('versus',{engine:'ultimate',teamSize});}
+  })),{onCancel:()=>this.versusModes(1)});
+ }
  // Records: KI1 / KI2 (native view of the stored cabinet records, the cabinet's own pages, reset) and Ultimate (native
  // match statistics, js/engine/ultimate-stats.js).
  records(selection=0){this.menu?.close();this.menu=new KIMenu(this.root,'RECORDS / STATS',[{label:'Killer Instinct',act:()=>this.gameRecords(1)},{label:'Killer Instinct 2',act:()=>this.gameRecords(2)},{label:'Ultimate',act:()=>this.ultimateRecords()},{label:'Back',act:()=>this.bonus(1)}],{onCancel:()=>this.bonus(1)});this.menu.i=selection;this.menu.paint();this.cabinetMenu('showroom',m=>({focus:[1,2,'both'][m.i]??null}));}
@@ -108,13 +219,14 @@ class MainMenu {
  bonusVideos(selection=0){this.menu?.close();this.menu=new KIMenu(this.root,'ARCADE VIDEOS',[{label:'Killer Instinct',vaultNew:this.vaultVideoMarker(1),act:()=>this.endings(1)},{label:'Killer Instinct 2',vaultNew:this.vaultVideoMarker(2),act:()=>this.endings(2)},{label:'Back',act:()=>this.unlockables(0)}],{onCancel:()=>this.unlockables(0)});this.menu.i=selection;this.menu.paint();this.unlockCounts('Unlockable Content','Arcade Videos');}
  cosmetics(selection=0){this.menu?.close();this.menu=new KIMenu(this.root,'COSMETICS',[
   {label:'Skins',vaultNew:()=>this.vaultCosmeticsNew('skins'),act:()=>this.unlockList('skins',0)},{label:'Colors',vaultNew:()=>this.vaultCosmeticsNew('colors'),act:()=>this.unlockList('colors',1)},
+  ...(KIShadowEmpowered.open(this.app.metaProfile)?[{label:'Shadow Empowered',info:KIUnlockToasts.SHADOW_HINT,act:()=>this.toggleInfo()}]:[]),
   {label:'Back',act:()=>this.unlockables(1)}],{onCancel:()=>this.unlockables(1)});this.menu.i=selection;this.menu.paint();this.unlockCounts('Unlockable Content','Cosmetics');}
  // Vault unlock counts (unlock-counts.js) for the menu just opened, path = its place in the counts tree: "Unlocked: X / Y"
  // with a bar under the title, X / Y beside each row that is a group, and the breakdown card in the side panel, which
  // Y (BTN.X) swaps in for the fighter and dossier (remembered: kiu.vaultUnlocks).
  unlockCounts(...path){const m=this.menu,el=m?.el,U=globalThis.KIUnlockCounts;if(!el||!U)return;const node=U.find(U.tree(this.app.metaProfile,MainMenu),...path);if(!node)return;m.unlockNode=node;
   m.items.forEach((it,k)=>{const c=typeof it.label==='string'&&node.children?.find(x=>x.label===it.label),r=m.rows[k];if(!c||!r)return;const n=document.createElement('span');n.className='uc-row-count'+(c.have===c.total?' done':'');n.setAttribute('data-no-i18n','');n.textContent=c.have+' / '+c.total;r.append(n);});
-  const box=el.querySelector('.mbox'),head=document.createElement('div');head.className='uc-head';head.innerHTML=U.line(node)+'<button type="button" class="uc-key">'+KIInput.prompt('y','name')+' <span>Unlock Details</span></button>';
+  const box=el.querySelector('.mbox'),head=document.createElement('div');head.className='uc-head';head.innerHTML=U.line(node)+'<button type="button" class="uc-key">'+KIInput.prompt('y')+' <span>Unlock Details</span></button>';
   head.querySelector('.uc-key').onclick=e=>{e.stopPropagation();this.toggleUnlocks();};const title=box?.querySelector('h1');if(title)title.after(head);else box?.prepend(head);
   // the side panel is added by decorate() from a MutationObserver, so it is there one microtask later
   const addCard=()=>{const side=el.querySelector('.mm-art');if(!side)return false;if(!side.querySelector('.mm-unlocks')){const card=document.createElement('div');card.className='mm-unlocks';card.innerHTML=U.card(node);side.appendChild(card);}return true;};
@@ -256,7 +368,7 @@ class MainMenu {
  // KI2 attract-mode biographies (boot.js openEnding part 'bio'): bio n is the fighter of slot n+1. Unlocked as KI1's:
  // a 3 win streak with the fighter (meta-profile bio). Locked ones are greyed out and cannot be chosen.
  ki2Bios(selection,index=0){this.menu?.close();const p=this.app.metaProfile;
-  const entries=KIMetaProfile.SLOT_TYPES[2].slice(0,10).map((type,bio)=>{const name=KIRoster.cast.find(c=>c.game===2&&c.type===type)?.name||'Fighter '+(bio+1),open=p.bio(2,type);
+  const entries=KIMetaProfile.SLOT_TYPES[2].slice(0,10).map((type,bio)=>{const name=KIRoster.cast.find(c=>c.game===2&&c.type===type)?.name?.toUpperCase()||'Fighter '+(bio+1),open=p.bio(2,type);
    const key='bio:2:'+type;return {vaultNew:this.vaultMarker(key),label:name+' · Bio'+(open?'':' · Locked'),info:open?'':'Get a 3 win streak or higher with this character.',disabled:!open,act:()=>{if(!open)return;p.checkVault(key);this.playEnding(2,{part:'bio',bio},menu=>menu.ki2Bios(selection,bio));}};});
   this.menu=new KIMenu(this.root,'KI2 · CHARACTER BIOS',entries.concat({label:'Back',act:()=>this.endings(2,selection)}),{onCancel:()=>this.endings(2,selection),subtitle:'Win 3 matches in a row as a fighter to unlock their bio. Start exits the video.',marquee:true});this.menu.i=index;if(this.menu.items[index]?.disabled)this.menu.move(1);this.menu.paint();}
  // a list of KI2 disk movies (Victory Poses), each played through the Video Test player
@@ -290,34 +402,35 @@ class MainMenu {
  ladders(selection=0){this.menu?.close();const classicInfo='KI1 / KI2 Arcade: you happen to have a $5 bill on you. Every 50 cents is one credit (one start or continue), so $5 is 10 credits. Run out of credits and the machine whirs, spits your bill back out and powers down: the run is lost, but you can start over with the same cash. Beat Hard to unlock Freeplay.';this.menu=new KIMenu(this.root,'ARCADE LADDERS',[
   {label:'KI1 ARCADE',info:classicInfo,act:()=>this.arcadeOptions(1)},
   {label:'KI2 ARCADE',info:classicInfo,act:()=>this.arcadeOptions(2)},
-  {label:'ULTIMATE LADDER',info:'Both casts on the Ultimate engine: seven opponents, a rival match, then Eyedol and Gargos, each on their home stage. Pick the difficulty and Free Play or the $5 Challenge.',act:()=>this.ultimateOptions()},
+  {label:'ULTIMATE LADDER',info:'Both casts on the Ultimate engine: five opponents, then Rival, Spinal, Fulgore, Eyedol and Gargos, each on their home stage. Pick the difficulty and Free Play or the $5 Challenge.',act:()=>this.ultimateOptions()},
   {label:'Back',act:()=>this.play(0)}
  ],{onCancel:()=>this.play(0)});this.menu.i=selection;this.menu.paint();this.cabinetMenu('closet',m=>({focus:[1,2,'ultimate'][m.i]??null,view:'room'}));}
  // KI1 / KI2 Arcade: Start Ladder, Difficulty (Left / Right through the unlocked levels), Free Play
  // Ultimate Ladder settings (KIArcadeProfile ultimate()): difficulty, and free play (on by default) or the $5 Challenge.
  // Rewards (KIUltimateLadder.rewards): Shadow skin + ending always; the $5 Challenge at any difficulty: Silver; Extreme: Gold.
- ultimateOptions(selection=0){const profile=this.app.arcadeProfile,u=()=>profile.ultimate(),L=KIUltimateLadder.LEVELS,paint=()=>this.menu.paint();this.menu?.close();
+ ultimateOptions(selection=0,mode='ladder'){const survival=mode==='survival',collapse=mode==='collapse',back=()=>mode==='ladder'?this.ladders(2):this.riftRoyale();const profile=this.app.arcadeProfile,u=()=>profile.ultimate(),L=KIUltimateLadder.LEVELS,paint=()=>this.menu.paint();this.menu?.close();
   // Left / Right through the open levels: Extreme+ and above once earned (KIMetaProfile ultimateLevelOpen), ladder only
-  const open=()=>L.map((_,i)=>i).filter(i=>i<=KIUltimateLadder.EXTREME||!u().survival&&this.app.metaProfile?.ultimateLevelOpen(i));
-  const shown=()=>{const o=open();return o.includes(u().difficulty)?u().difficulty:Math.min(u().difficulty,o.at(-1));};
-  const level=d=>{const o=open(),i=o.indexOf(shown());profile.setUltimate({difficulty:o[(i+d+o.length)%o.length]});paint();};
+  const open=()=>L.map((_,i)=>i).filter(i=>i<=KIUltimateLadder.EXTREME||!survival&&this.app.metaProfile?.ultimateLevelOpen(i));
+  const shown=()=>{if(survival)return u().survivalStart;const o=open();return o.includes(u().difficulty)?u().difficulty:Math.min(u().difficulty,o.at(-1));};
+  const level=d=>{
+   if(survival){const n=u().survivalUnlocked+1;profile.setUltimate({survivalStart:(shown()+d+n)%n});}
+   else{const o=open(),i=o.indexOf(shown());profile.setUltimate({difficulty:o[(i+d+o.length)%o.length]});}
+   paint();
+  };
   const BEYOND=['','','','','','',
    'Extreme+: the CPU fights at Extreme, and its hits grow stronger every rung, most of all in long combos. By Gargos one combo can take a whole bar.',
    'Extreme++: everything in Extreme+, and your own hits do 20% less on the first fight, down to 50% less against Gargos.',
    'Insanity: everything in Extreme++, and the CPU’s meter is always full.',
    'Insanity+: everything in Insanity, and every opponent siphons your health like your shadow rival. The rival siphons twice as hard.'];
-  // Mode: Free Play, the $5 Challenge or Survival (KIUltimateLadder.Survival)
-  // Rift Collapse (KIUltimateLadder.Collapse): the other game's fighters only, against the rift's instability gauge
-  const MODES=['free','cash','survival','collapse'],modeOf=()=>u().survival?'survival':u().collapse?'collapse':u().freeplay?'free':'cash',NAMES={free:'Free Play',cash:'$5 Challenge',survival:'Survival',collapse:'Rift Collapse'};
-  const free=(d=1)=>{const m=MODES[(MODES.indexOf(modeOf())+d+MODES.length)%MODES.length];profile.setUltimate({survival:m==='survival',collapse:m==='collapse',freeplay:m!=='cash'});paint();};
-  this.menu=new KIMenu(this.root,'ULTIMATE LADDER',[
-  {label:()=>u().survival?'Start Survival':'Start Ladder',info:()=>u().collapse?'Rift Collapse: the rift joining the two worlds is tearing them apart. Face only the other game\u2019s fighters to restore the balance, before the rift\u2019s instability fills. It rises all through every fight and carries over; combos, Combo Breakers, wins, health left and finishers bring it down. Free continues, but the clock keeps running. Clear it for your fighter\u2019s Shadow skin and ending.':u().survival?'Survival: fight until you lose once. Your health carries over between fights, with a third of a bar back after each win. Every 10th fight is Eyedol or Gargos, and the CPU gets tougher every 5 wins. Blitz codes open on every VS screen.':(u().freeplay?'Free Play: unlimited continues.':'$5 Challenge: you have a $5 bill. The start and each continue cost 50 cents (10 credits); run out and the run is over.')+' Clear it to unlock your fighter’s Shadow skin and original ending'+(u().freeplay?'':', plus the Silver costumes')+(u().difficulty>=5&&!u().survival?', and on '+L[shown()]+' the Gold costumes'+(shown()<L.length-1?' and '+L[shown()+1]:''):'')+'.',act:()=>this.app.toUltimateLadder()},
-  {label:()=>'Difficulty: < '+L[shown()]+' >',info:()=>BEYOND[shown()]||('Left / Right picks the CPU difficulty. Later opponents climb above it (up to Very Hard) and Eyedol and Gargos fight one step higher. Clear on Extreme, with or without Free Play, to unlock the Gold costumes'+(u().survival?'.':' and the Extreme+ difficulty. Each level above Extreme opens the next: Extreme+, Extreme++, Insanity, Insanity+.')),adjust:level,act:()=>level(1)},
-  {label:()=>'Mode: < '+NAMES[modeOf()]+' >',info:'Left / Right switches. Free Play (the default): unlimited continues. $5 Challenge: ten 50-cent credits for the start and continues. Clear the $5 Challenge at any difficulty to unlock the Silver costumes. Survival: one loss ends the run, with Blitz codes on every VS screen. Rift Collapse: the other game\u2019s fighters only, against the rift\u2019s instability gauge.',adjust:d=>free(d),act:()=>free(1)},
+  const toggleFree=()=>{profile.setUltimate({freeplay:!u().freeplay});paint();};
+  this.menu=new KIMenu(this.root,survival?'SURVIVAL':collapse?'RIFT COLLAPSE':'ULTIMATE LADDER',[
+  {label:()=>survival?'Start Survival':collapse?'Start Rift Collapse':'Start Ladder',info:()=>collapse?'Rift Collapse: the rift joining the two worlds is tearing them apart. Face only the other game\u2019s fighters to restore the balance, before the rift\u2019s instability fills. It rises all through every fight and carries over; combos, Combo Breakers, wins, health left and finishers bring it down. Free continues, but the clock keeps running. Clear it for your fighter\u2019s Shadow skin and ending.':survival?'Survival: face a boss every tenth fight and earn the next starting difficulty by defeating it. Wins earn Time Crystal fragments. Five fragments make one crystal.':(u().freeplay?'Free Play: unlimited continues.':'$5 Challenge: you have a $5 bill. The start and each continue cost 50 cents (10 credits); run out and the run is over.')+' Clear it to unlock your fighter’s Shadow skin and original ending'+(u().freeplay?'':', plus the Silver costumes')+(u().difficulty>=5&&!survival?', and on '+L[shown()]+' the Gold costumes'+(shown()<L.length-1?' and '+L[shown()+1]:''):'')+'.',act:()=>this.app.toUltimateLadder(mode)},
+  {label:()=>'Difficulty: < '+(survival?KIUltimateLadder.SURVIVAL_LEVELS[shown()]:L[shown()])+' >',info:()=>survival?'Start at fight '+(shown()*10+1)+'. Defeat the boss to unlock the next starting difficulty.':BEYOND[shown()]||('Left / Right picks the CPU difficulty. Later opponents climb above it (up to Very Hard) and Eyedol and Gargos fight one step higher. Clear on Extreme, with or without Free Play, to unlock the Gold costumes'+(survival?'.':' and the Extreme+ difficulty. Each level above Extreme opens the next: Extreme+, Extreme++, Insanity, Insanity+.')),adjust:level,act:()=>level(1)},
+  ...(mode==='ladder'?[{label:()=>'Mode: < '+(u().freeplay?'Free Play':'$5 Challenge')+' >',info:'Free Play gives unlimited continues. Clear the $5 Challenge to unlock Silver costumes.',adjust:toggleFree,act:toggleFree}]:[]),
   // Challenge (GitHub #8): every opponent must be finished with an Ultra or an Ultimate; any other win counts as a loss
-  {label:()=>'Challenge: < '+(u().finisherRule?'Ultra or Ultimate Only':'Off')+' >',info:'Left / Right switches. Ultra or Ultimate Only: every opponent, Eyedol and Gargos included, must be finished with an Ultra Combo or an Ultimate. Any other win counts as a loss (a continue). Ladder only, not Survival.',adjust:()=>{profile.setUltimate({finisherRule:!u().finisherRule});paint();},act:()=>{profile.setUltimate({finisherRule:!u().finisherRule});paint();}},
-  {label:'Back',act:()=>this.ladders(2)}
- ],{onCancel:()=>this.ladders(2)});this.menu.i=selection;this.menu.paint();this.cabinetMenu('closet',()=>({focus:'ultimate',view:'room'}));}
+  ...(!survival?[{label:()=>'Challenge: < '+(u().finisherRule?'Ultra or Ultimate Only':'Off')+' >',info:'Left / Right switches. Ultra or Ultimate Only: every opponent, Eyedol and Gargos included, must be finished with an Ultra Combo or an Ultimate. Any other win counts as a loss (a continue). Ladder only, not Survival.',adjust:()=>{profile.setUltimate({finisherRule:!u().finisherRule});paint();},act:()=>{profile.setUltimate({finisherRule:!u().finisherRule});paint();}}]:[]),
+  {label:'Back',act:back}
+ ],{onCancel:back});this.menu.i=selection;this.menu.paint();if(mode==='ladder')this.cabinetMenu('closet',()=>({focus:'ultimate',view:'room'}));}
  arcadeOptions(game,selection=0){const profile=this.app.arcadeProfile,p=()=>profile.game(game),L=KIArcadeProfile.LEVELS,paint=()=>this.menu.paint();this.menu?.close();
   const level=d=>{const open=L.map((_,i)=>i).filter(i=>KIArcadeProfile.unlocked(game,p(),i)),i=open.indexOf(p().difficulty);profile.set(game,{difficulty:open[((i<0?0:i)+d+open.length)%open.length]});paint();};
   const free=()=>{if(!p().earned)return;profile.set(game,{freeplayEnabled:!p().freeplayEnabled});paint();};
@@ -350,8 +463,8 @@ class MainMenu {
   const groups=MainMenu.DEV_GROUPS,items=groups.map(([key,label,info])=>({label,info,act:()=>this.devGroup(key)}));
   items.push({label:'Dad Fighter Demo',info:'Dad Fighter versus the CPU: the demo the main menu offers when the arcade data is missing. Needs no ROM data.',act:()=>this.dadFighter()},{label:'Hide Dev Menu',info:'Hides DEVELOPER from the main menu. The Developer code in The Vault › Cheat Menu brings it back.',act:()=>{this.app.metaProfile.set('hideDev',true);this.open();}},{label:'Back',act:()=>this.open(4)});
   this.menu=new KIMenu(this.root,'DEVELOPER',items,{onCancel:()=>this.open(4),subtitle:'Development tools and saved test states.'});this.menu.i=selection;this.menu.paint();}
- // Ultratech Labs › Character Customization › Character Importer (was in Developer). Open Converter needs the
- // converter; Refresh Custom Characters needs the local server. Each is greyed out without it (importerStatus).
+ // Ultratech Labs › Character Customization › Character Importer (was in Developer). Add a Fighter opens the drop
+ // window (tools/add-fighter.ps1); greyed out without it (importerStatus). New fighters appear by themselves (watchFighters).
  customCharacterImporter(){
   this.menu?.close();
   const back=()=>this.labCharacter(4);
@@ -365,22 +478,18 @@ class MainMenu {
    finally{busy=false;}
   };
   const items=[
-   {label:'Open Converter',info:'Quick Import accepts a MUGEN DEF or ZIP, KI 2013 PAK or export folder, and GLB or glTF fighter models.',act:()=>run(async()=>{
+   {label:'Add a Fighter',info:'Drop in a MUGEN fighter, a 3D model (GLB), a KI (2013) export or a shared character pack. ZIP files are fine. The game does the rest.',act:()=>run(async()=>{
     let result;
     try{
      const response=await fetch('api/custom-fighter/importer',{method:'POST',headers:{'X-KI-Ultimate':'1'}});
      result=await response.json();
-    }catch{throw Error('Start the game with Play KI Ultimate.bat, or open Convert Custom Fighter.bat from the project folder.');}
-    if(!result.ok)throw Error(result.error||'The converter could not open.');
-    return result.alreadyOpen?'The converter is already open.':'Choose Quick Import File or Quick Import Folder in the converter.';
-   },'Opening the converter…')},
-   {label:'Refresh Custom Characters',info:'After the converter finishes, scan the custom packs folder and update Ultimate character select.',act:()=>run(async()=>{
-    const packs=await KIRoster.refresh();
-    const count=packs.filter(pack=>pack.fighter).length;
-    return count===1?'Loaded 1 custom fighter.':`Loaded ${count} custom fighters.`;
-   },'Scanning custom packs…')},
+    }catch{throw Error('Start the game with Play KI Ultimate.bat, or open Convert Custom Fighter.bat from the game folder.');}
+    if(!result.ok)throw Error(result.error||'The Add a Fighter window could not open.');
+    MainMenu.watchFighters(this.app);
+    return 'Drop a fighter on the Add a Fighter window. It joins character select by itself.';
+   },'Opening the Add a Fighter window…')},
    {label:'Fighter Workshop',info:'Sculpt a 3D fighter, fit outfit pieces, and assign animation clips.',act:()=>{
-    window.open('js/ui/fighter-workshop/index.html','_blank','noopener');
+    MainMenu.watchFighters(this.app);window.open('js/ui/fighter-workshop/index.html','_blank','noopener');
    }},
    {label:'Export Character Pack ZIP',info:'Select the converted character’s folder containing pack.json.',act:()=>{
     const picker=Object.assign(document.createElement('input'),{type:'file',webkitdirectory:true});
@@ -398,12 +507,12 @@ class MainMenu {
    {label:'Share on KIUltimate.com',act:()=>KICommunity.open()},
   ];
   items.push({label:'Back',act:back});
-  const m=this.menu=new KIMenu(this.root,'LABS · CHARACTER IMPORTER',items,{cls:'lab-menu',onCancel:back,subtitle:'Open the converter, then refresh custom characters when the bake finishes.'});
+  const m=this.menu=new KIMenu(this.root,'LABS · CHARACTER IMPORTER',items,{cls:'lab-menu',onCancel:back,subtitle:'Add new fighters to Ultimate character select.'});
   const status=m.el.querySelector('.menu-subtitle');
   status.setAttribute('role','status');
-  this.importerStatus().then(s=>{if(this.menu!==m)return;this.setMenuDisabled(m,0,!s.converter);this.setMenuDisabled(m,1,!s.server);
+  this.importerStatus().then(s=>{if(this.menu!==m)return;this.setMenuDisabled(m,0,!s.converter);if(s.server)MainMenu.watchFighters(this.app);
    if(!s.server)status.textContent='Start the game with Play KI Ultimate.bat to use the importer.';
-   else if(!s.converter)status.textContent='The converter is missing from this installation.';});
+   else if(!s.converter)status.textContent='The Add a Fighter window is missing from this installation.';});
  }
  devGroup(key,selection=0){if(key==='video')return this.devGameplay('tools',2);const profile=this.app.arcadeProfile,meta=this.app.metaProfile,index=MainMenu.DEV_GROUPS.findIndex(g=>g[0]===key),[,title,info]=MainMenu.DEV_GROUPS[index],items=[],paint=()=>this.menu.paint(),back=()=>this.developerOptions(index);
   this.menu?.close();
@@ -445,7 +554,7 @@ class MainMenu {
    this.releaseTextures();
    this.app.screen=new KICosmeticEditor(this.app,()=>{
     this.app.screen.releaseTextures();
-    const menu=this.app.screen=new KIMainMenu(this.app);
+    const menu=this.app.screen=new KIMainMenu(this.app,{preserveMusic:true});
     menu.devGameplay('tools',1);
    });
   }});
@@ -462,6 +571,10 @@ class MainMenu {
   items.push({label:()=> 'Air Captures · '+(this.app.airCaptures?'On':'Off'),info:'Experimental Ultimate mechanic. Down + Fierce Punch buffers during an autodouble for a combo launcher. Jump after the launcher and connect a Fierce Kick in midair to return both fighters to standing and continue the combo. Off by default.',act:()=>{this.app.setAirCaptures(!this.app.airCaptures);this.menu.paint();}});
    const toggleJuggles=()=>{profile.state.modifiers.infiniteJuggles=!profile.state.modifiers.infiniteJuggles;profile.save();paint();};
    items.push({label:()=>'Infinite Juggles · '+(profile.state.modifiers.infiniteJuggles?'On':'Off'),adjust:toggleJuggles,act:toggleJuggles});
+   // Fighter Shapes and Plain Stage (access.js) only take effect while Developer is unlocked
+   if(globalThis.KIAccess){const A=KIAccess,shapes=d=>{const i=A.SHAPES.findIndex(p=>p[0]===A.shapes);A.setShapes(A.SHAPES[(i+d+A.SHAPES.length)%A.SHAPES.length][0]);paint();},plain=()=>{A.setPlainStage(!A.plainStage);paint();};
+    items.push({label:()=>'Fighter Shapes · < '+A.SHAPES.find(p=>p[0]===A.shapes)[1]+' >',adjust:shapes,act:()=>shapes(1),info:'For low vision: each fighter as a solid shape, Player 1 dark blue and Player 2 bright red, and every attack as a block coloured by its strength: light blue quick, yellow medium, pink-red fierce, edged in white. Overlay draws them over the fighters; Blocks replaces the fighters with them and darkens the stage. Ultimate fights, Training and the classic arcade games.'},
+     {label:()=>'Plain Stage · < '+(A.plainStage?'On':'Off')+' >',adjust:plain,act:plain,info:'Fights on a black background: no stage art, props or weather. Tall yellow lines mark the stage edges and orange lines on the ground mark where a knock-off can happen. In Ultimate fights the turning 3D camera is off, so the fighters stay on one line. Pairs with Fighter Shapes. Ultimate fights, Training and the classic arcade games (there, the stage, its props and the fighter sprites are removed; the arcade HUD and hit effects stay).'});}
   }
   items.push({label:'Back',act:back});
   this.menu=new KIMenu(this.root,'GAMEPLAY · '+(section==='tools'?'TOOLS':'EXPERIMENTAL'),items,{onCancel:back});
@@ -487,21 +600,37 @@ class MainMenu {
  // editors and the importer come back here. Anything that can't be used is greyed out and can't be picked.
  labCharacter(selection=0){this.section='lab';this.menu?.close();const go=make=>()=>{this.releaseTextures();this.app.screen=make();},back=()=>this.lab(2);
   // the lab's own editors that take a back callback: back returns to their row here
-  const tool=(row,Editor)=>go(()=>new Editor(this.app,()=>{this.app.screen.releaseTextures();const menu=this.app.screen=new KIMainMenu(this.app);menu.labCharacter(row);}));
+  const tool=(row,Editor)=>go(()=>new Editor(this.app,()=>{this.app.screen.releaseTextures();const menu=this.app.screen=new KIMainMenu(this.app,{preserveMusic:true});menu.labCharacter(row);}));
   const items=[
    {label:'Move / Animation Editor',disabled:!globalThis.KIHumiliationEditor,act:go(()=>new KIHumiliationEditor(this.app)),info:'Rework a fighter’s moves frame by frame. Ultratech accepts no liability for what you create.'},
    {label:'Finisher Reaction Editor',disabled:!globalThis.KIFinisherReactionEditor,act:go(()=>new KIFinisherReactionEditor(this.app)),info:'Decide how the loser reacts to each finisher.'},
    {label:'Palette Studio',disabled:!globalThis.KIPaletteStudio,act:tool(2,globalThis.KIPaletteStudio),info:'Make Custom 1-6 colours from a fighter’s base colours, and choose or edit their Shadow Skins 1-4.'},
    {label:'Voice & Sound Banks',disabled:!globalThis.KIVoiceBanks,act:tool(3,globalThis.KIVoiceBanks),info:'Give a fighter another fighter’s voice, or your own sound files for any of their voice lines, grunts and hit sounds.'},
-   {label:'Character Importer',act:()=>this.customCharacterImporter(),info:'Bake a KI (2013) or MUGEN fighter and add it to Ultimate character select. Needs the game started with Play KI Ultimate.bat.'},
+   {label:'Character Importer',act:()=>this.customCharacterImporter(),info:'Add a MUGEN fighter, a 3D model or a KI (2013) fighter to Ultimate character select. Needs the game started with Play KI Ultimate.bat.'},
    ...(globalThis.KICharacterCreator?[{label:'Create-A-Fighter',act:tool(5,globalThis.KICharacterCreator),info:'Build a 3D fighter from scratch: sculpt the body and face, mix outfit pieces from other fighters, and pick their moves, taunt, intro and victory pose.'}]:[]),
    {label:'Back',act:back}];
   const m=this.menu=new KIMenu(this.root,'LABS · CHARACTER CUSTOMIZATION',items,{cls:'lab-menu',onCancel:back});m.i=selection;m.paint();
   // the importer needs the game's own local server
   this.importerStatus().then(s=>{if(this.menu===m)this.setMenuDisabled(m,4,!s.server);});}
+ // Fighters added (or deleted) while the game runs: every few seconds, compare the custom packs folder with the loaded
+ // roster and reload it when they differ. Only while the main menu is up, so no fight or character select loses its
+ // fighters; anything added meanwhile is picked up on the way back. Runs until the page closes, once the importer was opened.
+ static watchFighters(app){
+  if(MainMenu.fighterWatch)return;
+  const names=()=>new Map(KIRoster.packs.filter(p=>p.fighter).map(p=>[p.root,p.fighter.name.toUpperCase()]));let seen=null,busy=false;
+  const look=async()=>{
+   if(busy||!(app.screen instanceof MainMenu))return;busy=true;
+   try{const r=await fetch('api/custom-packs',{cache:'no-store'});if(!r.ok)return;const list=JSON.stringify((await r.json()).sort());
+    if(list===seen||!(app.screen instanceof MainMenu))return;
+    const before=names();await KIRoster.refresh();seen=list;
+    const fresh=[...names()].filter(([root])=>!before.has(root)).map(([,name])=>name);
+    if(fresh.length)app.toast?.(fresh.length===1?KILang.t('New fighter ready:')+' '+fresh[0]:KILang.t('New fighters ready:')+' '+fresh.join(', '));}
+   catch{/* the server is restarting; look again next time */}
+   finally{busy=false;}};
+  MainMenu.fighterWatch=setInterval(look,3000);addEventListener('focus',look);look();}
  // what the Character Importer can use: server = the game's local server (Play KI Ultimate.bat) answers, converter =
- // it can open the converter window (local, tools/convert-custom-fighter.ps1 present). A server from before the GET
- // check answers 403 and still counts: Open Converter reports any problem itself.
+ // it can open the converter window (local, tools/add-fighter.ps1 present). A server from before the GET
+ // check answers 403 and still counts: Add a Fighter reports any problem itself.
  async importerStatus(){
   try{const r=await fetch('api/custom-fighter/importer',{headers:{'X-KI-Ultimate':'1'},cache:'no-store'});
    const j=await r.json();return{server:true,converter:j.available??r.status===403};}
@@ -561,7 +690,7 @@ class MainMenu {
     {label:()=>'Select Custom · '+(ui.name(slot())||M.EXAMPLE.label),cls:'mi-sub',info:'Opens a file window. The file is kept in this browser'+(kind.key==='ending'?' and plays once as the match ends.':' and loops for as long as the '+(kind.key==='normal'?'fight':'low-health')+' music would.'),act:()=>this.uiPicker(async f=>{await ui.pick(slot(),f);M.set(game,cur().id,kind.key,'custom');this.uiStop();this.uiWaveView?.refresh();})},
     {label:'Play Selected Music',cls:'mi-sub',silent:true,info:'Plays the selected song.',act:()=>play(kind)});}
   items.push({label:'Back',act:back});
-  const m=this.menu=new KIMenu(root,'STAGE MUSIC · KI'+game,items,{cls:'lab-menu wave-menu stage-music-screen',page:20,onCancel:back,marquee:true,onPress:this.uiPress(),muted:true});
+  const m=this.menu=new KIMenu(root,'STAGE MUSIC · KI'+game,items,{cls:'lab-menu wave-menu stage-music-screen',page:20,groupPageLimit:20,onCancel:back,marquee:true,onPress:this.uiPress(),muted:true});
   // the boxes: Stage, then Normal / Danger / Ending (a header and its three rows each), in one column under the title
   const list_=m.el.querySelector('.mm-list');if(list_){const box=(cls,rows,caption)=>{const b=document.createElement('div');b.className='sm-box '+cls;if(caption){const c=document.createElement('div');c.className='sm-caption';c.textContent=caption;b.append(c);}b.append(...rows);return b;};
    const r=m.rows,stageBox=box('sm-stagebox',[r[0]],'Stage'),parts=document.createElement('div');parts.className='sm-parts';
@@ -723,14 +852,14 @@ class MainMenu {
  cheats(){this.menu?.close();this.cheatListener=new KIMetaProfile.Listener(this.app.metaProfile);this.cheatWindow=document.createElement('div');this.cheatWindow.className='menu cheat-window';this.cheatWindow.innerHTML='<div class="mbox"><div class="cheat-log"></div></div>';this.root.append(this.cheatWindow);
   // the exit hint sits above the box (a CSS ::before, so the box itself stays blank until something is pressed)
   this.cheatLog=this.cheatWindow.querySelector('.cheat-log');this.cheatPrev=null;this.cheatExitArmed=false;}
- cheatAccepted(id,hint){
+ cheatAccepted(id,hint,text,duration=2600){
   const labels={
    shadow:'Shadow Skins','endings:1':'All KI1 Endings','endings:2':'All KI2 Endings',
    'boss:1':'Eyedol','boss:2':'Gargos',colors:'Silver and Gold Colors',silver:'Silver Colors',gold:'Gold Colors',
    astralStages:'Astral Boss Stages',riftTimestorm:'Rift Sanctuary Timestorm',
    startingCash:'Extra Cash',supreme:'Supreme',bosses:'Eyedol and Gargos',dadAnnouncerCode:'Dad Fighter Announcer',...KIMetaProfile.MATCH_CHEATS,videos:'All Videos',
   };
-  const feedback=KIMetaProfile.FEEDBACK[id],message=feedback?.message??(id==='noPunch'?'No punching mode.':(labels[id]||'Cheat')+' Unlocked');
+  const feedback=KIMetaProfile.FEEDBACK[id],message=text??feedback?.message??(id==='noPunch'?'No punching mode.':(labels[id]||'Cheat')+' Unlocked');
   const sound=feedback?.sound??0x05AD;
   const playback=this.cheatPlayback=(this.cheatPlayback||0)+1;
   const current=()=>!this.released&&this.cheatPlayback===playback;
@@ -747,9 +876,10 @@ class MainMenu {
    }).catch(()=>{});
   }else if(sound)this.app.sfxReady(1).then(player=>{if(current())player?.command(sound,'sfx');}).catch(()=>{});
   if(feedback?.confetti)globalThis.KIUltimateLadderUI?.confetti(this.root,[0]);
-  this.root.querySelector('.cheat-unlock-toast')?.remove();
+  const toastHost=this.app.toastLayer||this.root;
+  toastHost.querySelector('.cheat-unlock-toast')?.remove();
   const toast=document.createElement('div');
-  toast.className='cheat-unlock-toast';
+  toast.className='cheat-unlock-toast'+(text?' at-top':'');
   toast.setAttribute('role','status');
   toast.textContent=message;
   if(hint){
@@ -758,13 +888,23 @@ class MainMenu {
    word.textContent=hint;
    toast.append(word);
   }
-  this.root.append(toast);
-  setTimeout(()=>toast.remove(),2600);
+  toastHost.append(toast);
+  setTimeout(()=>toast.remove(),duration);
  }
  // code-entry log in the training readout's glyphs (js/ui/moveicons.js); pad indices as the Listener sees them
  cheatGlyph(button){const icon={4:['P','Q'],2:['P','M'],3:['P','F'],5:['K','Q'],0:['K','M'],1:['K','F']}[button],arrow={12:'U',13:'D',14:'B',15:'F'}[button];
   return icon?KIMoveIcons.button(...icon):arrow?KIMoveIcons.arrow(arrow):'<span class="mi-tag">'+({8:'SELECT',9:'START',10:'L3',11:'R3'}[button]||'B'+button)+'</span>';}
- step(pads){this.t++;const pad=(pads[0]|pads[1])>>>0;if(this.stillPicture){const escape=this.app.input.down.has('Escape'),exit=(pad&~this.stillPrev&(KIInput.BTN.Start|KIInput.BTN.A|KIInput.BTN.B))||(escape&&!this.stillEscape);this.stillPrev=pad;this.stillEscape=escape;if(exit){this.stillPicture.remove();this.stillPicture=null;const back=this.stillBack;this.stillBack=null;back();}return;}if(!this.musicStarted)this.startMusic();if(this.cabinets)this.syncCabinets();if(this.cabinets?.busy||this.root.classList.contains('cabinet-entering')){this.prevPad=pad;return;}if(this.door){this.prevPad=pad;return;}if(this.online?.box&&!this.root.querySelector(':scope > .online-matches-menu, :scope > .online-netplay'))this.online.closeEdit();   // the Online pages were left another way: no stray box
+ step(pads){this.t++;const pad=(pads[0]|pads[1])>>>0;
+  if(this.computerOff){if(pad&~this.prevPad&&!this.bootTimer)this.setComputerPower(true);this.prevPad=pad;return;}
+  if(this.powerHeld){this.prevPad=pad;if(pad)return;this.powerHeld=false;}   // a button still down as the menu comes up is not a menu choice
+  if(this.developerRant?.overlay){this.developerRant.step(pad);this.prevPad=pad;return;}
+  if(!this.section&&!this.monitorZoom&&!this.door&&!this.cabinets?.busy&&!this.stillPicture&&this.menu?.el.classList.contains('main-top')){
+   const rant=this.developerRant??=new KIDeveloperRant(this),match=rant.detect(this.app.input.pads());
+   if(match){if(match==='open')rant.open(pad);this.prevPad=pad;return;}
+  }else this.developerRant?.controllers.clear();
+  if(this.monitorZoom){this.prevPad=pad;return;}
+  if((pad&~this.prevPad&KIInput.BTN.Y)&&this.menu?.el.classList.contains('main-top')&&!globalThis.KIClassicSetup){this.prevPad=pad;this.selectBackstory();return;}
+if(this.stillPicture){const escape=this.app.input.down.has('Escape'),exit=(pad&~this.stillPrev&(KIInput.BTN.Start|KIInput.BTN.A|KIInput.BTN.B))||(escape&&!this.stillEscape);this.stillPrev=pad;this.stillEscape=escape;if(exit){this.stillPicture.remove();this.stillPicture=null;const back=this.stillBack;this.stillBack=null;back();}return;}if(!this.musicStarted)this.startMusic();if(this.cabinets)this.syncCabinets();if(this.cabinets?.busy||this.root.classList.contains('cabinet-entering')){this.prevPad=pad;return;}if(this.door){this.prevPad=pad;return;}if(this.online?.box&&!this.root.querySelector(':scope > .online-matches-menu, :scope > .online-netplay'))this.online.closeEdit();   // the Online pages were left another way: no stray box
  if(this.online?.box){if(pad&~this.prevPad&(KIInput.BTN.A|KIInput.BTN.Select))this.online.closeEdit();this.prevPad=pad;return;}   // an Online text box (invite link, name, address) is open: the controller's back button closes it; the menu underneath waits
 if(this.devTrial){this.devTrial.step();this.prevPad=pad;return;}if(this.shadowPin){this.shadowPin.step(pads);this.prevPad=pad;return;}if(this.cheatListener){const buttons=[];for(const gp of this.app.input.pads())gp.buttons.forEach((b,i)=>{if(b.pressed||b.value>.5)buttons.push(i);});for(const [role,button]of [['R',4],['B',0],['A',1],['L',5],['X',3],['Y',2],['Select',8],['Start',9]])if(this.app.input.keys.some(map=>(map[role]||[]).some(k=>this.app.input.down.has(k))))buttons.push(button);if(this.app.input.down.has('KeyV'))buttons.push(11);if(this.app.input.down.has('KeyC'))buttons.push(10);for(const [role,button]of [['Up',12],['Down',13],['Left',14],['Right',15]])if(!buttons.includes(button)&&this.app.input.keys.some(map=>(map[role]||[]).some(k=>this.app.input.down.has(k))))buttons.push(button);
   // buttons still held from the menu confirm that opened this window are not code input: seed both the log and the Listener with them
@@ -772,7 +912,7 @@ if(this.devTrial){this.devTrial.step();this.prevPad=pad;return;}if(this.shadowPi
   const firstCash=this.app.metaProfile.state.unlocks.startingCash===undefined;
   const unlocked=this.cheatListener.feed(buttons.filter(b=>b!==8));if(unlocked){
    if(unlocked==='startingCash'&&firstCash&&this.app.arcadeProfile.state.cash<=5)this.app.arcadeProfile.setCash(10);
-   this.cheatExitArmed=false;if(unlocked==='dev'||unlocked==='shadowPin')KIMenu.onMove?.();else this.cheatAccepted(unlocked,this.cheatListener.lastHint);this.cheatWindow.animate([{opacity:.3},{opacity:1}],{duration:250});this.cheatLog.replaceChildren();if(unlocked==='dev')this.startDevTrial();else if(unlocked==='shadowPin')this.startShadowPin(this.cheatListener.lastHint);}const exit=this.app.input.down.has('Escape')||buttons.includes(8);if(exit&&this.cheatListener)this.cheatListener.bald=false;if(!exit)this.cheatExitArmed=true;else if(this.cheatExitArmed&&!unlocked)this.cheatsMenu();this.prevPad=pad;return;}if(pad&~this.prevPad&KIInput.BTN.Y&&!this.optionsUI?.capturing&&!this.infoHint.hidden)this.toggleInfo();if(pad&~this.prevPad&KIInput.BTN.X&&this.menu?.unlockNode&&!this.optionsUI?.capturing)this.toggleUnlocks();this.scrollInfo();if(this.padTestStep(pad,this.prevPad)){this.prevPad=pad;return;}this.prevPad=pad;if(this.recordsView){this.recordsView.step(pads);return;}if(this.optionsUI?.capturing){this.app.input.pollCapture();return;}if(!this.menu){this.records();return;}this.menu.step(pads);this.syncInfo();}
+   this.cheatExitArmed=false;if(unlocked==='dev'||unlocked==='shadowPin')KIMenu.onMove?.();else this.cheatAccepted(unlocked,this.cheatListener.lastHint);this.cheatWindow.animate([{opacity:.3},{opacity:1}],{duration:250});this.cheatLog.replaceChildren();if(unlocked==='dev')this.startDevTrial();else if(unlocked==='shadowPin')this.startShadowPin(this.cheatListener.lastHint);}const exit=this.app.input.down.has('Escape')||buttons.includes(8);if(exit&&this.cheatListener)this.cheatListener.bald=false;if(!exit)this.cheatExitArmed=true;else if(this.cheatExitArmed&&!unlocked)this.cheatsMenu();this.prevPad=pad;return;}if(pad&~this.prevPad&KIInput.BTN.Y&&!this.optionsUI?.capturing&&!this.infoHint.hidden)this.toggleInfo();if(pad&~this.prevPad&KIInput.BTN.X&&this.menu?.unlockNode&&!this.optionsUI?.capturing)this.toggleUnlocks();this.scrollInfo();if(this.padTestStep(pad,this.prevPad)){this.prevPad=pad;return;}this.prevPad=pad;if(this.recordsView){this.recordsView.step(pads);return;}if(this.optionsUI?.capturing){this.app.input.pollCapture();return;}if(!this.menu){this.records();return;}const B=KIInput.BTN;this.menu.step(this.section==='lab'?pads.map(word=>word&B.Select?(word&~B.Select)|B.B:word):pads);this.syncInfo();}
  // background: KI2's flame wall (boot animation 00, 50 frames of 160 x 120) looping at 20 fps, with music-reactive
  // smoke: soft grey puffs rising off the flames, more / bigger / denser as the music gets louder, a burst on each hit
  // (spectral flux spike). Over it a VHS tracking bar rolls down (its noise lit a little more by the mids) and
@@ -786,6 +926,7 @@ if(this.devTrial){this.devTrial.step();this.prevPad=pad;return;}if(this.shadowPi
   this.levels=new Uint8Array(128);this.energy=0;this.mid=0;this.burst=0;this.smoke=[];this.spawn=0;
  }
  draw(){
+  if(this.section==='lab')return;
   if(!this.app.menuVfx||globalThis.KIPerfGuard?.off('menuVfx')){
    const gl=this.app.gl;
    if(this.smoke?.length)this.smoke.length=0;
@@ -865,6 +1006,8 @@ if(this.devTrial){this.devTrial.step();this.prevPad=pad;return;}if(this.shadowPi
   // Video Test: the clip's first frame instead (filled by videoTest)
   const thumb=el.classList.contains('video-test-menu');
   if(thumb){pic.remove();side.querySelector('.mm-ring')?.remove();side.insertAdjacentHTML('beforeend','<div class="mm-wave mm-thumb"><div class="mw-head"><b class="mw-key"></b><span class="mw-name"></span></div><div class="mt-frame"><img alt="" hidden></div><div class="mw-foot"><span>A play</span><span>Start exits a video</span></div></div>');}
+  const impact=el.classList.contains('impact-preview-menu')&&el.querySelector(':scope > .impact-preview');
+  if(impact){side.replaceChildren(impact);}
   // Options › Sound: a waveform picture (it shows no sound) instead of the dossier; the info box sits under it
   const deco=el.classList.contains('sound-menu');
   if(deco){pic.remove();side.querySelector('.mm-ring')?.remove();const panel=document.createElement('div');panel.className='mm-wave mm-deco';panel.innerHTML='<canvas width="560" height="220"></canvas>';side.appendChild(panel);
@@ -876,11 +1019,11 @@ if(this.devTrial){this.devTrial.step();this.prevPad=pad;return;}if(this.shadowPi
    if(mm?.infoBox)panel.appendChild(mm.infoBox);globalThis.KIOnlineFX?.enter(mm,el);}   // falling code + teleport-in (online-fx.js)
   // Developer pages: Ultratech's unfinished Project ARIA as a turning green wireframe (wire-model.js), with
   // its build progress, instead of a fighter and dossier. 17%: in the mid-90s she is a long way from finished.
-  const aria=!labMenu&&mm?.section==='dev'&&!(pad||wave||thumb||deco||online)&&globalThis.KIWireModel;
+  const aria=!labMenu&&mm?.section==='dev'&&!(pad||wave||thumb||deco||online||impact)&&globalThis.KIWireModel;
   if(aria){pic.remove();const box=document.createElement('div');box.className='mm-aria';
    box.innerHTML='<canvas></canvas><div class="ar-card"><div class="ar-k">ULTRATECH · CLASSIFIED PROTOTYPE</div><div class="ar-name">PROJECT ARIA</div><div class="ar-bar"><i style="width:17%"></i></div><div class="ar-pct">17% COMPLETE</div></div>';
    side.appendChild(box);KIWireModel.mount(box.querySelector('canvas'),'img/aria-wire.bin');}
-  const file=pad||wave||thumb||deco||online||aria?null:globalThis.KIMenuDossier?.build(labMenu?'lab_fulgore':ki1?ki1[4]:who);
+  const file=labMenu||mm?.section==='lab'||pad||wave||thumb||deco||online||aria||impact?null:globalThis.KIMenuDossier?.build(ki1?ki1[4]:who);
   // each top-level section draws its own coloured blueprint backdrop (css .sec-*): play, options, vault, lab, dev.
   // this.section is set by the section's entry (play / bonus / developerOptions / lab, the OPTIONS row) and cleared by open()
   const sec=labMenu?'lab':mm?.section;if(sec){el.classList.add('sec','sec-'+sec);if(sec==='dev'&&mm?.app?.reduceFlashing)el.classList.add('steady');const bg=document.createElement('div');bg.className='sec-bg';el.prepend(bg);}if(file){side.appendChild(file);KIMenuDossier.fit(file);}
@@ -903,6 +1046,11 @@ if(this.devTrial){this.devTrial.step();this.prevPad=pad;return;}if(this.shadowPi
   select.innerHTML=KIInput.prompt('a','footer')+'SELECT';
   select.onclick=()=>{if(mm.menu?.el===el)mm.menu.choose();};
   foot.appendChild(select);
+  if(el.classList.contains('main-top')&&!globalThis.KIClassicSetup){
+   const story=document.createElement('button');
+   story.type='button';story.innerHTML=KIInput.prompt('x','footer')+'BACKSTORY';
+   story.onclick=()=>mm.selectBackstory();foot.appendChild(story);
+  }
   if(mm.menu.onCancel){
    const back=document.createElement('button');
    back.type='button';
@@ -913,7 +1061,7 @@ if(this.devTrial){this.devTrial.step();this.prevPad=pad;return;}if(this.shadowPi
   el.appendChild(foot);
  }
 
- releaseTextures(){this.released=true;this.devTrial?.dispose();this.devTrial=null;this.shadowPin?.dispose();this.shadowPin=null;this.menu?.close();this.flameLease?.release();this.flameLease=null;for(const t of [...(this.noise||[]),this.scan,this.puff])if(t)this.app.gl.free(t);this.noise=this.scan=this.puff=null;}
+ releaseTextures(){clearTimeout(this.bootTimer);this.bootTimer=null;clearTimeout(this.quitTimer);this.quitTimer=null;this.developerRant?.close();if(this.section==='lab')globalThis.KILabDoor?.clearFog();this.monitorZoom?.cancel();this.monitorZoom=null;this.released=true;this.devTrial?.dispose();this.devTrial=null;this.shadowPin?.dispose();this.shadowPin=null;this.menu?.close();this.flameLease?.release();this.flameLease=null;for(const t of [...(this.noise||[]),this.scan,this.puff])if(t)this.app.gl.free(t);this.noise=this.scan=this.puff=null;}
 }
 // Fighter shown by each ending slot (KI1 8803DB7C[slot - 1], KI2 movie slot - 1 + 15). Slots follow the games'
 // selection order, not the roster type: verified by the user against every clip.
@@ -985,7 +1133,7 @@ MainMenu.ENDING_NAMES={1:['TJ Combo','Jago','Chief Thunder','Glacius','Orchid','
 // What sets each flag (match end 8800B444, copied 887FEA68 -> 887F5740 before the ending):
 // 0..10: the CPU opponent of type n+1 was beaten with 887F56FF nonzero (2 Ultra, 3 ring-out, 4/5 finisher);
 // 13..18: table 8800B4C0, a (flag, prop counter 887FEA18) pair per stage. The arcade indexed it by stage, not
-// stage*2, so these were unreachable; Ultimate's ladder reads it as laid out (boot.js recoverStageFlags). 19 had no source; Ultimate sets it when Kim Wu's Dojo shrine survives (native-shrine-ki2.js).
+// stage*2, so these were unreachable; Ultimate's ladder reads it as laid out (boot.js recoverStageFlags). 19 had no source; Ultimate sets it when Kim Wu's Dojo shrine is destroyed (native-shrine-ki2.js).
 // Meanings from the unused ending screens (The Cutting Room Floor).
 // [set, clear] wording for each flag, Title Case; rivals 0..10 by KI2 type n+1
 // How each flag state comes about on the KI2 Classic Ladder (stage events need the win on that stage; counts are
@@ -1025,5 +1173,7 @@ MainMenu.drawDecoWave=canvas=>{if(!canvas?.isConnected)return;const ctx=canvas.g
  ctx.strokeStyle='rgba('+a+',.25)';ctx.beginPath();ctx.moveTo(0,H/2+.5);ctx.lineTo(W,H/2+.5);ctx.stroke();
  const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'rgba('+hi+',.95)');g.addColorStop(.5,'rgba('+a+',.9)');g.addColorStop(1,'rgba('+hi+',.95)');ctx.fillStyle=g;
  for(let x=0;x<W;x+=3){const t=x/W,env=.25+.75*Math.abs(Math.sin(t*Math.PI*3.2+.6))*(.55+.45*Math.sin(t*Math.PI)),h=Math.max(1,env*(.35+.65*rnd())*H*.46);ctx.fillRect(x,H/2-h,2,h*2);}};
+MainMenu.QUIT_MS=10000;   // powered off this long: the game quits
+MainMenu.BOOT_MS=5600;   // the ULTRA-OS boot screen (css computer-os runs the same length)
 globalThis.KIMainMenu=MainMenu;
 })();

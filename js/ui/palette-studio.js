@@ -282,10 +282,9 @@
    this.status('Swap '+(this.selected+1)+' now takes '+(s.grey?'greys around '+Math.round(s.v*100)+'% brightness':'hue '+Math.round(s.h)+'°')+'. Set where it goes with the sliders, or turn on Flash to check what it covers.');}
   image(url){if(!this.images.has(url)){const img=new Image();img.src=url;this.images.set(url,img);}const img=this.images.get(url);return img.naturalWidth?img:null;}
   step(pads){
-   const input=pads[0]|pads[1],pressed=input&~(this.held||0);this.held=input;
+   const input=pads[0]|pads[1],pressed=input&~(this.held??0xFFFF);this.held=input;
    if(++this.t%5===0&&!this.paused)this.frameAt=(this.frameAt||0)+1;
    if(this.layout)this.image(this.layout.url);if(this.leftLayout)this.image(this.leftLayout.url);
-   if(document.activeElement?.matches('input,select'))return;
    if(pressed&KIInput.BTN.B)this.leave();
   }
   releaseTextures(){this.closed=true;this.root.remove();}

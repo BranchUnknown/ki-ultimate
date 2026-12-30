@@ -2,6 +2,7 @@
 (function(){
  'use strict';
  const breakerMasks=new WeakMap();
+ const bossCombo=(actor,id)=>actor.definition.type===11&&!!(actor.definition.game===1?globalThis.KIEyedolFinishers:globalThis.KIGargosFinishers)?.spec.some(spec=>spec.id===id&&(spec.combo||spec.ultra));
  const strictMotionGates=new Set([0xE8,0xE9,0xEF,0xF2,0xF5]);
  // KI2 Gargos was CPU-only. His meter motions (gate ED = KI2 meter: moves 14, 42, 65, 99, 101-104) and some combo
  // motions (8, 80, 81, 124, 125, and F3 alternates 7, 16, 32) start placeholder records on art-less animation 112 whose
@@ -40,9 +41,15 @@
   const queue=()=>{
    actor.queuedInputMask=match.mask;actor.queuedAttackMask=match.attackMask;actor.queuedComboKind=match.comboInput;actor.queuedBreakerKind=match.breakerKind;actor.queuedMotionInputs=match.motionInputs;
    actor.write(0xA9,1,move);actor.write(0xAB,1,match.arg);
+   // KI2 keeps "this waiting move came from a button release" only in +FE, and the first hit of a new combo clears +FC..+FF.
+   // T.J. Combo's Triple Roller Coaster with MP let go 6-12 frames in: the release leaves a single Roller Coaster waiting,
+   // the first roll's hit made it a fresh press, and after three hits that used up the auto-double's window. Kept apart too.
+   actor.queuedRelease=release;
    if(game===2){actor.write(0xFE,1,release);actor.write(-0x1E1,1,match.specialVariant||0);}
    return false;
   };
+  // The original cancel tables predate these boss combo finishers. Their motion already checks live hitstun.
+  if(!buffered&&match.bossCombo){actor.write(0xA9,1,0);return true;}
   let cancel=actor.read(0xA8);
   const bridge=crossBreaker(actor,opponent,cancel);
   if(bridge){if(!(breakerMask(actor,match.move)&bridge.mask))return false;cancel=bridge.cancel;}
@@ -93,6 +100,20 @@
     let ages=0;if(inputs.match(motion,view,{facing,matchedInput:()=>ages++,condition:step=>KINativeInputConditions.test(actor,opponent,step,{...context,motionMove:motion.move,alternateMove:0,specialVariant:0,comboVariant:0})})&&ages)return view;}}
   return null;
  }
+ // Three KI1 combo moves are only in the crouching list and need Down-Back on the very frame of the button: Fulgore's Eye
+ // Laser linker (96) and Jago's linker 79 and ender 69. Every other combo move of this kind is in the standing list with
+ // slack after the last direction, as the openers with the same motion are (51, 46, 47). In a combo those openers end it.
+ // So Ultimate treats the three as if the standing list held them too: where that list matched the opener, and the
+ // combo move's own gates (combo count, distance) pass, it comes out instead. The slack is exactly the opener's own.
+ const COMBO_FORMS={1:{46:79,47:69},6:{51:96}};
+ const directions=motion=>motion.steps.filter(s=>s.op>0&&s.op<0x40).map(s=>s.op).join();
+ function standingLinker(actor,opponent,inputs,entry,motion,context){
+  const move=actor.definition.game===1&&(opponent.read(0x2C)&16)?COMBO_FORMS[actor.read(0)]?.[motion.move]:0;if(!move)return null;
+  for(const other of inputs.list(2)){if(other.mask!==entry.mask||other.release!==entry.release)continue;
+   for(const m of other.motions)if(m.move===move&&directions(m)===directions(motion)
+    &&m.steps.every(s=>s.op<0xE0||s.op===0xE1||KINativeInputConditions.test(actor,opponent,s,context)))return m;}
+  return null;
+ }
  function tick(actor,opponent,inputs,history,context={}){
   const now=history.at(0);if(now===null)return null;
   const universal=globalThis.KINativeBreaker?.input(actor,opponent,inputs,history,context);if(universal?.handled)return universal.command||null;
@@ -120,7 +141,7 @@
   if(!pressed&&!released){
    if(chain&&actor.easyComboPending&&actor.easyComboContact===actor.breakerAttack){const command=actor.easyComboPending;delete actor.easyComboPending;return command;}
    const move=actor.read(0xA9);
-   if(move){const command=finish({move,arg:actor.read(0xAB),release:game===2?!!actor.read(0xFE):true,specialVariant:game===2?actor.read(-0x1E1):0,mask:0,motionInputs:actor.queuedMotionInputs},true);if(command)return command;}
+   if(move){const command=finish({move,arg:actor.read(0xAB),release:game===2?!!(actor.read(0xFE)||actor.queuedRelease):true,specialVariant:game===2?actor.read(-0x1E1):0,mask:0,motionInputs:actor.queuedMotionInputs},true);if(command)return command;}
    if((actor.read(0x50,2)&held&128)&&!(game===1&&actor.read(0)===11)){
     actor.write(0x2E,1,0);actor.write(0xF6,2,context.frameCounter||0);return {kind:'move',move:11};
    }
@@ -131,10 +152,12 @@
   let double=null,manual=null;
   for(const entry of inputs.candidates(inputStance,history)){
    // KI1 filters new presses with its input mask before walking the move list.
-   if(game===1&&!chain&&!entry.release&&!(entry.mask&pressed&actor.read(0x50,2)))continue;
-   for(const motion of entry.motions){
+   for(let motion of entry.motions){
+    const authoredCombo=bossCombo(actor,motion.move);
+    if(authoredCombo&&(actor.read(0x2C)&24||context.finisher||context.ultra||context.roundTransition||context.movementLocked))continue;
+    if(!authoredCombo&&game===1&&!chain&&!entry.release&&!(entry.mask&pressed&actor.read(0x50,2)))continue;
     if(context.crossPlay&&globalThis.KINativeGrabs?.isThrowMove(actor,motion.move))continue;
-    const gates={...context,motionMove:motion.move,alternateMove:state.alternateMove||0,specialVariant:0,comboVariant:0};
+    const gates={...context,motionMove:motion.move,bossCombo:authoredCombo,alternateMove:state.alternateMove||0,specialVariant:0,comboVariant:0};
     const ages=[],facing=(actor.read(0x24)<<24)>>24;
     const comboMotion=chain&&!entry.release&&!motion.steps.some(s=>strictMotionGates.has(s.op))&&motion.move!==255;
     const auto=motion.steps.some(s=>s.op===0xE3);
@@ -143,6 +166,7 @@
      return KINativeInputConditions.test(actor,opponent,step,gates);
     }});
     state.alternateMove=gates.alternateMove;
+    if(matched&&inputStance===0&&!chain)motion=standingLinker(actor,opponent,inputs,entry,motion,gates)||motion;
     if(matched&&deadPlayerMove(actor,gates.moveOverride===undefined?motion.move:gates.moveOverride,context))continue;
     if(matched){
      const special=ages.length&&!auto&&!motion.steps.some(s=>s.op===0xE8||s.op===0xE9);
@@ -152,7 +176,7 @@
       directions:ages.slice().reverse().map(age=>history.at(age)&0x3C0),
       held:history.at(triggerAge)&0x3C0,buttons:(entry.release?released:pressed)&entry.mask,
       facing,air:inputStance===3,release:entry.release};
-     const match={motionInputs,move:gates.moveOverride===undefined?motion.move:gates.moveOverride,arg:motion.arg,mask:entry.mask,release:entry.release,terminal:motion.terminal,specialVariant:gates.specialVariant,comboVariant:gates.comboVariant,comboInput:motion.steps.some(s=>s.op===0xE3)?'auto':'manual',breakerKind:motion.steps.some(s=>s.op===0xE9)?'finisher':motion.steps.some(s=>s.op===0xE8)?'breaker':motion.steps.some(s=>s.op===0xE3)?'auto':(comboMotion&&special&&ages.length>1||motion.steps.some(s=>s.op===0xE2)&&motion.steps.some(s=>(s.op>0&&s.op<0x40)||s.op===0xE1))?'linker':'manual'};
+     const match={motionInputs,bossCombo:authoredCombo,move:gates.moveOverride===undefined?motion.move:gates.moveOverride,arg:motion.arg,mask:entry.mask,release:entry.release,terminal:motion.terminal,specialVariant:gates.specialVariant,comboVariant:gates.comboVariant,comboInput:motion.steps.some(s=>s.op===0xE3)?'auto':'manual',breakerKind:motion.steps.some(s=>s.op===0xE9)?'finisher':motion.steps.some(s=>s.op===0xE8)?'breaker':motion.steps.some(s=>s.op===0xE3)?'auto':(comboMotion&&special&&ages.length>1||motion.steps.some(s=>s.op===0xE2)&&motion.steps.some(s=>(s.op>0&&s.op<0x40)||s.op===0xE1))?'linker':'manual'};
      if(comboMotion&&!special){
       if(actor.disabledMoves?.has(match.move)||globalThis.KINativeGrabs?.isThrowMove(actor,match.move))continue;
       if(auto)double??=match;else manual??=match;

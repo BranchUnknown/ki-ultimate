@@ -43,6 +43,41 @@ const STYLE = `
 .ul-root.survival .ul-story{display:flex;justify-content:center;align-items:center;gap:36px;font-size:28px;letter-spacing:3px;text-transform:uppercase}
 .ul-root.survival .ul-story b{color:#ffcf5a;font-size:34px;margin-left:10px}
 .ul-root.survival .ul-story .boss b{color:#ff7a5a}
+.ul-crystals{position:absolute;left:600px;top:34px;width:720px;display:flex;justify-content:center;align-items:center;gap:22px;z-index:5;font-size:24px;letter-spacing:2px;color:#d9fbff;text-shadow:0 2px 0 #000;white-space:nowrap}
+.ul-crystals .tc-held{display:flex;align-items:center;gap:8px;font-size:38px}
+.ul-crystals .tc-pieces{display:flex;align-items:center;gap:8px;height:58px;padding:4px 14px;border:2px solid #2fa3b8;border-radius:8px;background:#04141ccc}
+.ul-crystals svg,.tc-pop svg,.mi .tc-row svg{display:block}
+.ul-crystals .ul-tc-hint{display:flex;align-items:center;gap:8px;font-size:20px}
+.tc-pop{position:relative;width:850px;box-sizing:border-box;margin-bottom:22px;padding:14px 36px;display:flex;align-items:center;gap:36px;border:3px solid #79e6f0;border-radius:14px;background:linear-gradient(180deg,#0b3344f5,#03090ff5);color:#e8fdff;text-shadow:0 2px 0 #000;animation:tc-in .35s ease-out}
+.tc-pop .tc-art{position:relative;flex:none;width:132px;height:220px}
+.tc-pop .tc-art>svg{position:absolute;inset:0;overflow:visible}
+.tc-pop .tc-head{font-size:36px;letter-spacing:3px;color:#8ff3ff}.tc-pop .tc-name{font-size:30px;color:#ffd27a}.tc-pop .tc-line{font-size:23px;margin-top:6px}
+.tc-pop .tc-arrive{transform-box:view-box;transform-origin:50% 50%;animation:tc-slot .8s cubic-bezier(.5,0,.8,.4) .3s backwards}
+.tc-pop.whole .tc-build{animation:tc-gone .25s linear 1.25s forwards}.tc-pop.whole .tc-full{animation:tc-form .7s ease-out 1.25s backwards}
+.tc-pop.whole.steady .tc-full{animation-name:tc-form-steady}
+@keyframes tc-in{from{opacity:0;transform:translateY(-30px)}}
+@keyframes tc-slot{from{opacity:0;transform:translate(120px,-30px) rotate(50deg) scale(1.4)}30%{opacity:1}}
+@keyframes tc-gone{to{opacity:0}}
+@keyframes tc-form{from{opacity:0;transform:scale(1.35);filter:brightness(4)}}
+@keyframes tc-form-steady{from{opacity:0;transform:scale(1.35)}}
+.tc-note{min-height:150px}.tc-note .tc-icons{flex:none;display:flex;align-items:center;gap:6px}.tc-note .tc-body{flex:1;min-width:0}.tc-note .tc-head{font-size:42px;line-height:1.1}.tc-note .tc-line{font-size:28px}
+.tc-note .ul-face{position:relative;flex:none;width:120px;height:120px}.tc-note .ul-face img{width:120px;height:120px}
+.tc-note.float{position:absolute;left:535px;top:120px;z-index:60;margin:0;box-shadow:0 0 34px #2fd6e088,0 12px 30px #000;animation:tc-in .35s ease-out,tc-out .4s ease-in 3.4s forwards;pointer-events:none}
+@keyframes tc-out{to{opacity:0;transform:translateY(-20px)}}
+.sv-hp{position:relative;height:28px;margin-top:12px;border:2px solid #fff;background:#3a0508;overflow:hidden}.sv-hp i{position:absolute;inset:0 auto 0 0;background:linear-gradient(180deg,#b9ff8a,#38b52a);animation:sv-hp 1s ease-out .35s backwards}.sv-hp::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:3px;margin-left:-1.5px;background:#fff}
+@keyframes sv-hp{from{width:var(--from)}}
+.nt-match-options.sv-over .mbox{flex:none}
+.sv-path{width:850px;box-sizing:border-box;flex:none;display:flex;align-items:flex-start;justify-content:center;margin-bottom:16px;padding:14px 24px 12px;border:3px solid #ffcf5a;border-radius:14px;background:linear-gradient(180deg,#1d1208f5,#050302f5);text-shadow:0 2px 0 #000;text-align:center;color:#f3e6c8}
+.sv-stop{width:190px;flex:none}.sv-stop .sv-tag{height:28px;font-size:21px;letter-spacing:2px;white-space:nowrap}.sv-stop .sv-name{margin-top:6px;font-size:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sv-stop .ul-face{position:relative;width:104px;height:104px;margin:0 auto}.sv-stop .ul-face img{width:104px;height:104px}
+.sv-stop.back .sv-tag{color:#79e6f0}.sv-stop.back .ul-face img{filter:sepia(1) hue-rotate(145deg) saturate(1.6)}.sv-stop.back.off{opacity:.45}
+.sv-stop.next .sv-tag{color:#ffcf5a}.sv-stop.next .ul-face img{filter:drop-shadow(0 0 14px #ffd060)}.sv-stop.next.boss .sv-tag{color:#ff7a5a}
+.sv-stop.here .sv-tag{color:#fff}.sv-stop.here .ul-face{outline:3px solid #fff;outline-offset:3px}.sv-stop.here .sv-hp{height:18px;margin:12px 12px 0}
+.sv-way{flex:1;height:104px;margin-top:28px;display:flex;align-items:center}.sv-way svg{width:100%;height:30px;display:block}.sv-way.off{opacity:.35}
+.sv-bag{width:850px;flex:none;display:flex;gap:16px;margin-bottom:16px}.sv-bag>div{flex:1;min-width:0;height:76px;box-sizing:border-box;padding:0 16px;display:flex;align-items:center;justify-content:center;gap:10px;font-size:32px;white-space:nowrap;text-shadow:0 2px 0 #000}.sv-bag svg{display:block;flex:none}
+.sv-bag .sv-time{border:2px solid #79e6f0;border-radius:10px;background:linear-gradient(180deg,#0b3344f5,#03090ff5);color:#e8fdff}
+.sv-bag .sv-rift{border:2px solid #b07cff;border-radius:10px;background:linear-gradient(90deg,#2a0b4df5,#5a1d9cf5);box-shadow:0 0 14px #8e4dffaa;color:#e9d8ff}.sv-bag .sv-rift small{font-size:21px;letter-spacing:2px}.sv-bag .sv-rift img{width:52px;height:52px;display:block;filter:drop-shadow(0 0 6px #ff2a10)}.sv-bag .sv-rift.lost svg{filter:grayscale(1) brightness(.6)}
+.mi .tc-row{display:flex;align-items:center;gap:16px}.mi .tc-row .tc-box{width:22px;height:22px;flex:none;border:2px solid currentColor;display:grid;place-items:center;font-size:20px;line-height:1}.mi .tc-row .tc-ico{width:44px;display:grid;place-items:center}.mi .tc-row .tc-odds{margin-left:auto;font-size:.82em}
 .ul-side{width:420px;display:flex;flex-direction:column}
 .ul-side .menu{position:static;transform:none;margin-top:24px}
 .ul-results{flex:1;display:flex;gap:40px;align-items:flex-start}
@@ -96,13 +131,12 @@ const clock = (s) => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
 // KINativeTest.stepShadowSiphon). Time-stream stability falls with every rung (RIFT_CELLS).
 const RIFT_CELLS = 10;
 const REGULAR_STORY = [
-  'A rift splits the sky. Across every timeline, warriors are torn from their own wars and thrown into yours.',
+  'A rift splits the sky. Across every timeline, warriors are torn from their own worlds and thrown into yours.',
   'The walls between the timelines are thinning. Someone on the other side is pulling them apart on purpose.',
   'Fighters who should never meet trade blows: two histories bleed into one, and the time stream shudders.',
-  'Each fighter pulled through the rift is a crack in time. Something is feeding on the fracture.',
+  'Each fighter pulled through the rift is a crack in time. The rift widens and feels more malevolent as you get closer to the source.',
   'Whispers from beyond the rift: a third timeline, where Gargos broke Eyedol and chained him to his will.',
-  'The Gargos of the third timeline is opening the rifts to hunt down his other self. There can be only one true Shadow Lord.',
-  'The rifts are widening. Somewhere ahead, two of you are about to exist in the same moment.',
+  "The Gargos of the third timeline is opening the rifts to hunt down his other self. Even Ultratech's forces appear to be making an effort to stop him.",
 ];
 // The Christmas timeline (Santa Jago, Santa Orchid): pulled into a world with no holiday spirit, and taking it personally.
 const SANTA_STORY = [
@@ -112,7 +146,6 @@ const SANTA_STORY = [
   'Every fighter pulled through the rift is a crack in time. Every one of them also forgot to hang a stocking. Unforgivable.',
   'Whispers from beyond the rift: a third timeline, where Gargos chained Eyedol. Neither of them has ever sent a holiday card.',
   'The third-timeline Gargos hunts his other self so there can be only one true Shadow Lord. Fine. There can also be only one true Santa.',
-  'The rifts are widening. Ahead waits a version of you from a timeline that never had Christmas. Brace yourself: no hat.',
 ];
 // The rivals who are not another version of you (each pair: the KI1 fighter and the KI2 fighter who took their place on
 // the roster). Keyed by the player's identity; the rival's name is the opponent's.
@@ -125,23 +158,34 @@ const PAIR_STORY = {
   maya: 'Riptor steps out of the rift: the beast whose place you took when history was rewritten. Only one of you was meant to be, and the paradox has made it a shadow. Its hits siphon your life and power.',
 };
 const PAIR_FORESHADOW = 'The rifts are widening. You have no other self out there, but somewhere ahead waits the one who took your place in another history.';
+const SELF_FORESHADOW = 'The rifts are widening. Somewhere ahead, two of you are about to exist in the same moment.';
+const SANTA_FORESHADOW = 'The rifts are widening. Ahead waits a version of you from a timeline that never had Christmas. Brace yourself: no hat.';
 function story(run) {
   const r = run.current, me = run.player.char, them = charOf(r.id), key = L.identity(me.id);
-  if (L.SANTA_RIVALS[me.id]) {
-    if (r.kind === 'rival') return 'The ' + them.name + ' of this timeline steps out of the rift: no hat, no beard, not one jingle bell. The paradox has corrupted this Grinch into a shadow, and its hits siphon your life, your power and your holiday cheer.';
+  const santa = L.SANTA_RIVALS[me.id], next = run.rungs[run.rung + 1];
+  const lines = santa ? SANTA_STORY : REGULAR_STORY;
+  if (next?.kind === 'rival' || next?.kind === 'mirror') {
+    if (santa) return SANTA_FORESHADOW;
+    return L.identity(next.id) === key ? SELF_FORESHADOW : PAIR_FORESHADOW;
+  }
+  if (r.kind === 'sub-boss') {
+    if (r.id === 'ki1_spinal') return lines[4];
+    if (r.id === 'ki2_fulgore') return lines[5];
+  }
+  if (santa) {
+    if (r.kind === 'rival') return 'The ' + them.name.toUpperCase() + ' of this timeline steps out of the rift: no hat, no beard, not one jingle bell. The paradox has corrupted this Grinch into a shadow, and its hits siphon your life, your power and your holiday cheer.';
     if (r.id === 'ki1_eyedol') return 'Eyedol, the enslaved Shadow Lord. Two heads, and neither one has ever worn a Santa hat. He serves the third-timeline Gargos now. Coal for both of them.';
     if (r.id === 'ki2_gargos') return 'The third-timeline Gargos, master of the rift and the biggest Scrooge in any timeline. Stop him before every time stream collapses into one long, cold, giftless winter.';
-    return SANTA_STORY[Math.min(r.rung, SANTA_STORY.length - 1)];
+    return lines[Math.min(r.rung, lines.length - 1)];
   }
   if (r.kind === 'rival' && PAIR_STORY[key]) return PAIR_STORY[key];
-  if (r.kind === 'regular' && r.rung === 6 && PAIR_STORY[key]) return PAIR_FORESHADOW;
-  if (r.kind === 'rival' || r.kind === 'mirror') return (r.kind === 'mirror' ? 'Your own reflection' : them.name + ' of the other timeline') +
+  if (r.kind === 'rival' || r.kind === 'mirror') return (r.kind === 'mirror' ? 'Your own reflection' : them.name.toUpperCase() + ' of the other timeline') +
     ' steps out of the rift. Two versions of one soul cannot share the time stream: the paradox has corrupted it into a shadow of itself. Its hits siphon your life and power.';
   if (r.id === 'ki1_eyedol') return me.id === 'ki2_gargos' ? 'You are the other self he hunts. The third-timeline Gargos sends his chained Eyedol to end you. Break the slave, then the master.'
     : 'Eyedol, the conquered Shadow Lord, enslaved by the third-timeline Gargos. The two Shadow Lords stand together to crush the other timelines.';
   if (r.id === 'ki2_gargos') return me.id === 'ki1_eyedol' ? 'The Gargos who chained your other self. Your rival in this timeline, master of the next: tear his hold from the rift.'
     : 'The third-timeline Gargos, master of the rift. Defeat him before every time stream collapses into his alone. There can be only one true Shadow Lord.';
-  return REGULAR_STORY[Math.min(r.rung, REGULAR_STORY.length - 1)];
+  return lines[Math.min(r.rung, lines.length - 1)];
 }
 // cells of time-stream stability left before this fight (full before the first, near collapse at the final boss)
 const stability = (run) => Math.max(1, RIFT_CELLS - run.rung);
@@ -221,7 +265,7 @@ class LadderScreen {
   }
   header(title) {
     const r = this.run, ch = r.player.char;
-    return '<h1>' + esc(title) + '</h1><div class="ul-sub">' + esc(ch.name) + ' · KI' + ch.game + ' · ' + L.LEVELS[r.difficulty] + ' · ' + purse(r) + ' · Losses ' + r.losses + '</div>';
+    return '<h1>' + esc(title) + '</h1><div class="ul-sub">' + esc(ch.name.toUpperCase()) + ' · ' + esc(KIRoster.gameTag(ch)) + ' · ' + L.LEVELS[r.difficulty] + ' · ' + purse(r) + ' · Losses ' + r.losses + '</div>';
   }
   // The classic between-fight sequence (both arcades): your fighter on the left, the column of framed opponent
   // portraits scrolling up beside them and stopping on the next opponent, who then slides in from the right and is
@@ -230,17 +274,17 @@ class LadderScreen {
   tower() {
     if (this.run.survival) return this.survivalTower();
     const r = this.run, me = r.player.char, next = r.current, opp = charOf(next.id), n = r.rungs.length;
-    const kind = next.kind === 'boss' ? 'SHADOW LORD' : next.kind === 'rival' ? 'CORRUPTED SHADOW' : next.kind === 'mirror' ? 'CORRUPTED SHADOW' : '';
+    const kind = next.kind === 'boss' ? 'SHADOW LORD' : next.kind === 'rival' ? 'CORRUPTED SHADOW' : next.kind === 'mirror' ? 'CORRUPTED SHADOW' : next.kind === 'sub-boss' ? 'SUB-BOSS' : '';
     const cells = r.collapse ? Math.ceil(r.gauge / 10) : stability(r), low = r.collapse ? r.gauge >= 70 : cells <= 3;
     const faces = r.rungs.map((g, i) => '<div class="ul-face' + (i < r.rung ? ' done' : '') + (i === r.rung ? ' next' : '') + (g.kind === 'boss' ? ' boss' : '') +
       '" style="top:' + ((n - 1 - i) * PITCH) + 'px" data-rung="' + i + '"><img alt="" src="' + esc(charOf(g.id).portraitUrl) + '"></div>').join('');
-    const fighter = (cls, ch, line) => '<div class="ul-fighter ' + cls + '"><div class="ul-pose"></div><div class="ul-name">' + esc(ch.name) + '</div><small>' + esc(line) + '</small></div>';
+    const fighter = (cls, ch, line) => '<div class="ul-fighter ' + cls + '"><div class="ul-pose"></div><div class="ul-name">' + esc(ch.name.toUpperCase()) + '</div><small>' + esc(line) + '</small></div>';
     this.root.dataset.view = 'tower'; this.root.dataset.game = me.game; this.root.classList.toggle('unstable', low); this.root.classList.remove('survival');
     music(this.app);
     this.root.innerHTML = '<div class="ul-bg"></div><div class="ul-title">' + (r.collapse ? 'RIFT COLLAPSE' : 'ULTIMATE LADDER') + '</div>' +
       fighter('ul-me', me, 'Killer Instinct' + (me.game === 2 ? ' 2' : '')) +
       '<div class="ul-slot"></div><div class="ul-column">' + faces + '</div>' +
-      fighter('ul-opp', opp, 'KI' + opp.game + ' · ' + stageName(next.stageId) + ' · ' + L.LEVELS[r.difficulty > L.EXTREME ? r.difficulty : next.difficulty]) +   // Extreme+ and up: the run's level (the CPU itself is at Extreme)
+      fighter('ul-opp', opp, KIRoster.gameTag(opp) + ' · ' + stageName(next.stageId) + ' · ' + L.LEVELS[r.difficulty > L.EXTREME ? r.difficulty : next.difficulty]) +   // Extreme+ and up: the run's level (the CPU itself is at Extreme)
       '<div class="ul-info"><b>FIGHT ' + (r.rung + 1) + ' OF ' + n + '</b>' + (kind ? '<span class="ul-kind">' + kind + '</span>' : '') + '</div>' +
       '<div class="ul-foot">' + FOOT(r) + '</div>' +
       '<div class="ul-rift' + (low ? ' low' : '') + '">' + (r.collapse ? 'RIFT INSTABILITY · ' + Math.floor(r.gauge) + '% · ' + clock(Math.round(r.fightSeconds)) : 'TIME STREAM · ' + (cells === RIFT_CELLS ? 'STABLE' : low ? 'COLLAPSING' : 'FRACTURED')) + '<div class="bar">' + Array.from({ length: RIFT_CELLS }, (_, i) => '<i' + (i < cells ? ' class="on"' : '') + '></i>').join('') + '</div></div>' +
@@ -264,17 +308,18 @@ class LadderScreen {
     const best = this.app.arcadeProfile?.ultimate?.().survivalBest?.[me.id] || 0, risk = r.rift?.atRisk || 0;
     const faces = row.map((g, i) => '<div class="ul-face' + (i < at ? ' done' : '') + (i === at ? ' next' : '') + (g.kind === 'boss' ? ' boss' : '') +
       '" style="left:' + (i * SV_PITCH) + 'px"><img alt="" src="' + esc(charOf(g.id).portraitUrl) + '"></div>').join('');
-    const fighter = (cls, ch, line) => '<div class="ul-fighter ' + cls + '"><div class="ul-pose"></div><div class="ul-name">' + esc(ch.name) + '</div><small>' + esc(line) + '</small></div>';
+    const fighter = (cls, ch, line) => '<div class="ul-fighter ' + cls + '"><div class="ul-pose"></div><div class="ul-name">' + esc(ch.name.toUpperCase()) + '</div><small>' + esc(line) + '</small></div>';
     this.root.dataset.view = 'tower'; this.root.dataset.game = me.game; this.root.classList.add('survival'); this.root.classList.toggle('unstable', boss);
     music(this.app);
-    this.root.innerHTML = '<div class="ul-bg"></div><div class="ul-title">SURVIVAL</div>' +
+    this.root.innerHTML = '<div class="ul-bg"></div><div class="ul-title">SURVIVAL</div><div class="ul-crystals"></div>' +
       fighter('ul-me', me, 'Killer Instinct' + (me.game === 2 ? ' 2' : '') + (best ? ' · Best ' + best : '')) +
       '<div class="ul-slot"></div><div class="ul-column">' + faces + '</div>' +
-      fighter('ul-opp', opp, 'KI' + opp.game + ' · ' + stageName(next.stageId) + ' · ' + L.LEVELS[next.difficulty]) +
-      '<div class="ul-info"><b>FIGHT ' + (r.wins + 1) + '</b>' + (boss ? '<span class="ul-kind">SHADOW LORD</span>' : '') + '</div>' +
+      fighter('ul-opp', opp, KIRoster.gameTag(opp) + ' · ' + stageName(next.stageId) + ' · ' + L.SURVIVAL_LEVELS[r.level]) +
+      '<div class="ul-info"><b>FIGHT ' + (r.wins + 1) + '</b>' + (boss ? '<span class="ul-kind">BOSS</span>' : '') + '</div>' +
       '<div class="ul-foot"></div>' +
-      '<div class="ul-story"><span>Win streak<b>' + r.wins + '</b></span><span class="' + (boss ? 'boss' : '') + '">' + (boss ? 'Boss fight<b>last of the set</b>' : 'Opponents left<b>' + left + '</b>') + '</span>' +
+      '<div class="ul-story"><span>Win streak<b>' + (r.wins-r.startWins) + '</b></span><span class="' + (boss ? 'boss' : '') + '">' + (boss ? 'Boss fight<b>last of the set</b>' : 'Opponents left<b>' + left + '</b>') + '</span>' +
       (risk ? '<span>Rift Shards at risk<b>' + risk + '</b></span>' : '') + '<div class="ul-press">Press ' + KIInput.prompt('a', 'hint') + ' to fight</div></div>';
+    this.paintCrystals();
     const q = (c) => this.root.querySelector(c);
     this.el = { me: q('.ul-me'), opp: q('.ul-opp'), column: q('.ul-column'), slot: q('.ul-slot'), next: q('.ul-face.next'), info: q('.ul-info'), foot: q('.ul-foot'), story: q('.ul-story') };
     // the row slides one place left from where the last VS screen left it (the first fight: in from the right)
@@ -282,6 +327,14 @@ class LadderScreen {
     this.anim = { x: true, t: 0, from, to, scroll, stop: 12 + scroll, oppIn: 12 + scroll + 24, done: 12 + scroll + 46, go: 12 + scroll + 46 + 120 };
     this.hold = false; this.prev = 0xFFFF; this.render();
     this.waiting = 60; Promise.all([...this.root.querySelectorAll('img')].map((img) => img.decode().catch(() => {}))).then(() => { this.waiting = 0; });
+  }
+  // Survival: the Time Crystals and fragments held, along the top
+  paintCrystals() {
+    const r = this.run, C = KITimeCrystal, el = this.root.querySelector('.ul-crystals'); if (!el) return;
+    el.setAttribute('role', 'img'); el.setAttribute('aria-label', inventory(r));
+    el.innerHTML = '<span class="tc-held">' + C.crystalSvg(66) + '×' + r.crystals + '</span><span class="tc-pieces">' +
+      L.FRAGMENTS.map((_, i) => C.fragmentSvg(i, 48, !r.pieces.includes(i))).join('') + '</span>' +
+      (r.crystals || r.fragments ? '<span class="ul-tc-hint">' + KIInput.prompt('start', 'hint') + ' Use</span>' : '');
   }
   render() {
     const a = this.anim, t = a.t, e = this.el, clamp = (x) => Math.max(0, Math.min(1, x)), out = (x) => 1 - Math.pow(1 - clamp(x), 3);
@@ -301,8 +354,10 @@ class LadderScreen {
     const sv = this.run.survival;
     this.menu = new KIMenu(this.root, sv ? 'SURVIVAL' : 'LADDER', [
       { label: 'Fight · ' + next.name, act: () => fight(this.app) },
+      ...(sv ? timeItems(this.app, this.run, (title, items, back, opts) => { this.menu?.close(); this.menu = new KIMenu(this.root, title.toUpperCase(), items, { onCancel: back, ...opts }); },
+        () => { this.closeMenu(); this.openMenu(); }, (result) => { this.closeMenu(); if (result === 'rewound') show(this.app); else this.paintCrystals(); }) : []),
       { label: sv ? 'Quit Survival' : 'Quit Ladder', act: () => this.confirmQuit() },
-    ], { onCancel: () => this.closeMenu(), subtitle: sv ? 'The fight waits for you now. Wins so far: ' + this.run.wins + '.' : 'The fight waits for you now. Losses so far: ' + this.run.losses + '.' });
+    ], { onCancel: () => this.closeMenu(), subtitle: sv ? 'Wins so far: ' + this.run.wins + ' · Health ' + percent(this.run.healthLeft) : 'The fight waits for you now. Losses so far: ' + this.run.losses + '.' });
   }
   closeMenu() { this.menu?.close(); this.menu = null; this.prev = 0xFFFF; }
   confirmQuit() {
@@ -379,22 +434,29 @@ class LadderScreen {
   releaseTextures() { this.disposed = true; this.menu?.close(); this.menu = null; this.models?.forEach((m) => m?.release()); this.models = null; freeArt(this.gl, this.art); this.art = null; }
 }
 
-// The ladder screens' own theme (audio/MX_Ladder.ogg); keeps playing across tower / menu / results, stops when a
+// The ladder screens' own theme (audio/MX_Ladder.ogg; Rift Collapse: audio/MX_RiftCollapse.ogg); keeps playing across tower / menu / results, stops when a
 // fight starts (KINativeTest stops all music) or the player leaves. Silent if the file is missing.
-function music(app) { if (!app.customPlaying?.('UltimateLadder')) app.playCustom?.('UltimateLadder', null, { fade: 0.5 }); }
+const themeOf = (app) => app.ladderRun?.collapse ? 'RiftCollapse' : 'UltimateLadder';
+function music(app) { const name = themeOf(app); if (!app.customPlaying?.(name)) app.playCustom?.(name, null, { fade: 0.5 }); }
 // Rival challenge banner over the post-match menu: its own glowing panel above the Victory / Ladder Cleared box, with
 // the unlock fanfare (audio/MX_Award.ogg) once per match result.
 function challenge(screen) {
-  const c = screen.rivalChallenge, box = screen.menu?.el; if (!c || !box) return; style();
+  const c = screen.rivalChallenge; if (!c) return;
+  rewardPanel(screen, c, 'CHALLENGE COMPLETED', 'Beat your rival with a finisher',
+    c.fresh ? 'Unlocked <b>' + esc(c.name) + '</b> shadow skin!' : esc(c.name) + ' shadow skin already unlocked');
+}
+function rewardPanel(screen, reward, HEAD, subtitle, body) {
+  const box = screen.menu?.el; if (!box) return; style();
   box.classList.add('ul-has-challenge');
-  const el = document.createElement('div'); el.className = 'ul-challenge' + (c.fresh ? '' : ' old');
-  const HEAD = 'CHALLENGE COMPLETED', STEP = 0.07, LIGHTS = 0.45, first = !c.played;   // s per letter; chase starts after the pop-in
+  const el = document.createElement('div'); el.className = 'ul-challenge' + (reward.fresh ? '' : ' old');
+  const STEP = 0.07, LIGHTS = 0.45, first = !reward.played;   // s per letter; chase starts after the pop-in
   const letters = [...HEAD].map((ch, i) => '<span style="--d:' + (LIGHTS + i * STEP).toFixed(2) + 's">' + esc(ch) + '</span>').join('');
   el.style.setProperty('--step', STEP + 's'); el.style.setProperty('--t', (LIGHTS + HEAD.length * STEP + 0.1).toFixed(2) + 's');
-  el.innerHTML = '<div class="ul-ch-head' + (first ? ' seq' : '') + '">' + (first ? letters : HEAD) + '</div><div class="ul-ch-sub">Beat your rival with a finisher</div><div class="ul-ch-body">' +
-    (c.fresh ? 'Unlocked <b>' + esc(c.name) + '</b> shadow skin!' : esc(c.name) + ' shadow skin already unlocked') + '</div>';
+  el.innerHTML = '<div class="ul-ch-head' + (first ? ' seq' : '') + '">' + (first ? letters : esc(HEAD)) + '</div>' +
+    (subtitle ? '<div class="ul-ch-sub">' + esc(subtitle) + '</div>' : '') + '<div class="ul-ch-body">' + body + '</div>';
   box.insertBefore(el, box.firstChild);
-  if (first) { c.played = true; screen.app.playEffect?.('Unlock'); confetti(screen.root, [0, (LIGHTS + HEAD.length * STEP + 0.1) * 1000]); }
+  if (first) { reward.played = true; screen.app.playEffect?.('Unlock'); confetti(screen.root, [0, (LIGHTS + HEAD.length * STEP + 0.1) * 1000]); }
+  return el;
 }
 // Ultratech Labs White keycard (Ultimate Ladder clear as Fulgore, newly earned): its panel under the challenge banner
 // (js/ui/keycard-award.js), sound once; after the rival fanfare when both play.
@@ -433,11 +495,12 @@ function show(app, view) { leave(app); app.screen = new LadderScreen(app, app.la
 // Character select finished (single player): a fresh run with the ladder menu's settings (PLAY > ARCADE LADDERS >
 // ULTIMATE LADDER: difficulty, free play or the $5 Challenge; KIArcadeProfile ultimate()).
 function start(app, pick) {
+  app.selectMusicEnd?.();   // the select theme gives way to the ladder's
   const p = pick[0], u0 = app.arcadeProfile.ultimate();
   // a saved level above Extreme that is no longer open (Developer unlocks switched off) plays at Extreme
   const u = app.metaProfile?.ultimateLevelOpen(u0.difficulty) === false ? { ...u0, difficulty: Math.min(L.EXTREME, u0.difficulty) } : u0;
-  if (u.survival) { app.ladderRun = new L.Survival({ char: p.char, color: p.color, finish: p.finish || null, skin: p.skin || null, recolor: p.recolor || null, empowered: !!p.empowered }, { difficulty: u.difficulty }); return show(app); }
-  app.ladderRun = new (u.collapse ? L.Collapse : L.Run)({ char: p.char, color: p.color, finish: p.finish || null, skin: p.skin || null, recolor: p.recolor || null, empowered: !!p.empowered }, { difficulty: u.difficulty, freeplay: u.freeplay, cash: KIArcadeProfile.CASH });
+  if (app.ultimateLadderMode==='survival') { app.ladderRun = new L.Survival({ char: p.char, color: p.color, finish: p.finish || null, skin: p.skin || null, recolor: p.recolor || null, empowered: !!p.empowered }, { difficulty:u.survivalStart,unlocked:u.survivalUnlocked }); return show(app); }
+  app.ladderRun = new (app.ultimateLadderMode==='collapse' ? L.Collapse : L.Run)({ char: p.char, color: p.color, finish: p.finish || null, skin: p.skin || null, recolor: p.recolor || null, empowered: !!p.empowered }, { difficulty: u.difficulty, freeplay: u.freeplay, cash: KIArcadeProfile.CASH });
   app.ladderRun.finisherRule = !!u.finisherRule;   // Challenge: Ultra or Ultimate Only
   return show(app);
 }
@@ -455,7 +518,7 @@ function fight(app, { hidden = false } = {}) {
   screen.ready.then(() => {
     if (app.loadingMusicOwner === screen) app.loadingMusicOwner = null;
     if (app.screen !== screen) return;
-    if (app.customPlaying?.('UltimateLadder')) app.stopCustom();
+    if (app.customPlaying?.(themeOf(app))) app.stopCustom();
     if (!screen.loadError) { screen.playMatch(); if (run.survival) carryHealth(screen, run); }
   });
   return screen;
@@ -517,29 +580,120 @@ function hiddenOver(screen) {
   const app = screen.app, run = app.ladderRun, won = screen.world.match.winner === 0; screen.world.match.paused = true;
   if (screen.ladderOutcome === undefined) { screen.ladderOutcome = run.result(0, Date.now(), { finished: false }); if (won) app.metaProfile.unlock('secret:devHint'); }
   const next = [{ label: 'Next Opponent', act: () => show(app) }];
-  if (won) screen.showMenu('Hidden Spinal Defeated', next, null, { cls: 'nt-match-options', subtitle: DEV_HINT });
+  if (won) {
+    screen.showMenu('Hidden Spinal Defeated', next, null, { cls: 'nt-match-options' });
+    const reward = screen.spinalCodeReward ||= { fresh: true };
+    const panel = rewardPanel(screen, reward, 'DEVELOPER TRIAL', '', '');
+    if (panel) KIMenu.promptCopy(panel.querySelector('.ul-ch-body'), DEV_HINT);
+  }
   else screen.showMenu('Spinal Prevails', next, null, { cls: 'nt-match-options', subtitle: 'The shadow sinks back into the dark, and the way past your rival lies open. Fight ' + run.rung + ' of ' + run.rungs.length + ' cleared.' });
 }
 // KINativeTest.matchOptions in a ladder match: count the result once per match, then offer the next step.
 // Survival: the player's bar and health from the last fight (none before the first)
-function carryHealth(screen, run) { const a = screen.actors?.[0]; if (!a) return; run.full = Math.max(run.full || 0, a.read(0x54, 2)); if (run.health) { a.write(0x8F, 1, run.health.bar); a.write(0x54, 2, run.health.hp); } }
+function carryHealth(screen, run) { const a = screen.actors?.[0]; if (!a) return; run.beginFight(run.health||{bar:a.read(0x8F),hp:a.read(0x54,2)}); if (run.health) { a.write(0x8F, 1, run.health.bar); a.write(0x54, 2, run.health.hp); } }
+const percent = (n) => Math.round(n * 100) + '%';
+const inventory = (run) => run.crystals + (run.crystals === 1 ? ' Time Crystal' : ' Time Crystals') + ' · ' + run.fragments + ' of 5 fragments';
+// The rows that spend Survival's Time Crystals and fragments, before and after a match. open(title, items, back, opts)
+// shows a menu in their place, back() returns to the first one, done(result) follows a use.
+function timeItems(app, run, open, back, done) {
+  const use = (result, spent, from) => { app.playEffect?.('Unlock'); done(result); timeNote(app, run, result, spent, from); };
+  const items = [];
+  if (run.crystals) items.push({ label: 'Use Time Crystal · +1 Health Bar', act: () => { const from = run.healthLeft; if (run.useCrystal()) use('healed', null, from); else timeNote(app, run, 'full'); } });
+  if (run.fragments) items.push({ label: 'Use Fragments', act: () => {
+    const chosen = new Set(), list = () => [...chosen].sort();
+    const odds = (o) => 'Health ' + percent(1 - o.rewind) + ' · Back a match ' + percent(o.rewind);
+    const rows = [...run.pieces].sort().map((i) => ({ html: true, act: () => { if (!chosen.delete(i)) chosen.add(i); },
+      label: () => '<span class="tc-row"><span class="tc-box">' + (chosen.has(i) ? '✓' : '') + '</span><span class="tc-ico">' + KITimeCrystal.fragmentSvg(i, 40) + '</span><span>' + L.FRAGMENTS[i].name + '</span><span class="tc-odds">' + odds(run.fragmentOdds([i])) + '</span></span>' }));
+    open('Use Fragments', [...rows,
+      { label: () => { const o = run.fragmentOdds(list()); return chosen.size ? 'Spend ' + chosen.size + ' · ' + odds(o) : 'Choose pieces to spend'; }, act: () => {
+        const spent = list(), from = run.healthLeft, result = run.useFragments(spent);
+        if (result) use(result, spent, from); else timeNote(app, run, 'none');
+      } },
+      { label: 'Back', act: back }], back, { cls: 'nt-match-options', subtitle: 'Every piece you add makes health likelier and heals more' });
+  } });
+  return items;
+}
+// a fragment earned by this win: it slots into its place in the crystal, and the fifth makes it whole. Once per match.
+// It plays whatever the system's motion setting (as the VS stickers do); Reduce Flashing drops the bright flash.
+// What a use did, in the fragment pop-up's box: the pieces spent, then the health bar filling or who you went back to.
+// Over a post-match menu it heads the column; anywhere else it floats near the top of the screen and fades.
+// spent: FRAGMENTS indexes, [] for the free roll, null for a crystal. result 'full' / 'none': nothing was spent.
+function timeNote(app, run, result, spent = null, from = 1) {
+  const screen = app.screen; if (!screen?.root) return; style();
+  screen.root.querySelectorAll('.tc-note').forEach((n) => n.remove());
+  const refused = result === 'full' || result === 'none', box = !refused && screen.menu?.el?.classList.contains('sv-over') ? screen.menu.el : null, C = KITimeCrystal;
+  const head = { rewound: 'TIME REVERSED', restored: 'FULLY RESTORED', healed: 'HEALTH RESTORED', full: 'HEALTH ALREADY FULL', none: 'CHOOSE A FRAGMENT' }[result];
+  const icons = result === 'none' ? L.FRAGMENTS.map((_, i) => C.fragmentSvg(i, 56, !run.pieces.includes(i))).join('') : spent?.length ? spent.map((i) => C.fragmentSvg(i, spent.length > 2 ? 64 : 100)).join('') : C.crystalSvg(120);
+  const el = document.createElement('div'); el.className = 'tc-pop tc-note' + (box ? '' : ' float'); el.setAttribute('role', 'status');
+  const back = result === 'rewound' ? charOf(run.current.id) : null;
+  el.innerHTML = '<div class="tc-icons">' + icons + '</div><div class="tc-body"><div class="tc-head">' + head + '</div>' +
+    (back ? '<div class="tc-line">Fight ' + (run.wins + 1) + ' · ' + esc(back.name.toUpperCase()) + '</div>' : result === 'none' ? '' : healthBar(run.healthLeft, from)) + '</div>' + (back ? face(back) : '');
+  if (box) box.insertBefore(el, box.firstChild); else { screen.root.appendChild(el); setTimeout(() => el.remove(), 3900); }
+}
+const face = (ch) => '<div class="ul-face"><img alt="" src="' + esc(ch.portraitUrl) + '"></div>';
+// both life bars as one gauge, split in the middle; from: where the fill starts
+const healthBar = (left, from = left) => '<div class="sv-hp" role="img" aria-label="Health ' + percent(left) + '"><i style="width:' + percent(left) + ';--from:' + percent(from) + '"></i></div>';
+// Survival's post-match picture, above the menu: who time travel would take you back to, you, and who is next; then what
+// you hold and the Rift Shards at stake (with the boss who banks them)
+function survivalPath(screen, run, { bag = true } = {}) {
+  const box = screen.menu?.el; if (!box) return; style(); box.classList.add('ul-has-challenge', 'sv-over');
+  const lost = screen.ladderOutcome === 'over', prev = run.canRewind ? charOf(run.attempts.get(run.wins - 1).opponent.id) : null, next = charOf(run.current.id), boss = run.current.kind === 'boss';
+  const canGoBack = run.fragments > 0 || run.canRoll(), name = (ch) => '<div class="sv-name">' + esc(ch.name.toUpperCase()) + '</div>';
+  const stop = (cls, tag, ch, foot) => '<div class="sv-stop ' + cls + '"><div class="sv-tag">' + tag + '</div>' + face(ch) + foot + '</div>';
+  const way = (back) => '<div class="sv-way' + (back && !canGoBack ? ' off' : '') + '"><svg viewBox="0 0 120 30" aria-hidden="true"' + (back ? '' : ' style="transform:scaleX(-1)"') + '><path d="M20 15H118" stroke="' + (back ? '#79e6f0' : '#ffcf5a') + '" stroke-width="5" fill="none"' + (back ? ' stroke-dasharray="12 8"' : '') + '/><path d="M2 15L24 3V27Z" fill="' + (back ? '#79e6f0' : '#ffcf5a') + '"/></svg></div>';
+  let html = '';
+  if (!lost || canGoBack || run.crystals) html += '<div class="sv-path">' + (prev ? stop('back' + (canGoBack ? '' : ' off'), 'TIME TRAVEL', prev, name(prev)) + way(true) : '') +
+    stop('here', 'YOU ARE HERE', run.player.char, healthBar(run.healthLeft)) + way(false) +
+    stop('next' + (boss ? ' boss' : ''), lost ? 'FIGHT AGAIN' : boss ? 'NEXT · BOSS' : 'NEXT', next, name(next)) + '</div>';
+  if (bag) {
+    const C = KITimeCrystal, K = globalThis.KIRift, risk = run.rift?.atRisk || 0, n = lost ? run.riftLost || 0 : run.riftBanked || risk, end = [run.current, ...run.ahead].find((g) => g.kind === 'boss');
+    const look = n >= 100 ? 9 : n >= 40 ? 6 : n >= 15 ? 3 : 1;   // as the ladder's badge (js/netplay/rift.js tier)
+    html += '<div class="sv-bag"><div class="sv-time" role="img" aria-label="' + inventory(run) + '">' + C.crystalSvg(58) + '×' + run.crystals + '<span style="width:10px"></span>' + L.FRAGMENTS.map((_, i) => C.fragmentSvg(i, 42, !run.pieces.includes(i))).join('') + '</div>' +
+      (n && K?.shardSvg ? '<div class="sv-rift' + (lost ? ' lost' : '') + '">' + K.shardSvg(look, 54) + '<b>' + n + '</b><small>' + (lost ? 'LOST' : run.riftBanked ? 'BANKED' : 'AT RISK') + '</small>' +
+        (!lost && !run.riftBanked && end ? '<span aria-hidden="true">→</span><img alt="Banked by beating ' + esc(charOf(end.id).name) + '" src="' + esc(charOf(end.id).portraitUrl) + '">' : '') + '</div>' : '') + '</div>';
+  }
+  const at = document.createElement('div'); at.innerHTML = html; box.prepend(...at.childNodes);
+}
+function fragmentPop(screen, run) {
+  const award = run.award, box = screen.menu?.el; if (!award || !box) return; run.award = null; style();
+  const C = KITimeCrystal, f = L.FRAGMENTS[award.piece], held = award.crystal ? [0, 1, 2, 3, 4] : run.pieces, el = document.createElement('div');
+  el.className = 'tc-pop' + (award.crystal ? ' whole' : '') + (screen.app.reduceFlashing ? ' steady' : ''); el.setAttribute('role', 'status');
+  const art = (svg, cls) => svg.replace('<svg ', '<svg class="' + cls + '" ');
+  el.innerHTML = '<div class="tc-art">' + art(C.progressSvg(held, 220, award.piece), 'tc-build') + (award.crystal ? art(C.crystalSvg(220), 'tc-full') : '') + '</div><div>' +
+    '<div class="tc-head">' + (award.crystal ? 'TIME CRYSTAL COMPLETE' : 'TIME CRYSTAL FRAGMENT') + '</div><div class="tc-name">' + f.name + '</div><div class="tc-line">' +
+    (award.crystal ? 'Restores a full bar of health. You hold ' + run.crystals + '.' : run.fragments + ' of 5 pieces') + '</div>' +
+    (award.crystal ? '' : '<div class="tc-line">Alone: ' + percent(f.rewind) + ' back a match, ' + percent(1 - f.rewind) + ' health</div>') + '</div>';
+  box.classList.add('ul-has-challenge'); box.insertBefore(el, box.firstChild);
+  screen.app.playEffect?.('Unlock'); if (award.crystal) confetti(screen.root, [1250]);
+}
 function survivalOver(screen) {
   const app = screen.app, run = app.ladderRun, a = screen.actors[0];
   if (screen.ladderOutcome === undefined) {
     const won = screen.world.match.winner === 0;
-    // health carries over, with a third of a bar back (not past a full bar; a lost first bar stays lost)
-    if (won) { const full = run.full || a.read(0x54, 2); run.health = { bar: a.read(0x8F), hp: Math.min(full, a.read(0x54, 2) + Math.round(full / 3)) }; }
-    screen.ladderOutcome = run.result(won ? 0 : 1);
-    globalThis.KIRift?.ladderResult(run, screen.ladderOutcome);   // Rift Shards: earned, banked at each boss, lost at the end
-    if (screen.ladderOutcome === 'over') { const id = run.player.char.id, u = app.arcadeProfile.ultimate(), best = u.survivalBest[id] || 0; run.best = Math.max(best, run.wins); run.newBest = run.wins > best;
-      if (run.newBest) app.arcadeProfile.setUltimate({ survivalBest: { ...u.survivalBest, [id]: run.wins } }); }
+    const boss=run.current.kind==='boss',level=run.level;
+    run.health={bar:a.read(0x8F),hp:a.read(0x54,2)};
+    screen.ladderOutcome=run.result(won?0:1);
+    if(!won||run.lastNewWin)globalThis.KIRift?.ladderResult(run,screen.ladderOutcome);
+    if(won&&boss&&level<7&&app.arcadeProfile.ultimate().survivalUnlocked<=level){
+      app.arcadeProfile.setUltimate({survivalUnlocked:level+1});
+      app.toast?.(L.SURVIVAL_LEVELS[level+1]+' Survival unlocked');
+    }
+    if (screen.ladderOutcome === 'over') { const id = run.player.char.id, u = app.arcadeProfile.ultimate(), best = u.survivalBest[id] || 0; run.best = Math.max(best, run.highest); run.newBest = run.highest > best;
+      if (run.newBest) app.arcadeProfile.setUltimate({ survivalBest: { ...u.survivalBest, [id]: run.highest } }); }
   }
   screen.world.match.paused = true;
   const quit = { label: 'Quit Survival', act: () => screen.showMenu('Quit Survival?', [{ label: 'No', act: () => survivalOver(screen) }, { label: 'Yes, quit (run is lost)', act: () => app.toMainMenu() }], () => survivalOver(screen), { cls: 'nt-match-options' }) };
-  // Rift Shards (js/netplay/rift.js): this win's, banked at each boss, at risk until the next boss
-  const atRisk = run.rift?.atRisk || 0, shards = run.riftBanked ? ' · ' + run.riftBanked + ' Rift Shards banked' : atRisk ? ' · ' + atRisk + ' Rift Shards at risk (banked at fight ' + (Math.floor(run.wins / 10) + 1) * 10 + ')' : '';
-  if (screen.ladderOutcome === 'won') screen.showMenu('Victory', [{ label: 'Next Opponent', act: () => show(app) }, quit], null, { cls: 'nt-match-options', subtitle: 'Survival · ' + run.wins + (run.wins === 1 ? ' win' : ' wins') + shards + ' · next: ' + run.current.name + ' (' + L.LEVELS[run.current.difficulty] + ')' + (run.current.kind === 'boss' ? ' · BOSS' : '') });
-  else screen.showMenu('Survival Over', [{ label: 'New Run', act: () => app.toUltimateLadder() }, { label: 'Main Menu', act: () => app.toMainMenu() }], null, { cls: 'nt-match-options', subtitle: run.wins + (run.wins === 1 ? ' win' : ' wins') + ' with ' + run.player.char.name + ' · ' + (run.newBest ? 'New best!' : 'Best ' + run.best) + ' · ' + clock(run.seconds) + (run.riftLost ? ' · ' + run.riftLost + ' Rift Shards at risk lost' : '') });
+  const roll=(label,after)=>({label,act:()=>{const from=run.healthLeft,result=run.roll();if(!result)return;after(result);timeNote(app,run,result,[],from);}});
+  // after a win, healing stays on this menu; going back, or any use after a loss, returns to the VS screen
+  const time=timeItems(app,run,(title,items,back,opts)=>{screen.showMenu(title,items,back,{...opts,pauseSide:undefined});survivalPath(screen,run,{bag:false});},()=>survivalOver(screen),result=>result==='rewound'||screen.ladderOutcome==='over'?show(app):survivalOver(screen));
+  if (screen.ladderOutcome === 'won') screen.showMenu('Victory',[
+    {label:'Next Opponent',act:()=>show(app)},
+    ...time,
+    quit
+  ],null,{cls:'nt-match-options'});
+  else screen.showMenu('Survival Over', [...(run.canRoll()?[roll('Free Time Roll',()=>show(app))]:[]), ...time, { label: 'New Run', act: () => app.toUltimateLadder() }, { label: 'Main Menu', act: () => app.toMainMenu() }], null, { cls: 'nt-match-options', subtitle: run.wins + (run.wins === 1 ? ' win' : ' wins') + ' with ' + run.player.char.name.toUpperCase() + ' · ' + (run.newBest ? 'New best!' : 'Best ' + run.best) + ' · ' + clock(run.seconds) });
+  survivalPath(screen,run);
+  if(screen.ladderOutcome==='won')fragmentPop(screen,run);
 }
 // Cinematics between fights: each [game, spec] in turn through the arcade ending player (KIEnding, Start skips one),
 // then then(). A boss's death plays when you beat them: Eyedol's Colosseum version (KI1 list B, 8803DBB0; Classic
@@ -641,19 +795,21 @@ function matchOver(screen) {
     if (screen.ladderOutcome === 'lost' && !run.pay()) screen.ladderOutcome = 'over';
     globalThis.KIRift?.ladderResult(run, screen.ladderOutcome);   // the Rift Shard streak
     // finishing off the rival unlocks the rival's Shadow skin now, whether or not the run is cleared
-    if (rival && run.rivalSkin()) { const id = run.rivalSkin(), name = charOf(run.rivalFinished).name; run.rivalFresh = !app.metaProfile.has(id); app.metaProfile.unlock(id); screen.rivalChallenge = { name, fresh: run.rivalFresh }; }
-    if (screen.ladderOutcome === 'cleared') run.fresh = app.metaProfile.completeUltimateLadder(run.player.char, { difficulty: run.difficulty, losses: run.losses, rival: run.rivalFinished, freeplay: run.freeplay });
+    if (rival && run.rivalSkin()) { const id = run.rivalSkin(), name = charOf(run.rivalFinished).name.toUpperCase(); run.rivalFresh = !app.metaProfile.has(id); app.metaProfile.unlock(id); screen.rivalChallenge = { name, fresh: run.rivalFresh }; }
+    if (screen.ladderOutcome === 'cleared') {
+      if(!run.collapse&&!app.metaProfile.riftRoyaleOpen())app.metaProfile.unlock('riftRoyale');
+      run.fresh = app.metaProfile.completeUltimateLadder(run.player.char, { difficulty: run.difficulty, losses: run.losses, rival: run.rivalFinished, freeplay: run.freeplay });
+    }
   }
   const o = screen.ladderOutcome, quit = { label: 'Quit Ladder', act: () => screen.showMenu('Quit Ladder?', [
     { label: 'No', act: () => matchOver(screen) }, { label: 'Yes, quit (run is lost)', act: () => app.toMainMenu() }], () => matchOver(screen), { cls: 'nt-match-options' }) };
   screen.world.match.paused = true;
-  const beaten = bossDeath(run.rungs[run.rung - 1]);
-  if (o === 'cleared') { screen.showMenu('Ladder Cleared', [{ label: 'Continue', act: () => cinema(app, [beaten, playerEnding(app, run)].filter(Boolean), () => show(app, 'results')) }], null, { cls: 'nt-match-options' }); keycard(screen); challenge(screen); }
-  else if (o === 'won') { screen.showMenu('Victory', [{ label: 'Next Opponent', act: () => beaten ? cinema(app, [beaten], () => show(app)) : show(app) }, quit], null, { cls: 'nt-match-options', subtitle: 'Fight ' + run.rung + ' of ' + run.rungs.length + ' cleared' + gaugeLine(run) + (screen.settled?.length ? ' (' + screen.settled.map(([label, n]) => label + ' −' + pct(n)).join(', ') + ')' : '') }); challenge(screen); }
+  if (o === 'cleared') { screen.showMenu('Ladder Cleared', [{ label: 'OK', act: () => cinema(app, [playerEnding(app, run)].filter(Boolean), () => show(app, 'results')) }], null, { cls: 'nt-match-options' }); keycard(screen); challenge(screen); }
+  else if (o === 'won') { screen.showMenu('Victory', [{ label: 'Next Opponent', act: () => show(app) }, quit], null, { cls: 'nt-match-options', subtitle: 'Fight ' + run.rung + ' of ' + run.rungs.length + ' cleared' + gaugeLine(run) + (screen.settled?.length ? ' (' + screen.settled.map(([label, n]) => label + ' −' + pct(n)).join(', ') + ')' : '') }); challenge(screen); }
   else if (o === 'over') screen.showMenu('Game Over', [{ label: 'New Run', act: () => app.toUltimateLadder() }, { label: 'Main Menu', act: () => app.toMainMenu() }], null, { cls: 'nt-match-options', subtitle: 'Out of cash: the $5 Challenge is over. The machine spits your $5 bill back out.' });
   else screen.showMenu(screen.finisherMissed ? 'No Finisher' : 'Defeat', [{ label: run.freeplay ? 'Continue · Fight Again' : 'Continue · 50¢ · Fight Again', act: () => { screen.ladderOutcome = undefined; screen.rematch(); } }, { label: 'Ladder', act: () => show(app) }, quit], null, { cls: 'nt-match-options', subtitle: (screen.finisherMissed ? 'Challenge: finish them with an Ultra or an Ultimate. ' : '') + 'Losses ' + run.losses + ' · ' + (run.freeplay ? 'Continues are unlimited' : KIArcadeProfile.money(run.credits) + ' left after this continue') + gaugeLine(run) });
 }
 globalThis.KIUltimateLadderScreen = LadderScreen;
 globalThis.KISantaEnding = SantaEnding;
-globalThis.KIUltimateLadderUI = Object.freeze({ start, show, fight, matchOver, confetti, DEV_HINT });
+globalThis.KIUltimateLadderUI = Object.freeze({ start, show, fight, matchOver, bossDeath, confetti, DEV_HINT });
 })();

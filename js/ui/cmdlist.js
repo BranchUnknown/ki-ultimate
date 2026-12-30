@@ -34,7 +34,7 @@
   globalThis.KIMoveData = moveData;
   function commandList(ch) {
     const data = moveData(ch);
-    if (!data) return { name: ch.name, cats: [], src: '' };
+    if (!data) return { name: ch.name.toUpperCase(), cats: [], src: '' };
     const cats = [];
     for (const [key, title] of CAT_ORDER) {
       const sec = data.find((x) => x.name === key);
@@ -46,15 +46,15 @@
       if(section){section.moves=section.moves.slice();if(!section.moves.some(m=>/humiliation/i.test(m.name)))section.moves.push(move);}
       else cats.push({title:'Finishers',moves:[move]});
     }
-    return { name: ch.name, cats, src: ch.standalone?'Imported move definitions':'move list: StrategyWiki'+(ch.game===2?' / Ultimate additions':'') };
+    return { name: ch.name.toUpperCase(), cats, src: ch.standalone?'Imported move definitions':'move list: StrategyWiki'+(ch.game===2?' / Ultimate additions':'') };
   }
 
   class CmdList {
     // chars = [P1 character, P2 character]
     constructor(parent, chars, opts) {
       this.chars = chars; this.pinned = opts?.pinned; this.shortcuts = opts?.shortcuts;
-      this.tab = this.pinned?.tab ?? 0; this.cat = this.pinned?.cat ?? 0; this.row = this.pinned?.row ?? 0; this.prev = 0xFFFF; this.onCancel = (opts && opts.onCancel) || null; this.onPick = (opts && opts.onPick) || null;
-      this.el = document.createElement('div'); this.el.className = 'cmdl'; parent.appendChild(this.el);
+      this.tab = (opts?.pauseSide===1&&chars[1]?1:this.pinned?.tab ?? 0); this.cat = this.pinned?.cat ?? 0; this.row = this.pinned?.row ?? 0; this.prev = 0xFFFF; this.onCancel = (opts && opts.onCancel) || null; this.onPick = (opts && opts.onPick) || null;
+      this.el = document.createElement('div'); this.el.className = 'cmdl'+(opts?.pauseSide===1?' pause-p2':''); parent.appendChild(this.el);
       this.draw(); this.speak('open');
     }
     // ---- screen reader ----
@@ -89,7 +89,7 @@
     // the bottom strip's buttons, as "A button, Pin Selected Command"
     hintText() {
       const key = { 'A': 'A button', 'B': 'B button', 'X': 'X button', 'Y': 'Y button', 'LB/RB': 'L B and R B', '\u25B2\u25BC': 'Up and down', '\u25C0\u25B6': 'Left and right' };
-      return ['Buttons', ...[...this.el.querySelectorAll('.cl-hint span:not(.cl-src)')].map(sp => {
+      return ['Buttons', ...[...this.el.querySelectorAll('.cl-hint > :not(.cl-src)')].map(sp => {
         const icons = [...sp.querySelectorAll('i')];
         const labels = icons.map(icon => {
           const name = icon.textContent;
@@ -125,28 +125,35 @@
         row('<span class="clh-regen"><svg viewBox="0 0 32 32"><path fill="#3ddc5a" stroke="#0b3a14" stroke-width="1.2" d="M16 29 4.6 17.6A7 7 0 0 1 16 8.3a7 7 0 0 1 11.4 9.3z"/><path fill="#fff" d="M14 11.5h4v4.5h4.5v4H18v4.5h-4V20H9.5v-4H14z"/></svg></span>', 'Regains health: a CPU boss (KI1 Eyedol, KI2 Gargos) that heals during the fight. Its health bar boils; the heart pulses and the regained health glows green when it heals.', 'Boss health: a green heart with a white plus sign in the middle, beside a health bar that boils. The heart pulses while the boss heals itself.') +
         '</section>').split('');   // one page per section
     }
-    draw() {
+    draw(scrollTop=0) {
       const cl = commandList(this.chars[this.tab]), I = globalThis.KIMoveIcons, PP = globalThis.KIProjectilePass?.enabled() ? globalThis.KIProjectilePass : null;   // experimental dev toggle, off by default
+      const arrows = (label, title) => '<div class="cl-cat"><button type="button" class="cl-prev" aria-label="Previous '+label+'">&lt;</button><span>'+title+'</span><button type="button" class="cl-next" aria-label="Next '+label+'">&gt;</button></div>';
+      const button = (action, label) => '<button type="button" class="cl-btn" data-action="'+action+'">'+label+'</button>';
+      const close = this.onCancel ? button('close', KIInput.prompt('b','hint')+'Close') : '';
+      const players = this.chars[1] ? button('player', KIInput.prompt('lb','hint')+KIInput.prompt('rb','hint')+'P1 / P2') : '';
       if (this.help) {
         this.el.innerHTML = '<div class="cl-head"><span class="cl-title">COMMAND LIST</span><span class="cl-name">HELP</span></div>' +
           (() => { const pages = this.helpHtml(), n = pages.length; this.helpPage = ((this.helpPage || 0) % n + n) % n;
-            return '<div class="cl-cat"><b class="cl-prev">&lt;</b><span>' + ['METER', 'ICONS'][this.helpPage] + ' &middot; PAGE ' + (this.helpPage + 1) + '/' + n + '</span><b class="cl-next">&gt;</b></div>' +
+            return arrows('help page', ['METER', 'ICONS'][this.helpPage] + ' &middot; PAGE ' + (this.helpPage + 1) + '/' + n) +
               '<div class="cl-help">' + pages[this.helpPage] + '</div>'; })() +
-          '<div class="cl-hint"><span><i>&#9664;&#9654;</i>Page</span><span><i>&#9650;&#9660;</i>Scroll</span><span>' +
-          KIInput.prompt('x','hint') + 'Back to moves</span><span>' + KIInput.prompt('b','hint') + 'Close</span></div>';
-        this.el.querySelector('.cl-prev').onclick = () => { this.helpPage--; this.draw(); };
-        this.el.querySelector('.cl-next').onclick = () => { this.helpPage++; this.draw(); };
+          '<div class="cl-hint"><span><i>&#9664;&#9654;</i>Page</span><span><i>&#9650;&#9660;</i>Scroll</span>' +
+          button('help',KIInput.prompt('x','hint')+'Back to moves') + close + '</div>';
+        this.el.querySelector('.cl-prev').onclick = () => this.turn(-1);
+        this.el.querySelector('.cl-next').onclick = () => this.turn(1);
         this.hintButtons();
         return;
       }
-      if (!cl.cats.length) { this.el.innerHTML = '<div class="cl-head"><span class="cl-title">COMMAND LIST</span><span class="cl-name">' + cl.name.toUpperCase() + '</span></div><p style="margin:4cqh 7cqw">No move data.</p>'; return; }
+      if (!cl.cats.length) {
+        this.el.innerHTML = '<div class="cl-head"><span class="cl-title">COMMAND LIST</span><span class="cl-name">' + escapeName(cl.name) + '</span></div><p style="margin:4cqh 7cqw">No move data.</p><div class="cl-hint">'+players+close+'</div>';
+        this.hintButtons(); return;
+      }
       this.cat = (this.cat % cl.cats.length + cl.cats.length) % cl.cats.length;
       const cat = cl.cats[this.cat], moves = cat.moves;
       this.row = Math.max(0, Math.min(this.row, moves.length - 1));
       const sel = moves[this.row] || { name: '', input: [] };
       let h = '<div class="cl-head"><span class="cl-title">COMMAND LIST</span><span class="cl-name">' + cl.name.toUpperCase() + '</span>' +
         '<span class="cl-who">' + (this.tab ? 'P2' : 'P1') + '</span></div>' +
-        '<div class="cl-cat"><b class="cl-prev">&lt;</b><span>' + cat.title.toUpperCase() + '</span><b class="cl-next">&gt;</b></div><div class="cl-list">';
+        arrows('category',escapeName(cat.title.toUpperCase()))+'<div class="cl-list">';
       moves.forEach((m, i) => {
         h += '<div class="cl-row' + (i === this.row ? ' on' : '') + (m.sub ? ' sub' : '') + '" data-i="' + i + '"><span class="cl-mname">' +
           (m.sub ? '<i>&#9492;</i>' : '') + nameHtml(m.name) + (m.flags && m.flags.includes('breaker') ? ' <em>BREAKER</em>' : '') + (PP && PP.move(this.chars[this.tab], m) ? ' ' + PP.icon() : '') +
@@ -159,9 +166,9 @@
         '<div class="cl-legend"><span>' + I.button('P', 'Q') + I.button('K', 'Q') + ' QUICK</span><span>' + I.button('P', 'M') + I.button('K', 'M') + ' MEDIUM</span>' +
         '<span>' + I.button('P', 'F') + I.button('K', 'F') + ' FIERCE</span><span>' + I.button('P', 'A') + I.button('K', 'A') + ' ANY</span></div></div>' +
         '<div class="cl-hint"><span><i>&#9650;&#9660;</i>Move</span>' +
-        (this.shortcutDefinition() ? '<span class="cl-map">' + KIInput.prompt('select','hint') + 'Map Custom Config</span>' : '') + (this.onPick && moves[this.row] ? '<span class="cl-pin">' + KIInput.prompt('a','hint') +
-          (this.isPinned() ? 'Unpin Selected Command' : 'Pin Selected Command') + '</span>' : '') + '<span><i>&#9664;&#9654;</i>Category</span><span>' +
-        KIInput.prompt('lb','hint') + KIInput.prompt('rb','hint') + 'P1 / P2</span><span>' + KIInput.prompt('x','hint') + 'Help</span><span>' + KIInput.prompt('b','hint') + 'Close</span>' +
+        (this.shortcutDefinition() ? button('map',KIInput.prompt('select','hint')+'Map Custom Config') : '') + (this.onPick && moves[this.row] ? button('pin',KIInput.prompt('a','hint') +
+          (this.isPinned() ? 'Unpin Selected Command' : 'Pin Selected Command')) : '') + '<span><i>&#9664;&#9654;</i>Category</span>' +
+        players + button('help',KIInput.prompt('x','hint')+'Help') + close +
         '<span class="cl-src">Inputs shown facing right &middot; ' + cl.src + '</span></div>';
       this.el.innerHTML = h;
       const def=this.shortcutDefinition();
@@ -174,11 +181,12 @@
           this.el.querySelector('.cl-desc').append(p);this.mapNotice='';
         }
       }
-      this.el.querySelectorAll('.cl-row').forEach((r) => { r.onclick = () => { this.row = +r.dataset.i; this.draw(); }; });
-      this.el.querySelector('.cl-prev').onclick = () => { this.cat--; this.row = 0; this.draw(); };
-      this.el.querySelector('.cl-next').onclick = () => { this.cat++; this.row = 0; this.draw(); };
-      this.el.querySelector('.cl-who').onclick = () => { this.tab ^= 1; this.cat = 0; this.row = 0; this.draw(); };
+      this.el.querySelectorAll('.cl-row').forEach((r) => { r.onclick = () => this.selectRow(+r.dataset.i); });
+      this.el.querySelector('.cl-prev').onclick = () => this.turn(-1);
+      this.el.querySelector('.cl-next').onclick = () => this.turn(1);
+      if(this.chars[1])this.el.querySelector('.cl-who').onclick = () => this.switchPlayer();
       this.hintButtons();
+      this.el.querySelector('.cl-list').scrollTop=scrollTop;
       const on = this.el.querySelector('.cl-row.on'); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' });
     }
     shortcutDefinition() {
@@ -247,24 +255,42 @@
       const w = pads[0] | pads[1], nw = w & ~this.prev; this.prev = w;
       if(this.mapping){this.stepMapping(nw);return;}
       if(!this.help&&nw&B.Select&&this.openMapping())return;
-      if (nw & B.Y) { this.help = !this.help; KIMenu.onPick?.(); this.draw(); this.speak(this.help ? 'help' : 'cat'); return; }   // pad X: help page
+      if (nw & B.Y) { this.toggleHelp(); return; }   // pad X: help page
       if (this.help) {   // D-pad: left/right turn the page, up/down scroll it (held to keep scrolling)
-        if ((nw & (B.Select | B.Start | B.A)) && this.onCancel) { KIMenu.onBack?.(); this.onCancel(); return; }
-        if (nw & B.Left) { this.helpPage--; KIMenu.onAdjust?.(); this.draw(); this.speak('page'); } if (nw & B.Right) { this.helpPage++; KIMenu.onAdjust?.(); this.draw(); this.speak('page'); }
+        if ((nw & (B.Select | B.Start | B.A)) && this.onCancel) { this.cancel(); return; }
+        if (nw & B.Left) this.turn(-1);
+        if (nw & B.Right) this.turn(1);
         const box = this.el.querySelector('.cl-help'); if (box && (w & (B.Up | B.Down))) box.scrollTop += (w & B.Down ? 1 : -1) * box.clientHeight * .04;
         return;
       }
       // the list does not wrap: pressing on past either end plays the locked-lab sound and says so
       const count = commandList(this.chars[this.tab]).cats[this.cat]?.moves.length || 0;
       const edge = (where) => { globalThis.__app?.playEffect?.('Lab Locked'); globalThis.KINarrator?.say(where + ' of the list'); };
-      if (nw & B.Up) { if (this.row <= 0) edge('Top'); else { this.row--; KIMenu.onMove?.(); this.draw(); this.speak('move'); } }
-      if (nw & B.Down) { if (this.row >= count - 1) edge('Bottom'); else { this.row++; KIMenu.onMove?.(); this.draw(); this.speak('move'); } }
-      if (nw & B.Left) { this.cat--; this.row = 0; KIMenu.onAdjust?.(); this.draw(); this.speak('cat'); }
-      if (nw & B.Right) { this.cat++; this.row = 0; KIMenu.onAdjust?.(); this.draw(); this.speak('cat'); }
-      if ((nw & (B.L | B.R)) && this.chars[1]) { this.tab ^= 1; this.cat = 0; this.row = 0; KIMenu.onAdjust?.(); this.draw(); this.speak('tab'); }
+      if (nw & B.Up) { if (this.row <= 0) edge('Top'); else this.selectRow(this.row-1); }
+      if (nw & B.Down) { if (this.row >= count - 1) edge('Bottom'); else this.selectRow(this.row+1); }
+      if (nw & B.Left) this.turn(-1);
+      if (nw & B.Right) this.turn(1);
+      if ((nw & (B.L | B.R)) && this.chars[1]) this.switchPlayer();
       if ((nw & B.B) && this.togglePin()) return;   // pad A: toggle the practice overlay
-      if ((nw & (B.Select | B.Start | B.A)) && this.onCancel) { KIMenu.onBack?.(); this.onCancel(); }    // Back, Start or pad B
+      if (nw & (B.Select | B.Start | B.A)) this.cancel();    // Back, Start or pad B
     }
+    selectRow(row) {
+      if(row===this.row)return;
+      const list=this.el.querySelector('.cl-list'),top=list?.scrollTop||0;
+      this.row=row;KIMenu.onMove?.();this.draw(top);this.speak('move');
+    }
+    turn(delta) {
+      if(this.help)this.helpPage+=delta;
+      else {this.cat+=delta;this.row=0;}
+      KIMenu.onAdjust?.();this.draw();this.speak(this.help?'page':'cat');
+    }
+    switchPlayer() {
+      this.tab^=1;this.cat=0;this.row=0;KIMenu.onAdjust?.();this.draw();this.speak('tab');
+    }
+    toggleHelp() {
+      this.help=!this.help;KIMenu.onPick?.();this.draw();this.speak(this.help?'help':'cat');
+    }
+    cancel() { if(this.onCancel){KIMenu.onBack?.();this.onCancel();} }
     isPinned() {
       const p = this.pinned;
       return !!p && p.tab === this.tab && p.cat === this.cat && p.row === this.row;
@@ -280,12 +306,8 @@
     }
     // The hint strip also works as mouse controls.
     hintButtons() {
-      for (const span of this.el.querySelectorAll('.cl-hint span:not(.cl-src)')) {
-        const text = span.textContent, act = /Close/.test(text) ? () => this.onCancel?.() : /Help/.test(text) ? () => { this.help = true; this.draw(); }
-          : /Back to moves/.test(text) ? () => { this.help = false; this.draw(); }
-          : span.classList.contains('cl-pin') ? () => this.togglePin() : span.classList.contains('cl-map') ? () => this.openMapping() : null;
-        if (!act) continue; span.classList.add('cl-btn'); span.setAttribute('role', 'button'); span.onclick = e => { e.stopPropagation(); act(); };
-      }
+      const actions={close:()=>this.cancel(),help:()=>this.toggleHelp(),player:()=>this.switchPlayer(),pin:()=>this.togglePin(),map:()=>this.openMapping()};
+      for (const button of this.el.querySelectorAll('.cl-hint button[data-action]')) button.onclick=()=>actions[button.dataset.action]();
     }
     close() { this.el.remove(); }
   }

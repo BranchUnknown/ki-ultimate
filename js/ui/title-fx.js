@@ -13,7 +13,7 @@
   // phase 2, seconds from the press (press()): timed to audio/KI ULTIMATE.ogg, whose hits land at about .1 s ("Killer"),
   // .6 s ("Instinct") and 1.3 s ("Ultimate"): the wordmark slashes in on the first two, ULTIMATE slams on the third
   const P = { word: .05, wordEnd: .65, color: .05, colorEnd: 1.25, ult: 1.2, ultStep: .06, flash: 1.25, glint: 2.4 };   // color: the emblem's colours sweep in, left to right
-  const ULT = 'ULTIMATE', PLAIN = '"Bebas Neue", "Arial Black", Arial, sans-serif';   // ULTIMATE and Press Start
+  const ULT = 'ULTIMATE', TITLE_WIDTH_SCALE = 1.13, titleFont = size => '600 ' + size + 'px Inter, "Segoe UI", system-ui, sans-serif';
 
   const CHAMPAGNE = [[0, '#fffaf0'], [.18, '#f3e3c2'], [.4, '#cfae76'], [.5, '#8a6a3a'], [.58, '#f6e7c8'], [.8, '#d9bb84'], [1, '#fff2d8']];
   // fractal value noise, made small and filtered up: the cloudy texture over the panels and faces
@@ -51,7 +51,7 @@
       shape(g, i * .55, i, 'fill'); shape(g, i * .55, i, 'stroke');
     }
     g.lineWidth = rim * 2 + 3; g.strokeStyle = '#140b02'; shape(g, 0, 0, 'stroke');
-    g.lineWidth = rim * 2; g.strokeStyle = lin(g, [[0, '#fff3cf'], [.3, '#e8c77e'], [.5, '#8a6424'], [.65, '#f3d898'], [1, '#b8893a']]); shape(g, 0, 0, 'stroke');
+    g.lineWidth = rim * 2; g.strokeStyle = lin(g, o.rimColors ?? [[0, '#fff3cf'], [.3, '#e8c77e'], [.5, '#8a6424'], [.65, '#f3d898'], [1, '#b8893a']]); shape(g, 0, 0, 'stroke');
     g.lineWidth = Math.max(1, rim * .4); g.strokeStyle = '#fff8e099'; shape(g, -rim * .35, -rim * .35, 'stroke');   // the rim's lit top edge
     // the face, on its own canvas so the shading stays inside it
     const f = document.createElement('canvas'); f.width = cv.width; f.height = cv.height; const fg = f.getContext('2d');
@@ -185,7 +185,9 @@
       this.fire = new Uint8Array(FW * FH); for (let x = 0; x < FW; x++) this.fire[(FH - 1) * FW + x] = 45;
       this.fireCv = document.createElement('canvas'); this.fireCv.width = FW; this.fireCv.height = FH; this.fireCtx = this.fireCv.getContext('2d'); this.fireImg = this.fireCtx.createImageData(FW, FH);
       this.embers = []; this.sparks = []; this.fireClock = {};
-      this.font = null; loadFont().then((f) => { this.font = f; this.layout(); }).catch((e) => { console.warn('title font', e); this.failed = true; });
+      this.font = null;
+      const titleFace = document.fonts.load(titleFont(108), ULT).catch(() => []);
+      Promise.all([loadFont(), titleFace]).then(([f]) => { this.font = f; this.layout(); }).catch((e) => { console.warn('title font', e); this.failed = true; });
       const frame = () => { if (!this.alive) return; if (!this.cv.isConnected) { this.stop(); return; } this.draw(); requestAnimationFrame(frame); };
       requestAnimationFrame(frame);
     }
@@ -275,14 +277,15 @@
         const shape = (c, dx, dy, mode) => { c.save(); c.translate(dx, dy); if (mode === 'fill') c.fill(p, 'nonzero'); else c.stroke(p); c.restore(); };
         block(this.word, shape, { box: [wb.x, wb.y, wb.w, wb.h], depth: Math.round(H / 68), rim: Math.max(4, H / 200), clouds, cloudAlpha: .8,
           face: [[0, '#4a2a9a'], [.5, '#1c0d4a'], [1, '#3a1f86']] }); }
-      // ULTIMATE in wide, spaced champagne-silver capitals, the same block treatment, letter by letter so each can slam in
-      const size = Math.round(H * .1), uy = b.y + b.h + size * .8; this.ultSize = size; this.ultY = uy;
-      const m = this.ctx; m.font = size + 'px ' + PLAIN; const gap = size * .3, widths = [...ULT].map((c) => m.measureText(c).width), total = widths.reduce((a, w) => a + w, 0) + gap * (ULT.length - 1);
+      // ULTIMATE in spaced silver capitals with thin gold bevels, like the menu logo, the same block treatment, letter by letter so each can slam in
+      const size = Math.round(H * .10), uy = b.y + b.h + H * .06; this.ultSize = size; this.ultY = uy;
+      const m = this.ctx; m.font = titleFont(size); const gap = size * .3, widths = [...ULT].map((c) => m.measureText(c).width * TITLE_WIDTH_SCALE), total = widths.reduce((a, w) => a + w, 0) + gap * (ULT.length - 1);
       const pad = size * .35;
       let x = W / 2 - total / 2; this.letters = [...ULT].map((c, i) => { const w = widths[i], cv = document.createElement('canvas'); cv.width = Math.ceil(w + pad * 2); cv.height = Math.ceil(size * 1.6);
-        const shape = (g, dx, dy, mode) => { g.font = size + 'px ' + PLAIN; g.textBaseline = 'middle'; if (mode === 'fill') g.fillText(c, pad + dx, cv.height / 2 + dy); else g.strokeText(c, pad + dx, cv.height / 2 + dy); };
-        block(cv, shape, { box: [0, cv.height * .15, cv.width, cv.height * .7], depth: Math.round(size * .15), rim: size * .07, clouds, cloudAlpha: .25, shade: .35,
-          face: [[0, '#fffdf6'], [.4, '#e9dfcb'], [.5, '#8f8574'], [.62, '#f6efe0'], [1, '#c2b394']] });
+        const shape = (g, dx, dy, mode) => { g.save(); g.translate(pad + dx, cv.height / 2 + dy); g.scale(TITLE_WIDTH_SCALE, 1); g.font = titleFont(size); g.textBaseline = 'middle'; if (mode === 'fill') g.fillText(c, 0, 0); else g.strokeText(c, 0, 0); g.restore(); };
+        block(cv, shape, { box: [0, cv.height * .15, cv.width, cv.height * .7], depth: Math.round(size * .09), rim: size * .032, clouds, cloudAlpha: .12, shade: .25,
+          rimColors: [[0, '#f4e5bb'], [.3, '#c6a35b'], [.5, '#7c6030'], [.65, '#e9d29a'], [1, '#a1844c']],
+          face: [[0, '#a9a59a'], [.36, '#c4c0b4'], [.53, '#f8f6eb'], [.72, '#c3beb1'], [1, '#969184']] });
         const L = { cv, x: x - pad, cx: x + w / 2, w }; x += w + gap; return L; });
       this.glintCv = layer(); this.colorCv = layer();
       // phase 1's emblem: the same panels filled black (a faint sheen at the top left), its block side kept; the
@@ -345,10 +348,11 @@
       let a = Math.max(0, Math.min(1, (t - T.startIn) / .4)); if (pt >= 0) a *= Math.max(0, 1 - pt / .15); else if (this.pressing) a = 0;   // pressing: the sound is loading
       if (a <= 0) return;
       const blink = .5 + .5 * Math.cos(t * Math.PI * 2 / 1.6), b = reduce ? .65 + .35 * blink : .1 + .9 * blink;
-      c.save(); c.globalAlpha = a * b; c.font = Math.round(size) + 'px ' + PLAIN; c.letterSpacing = Math.round(size * .25) + 'px'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.save(); c.globalAlpha = a * b; c.font = titleFont(Math.round(size)); c.letterSpacing = Math.round(size * .25) + 'px'; c.textAlign = 'center'; c.textBaseline = 'middle';
       const prompt = globalThis.KILang?.t('PRESS START') ?? 'PRESS START';
-      c.lineJoin = 'round'; c.lineWidth = size * .12; c.strokeStyle = '#1a0500'; c.strokeText(prompt, W / 2 + size * .125, y);
-      c.shadowColor = '#ff8a1c'; c.shadowBlur = size * .45; c.fillStyle = '#f4c54a'; c.fillText(prompt, W / 2 + size * .125, y);
+      c.translate(W / 2 + size * .125, y); c.scale(TITLE_WIDTH_SCALE, 1);
+      c.lineJoin = 'round'; c.lineWidth = size * .12; c.strokeStyle = '#1a0500'; c.strokeText(prompt, 0, 0);
+      c.shadowColor = '#ff8a1c'; c.shadowBlur = size * .45; c.fillStyle = '#f4c54a'; c.fillText(prompt, 0, 0);
       c.restore();
     }
     drawLogo(c, W, H, t, reduce) {

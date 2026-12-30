@@ -114,6 +114,8 @@ class ModelFighter{
   const presentation=this.character.model.presentation;
   if(presentation){this.model.rotation.y=(presentation.rotationY||0)*Math.PI/180;this.model.scale.setScalar(presentation.scale||1);}
   this.materials=new Set();const cloth=new Map();this.colorMaterials=new Map();this.solidColorMaterials=new Map();
+  // never left out as "off screen": a clip carries the body metres away from where three.js expects the mesh to be
+  this.model.traverse(node=>{if(node.isSkinnedMesh)node.frustumCulled=false;});
   this.model.traverse(node=>{if(!node.isMesh)return;const replace=material=>{
    const isCloth=this.character.model.clothMaterials?.includes(material.name);
    if(!isCloth)return material;   // colours recolour the outfit only (not the candy cane, skin or hair)
@@ -124,6 +126,15 @@ class ModelFighter{
     cloth.set(material,copy);this.materials.add(copy);if(copy.map)this.colorMaterials.set(copy,copy.map);else this.solidColorMaterials.set(copy,copy.color.clone());
    }return cloth.get(material);
   };node.material=Array.isArray(node.material)?node.material.map(replace):replace(node.material);});
+  // colors[n].textures {texture name: image file}: a fighter whose other colors are whole textures (KI 2013)
+  this.colorTextures=new Map();
+  for(const [index,spec]of(this.character.model.colors||[]).entries())for(const [name,url]of Object.entries(spec?.textures||{})){
+   const image=await new THREE.TextureLoader().loadAsync(url);
+   this.colorTextures.set(index+'|'+name,image.image);
+  }
+  if(this.colorTextures.size){const own=new Map();this.model.traverse(node=>{if(!node.isMesh)return;const copy=material=>{if(!own.has(material))own.set(material,material.clone());return own.get(material);};
+   node.material=Array.isArray(node.material)?node.material.map(copy):copy(node.material);});this.texturedMaterials=[...own.values()].filter(material=>material.map).map(material=>[material,material.map]);}
+  if(this.disposed)return this;
   this.applyColor();
   const light=presentation?.lightIntensity??1;
   this.scene.add(new THREE.AmbientLight(0xffffff,2*light));
@@ -170,6 +181,13 @@ class ModelFighter{
  }
  setColor(color){if(color===this.color)return;this.color=color;if(this.colorMaterials)this.applyColor();}
  applyColor(){
+  for(const [material,original]of this.texturedMaterials||[]){
+   // ("name*": the picture for a see-through material of the same texture name, with its cut-outs)
+   const clear=material.transparent||material.alphaTest>0,image=clear&&this.colorTextures.get(this.color+'|'+original.name+'*')||this.colorTextures.get(this.color+'|'+original.name),key='image|'+this.color+'|'+original.uuid+clear;
+   let map=original;
+   if(image){map=this.shared.recolors.get(key);if(!map){map=original.clone();map.source=new original.source.constructor(image);map.needsUpdate=true;this.shared.recolors.set(key,map);}}
+   material.map=map;material.needsUpdate=true;
+  }
   const spec=this.character.model.colors?.[this.color],name=spec?.recolor||this.character.model.baseRecolor;
   // Authored cloth can use a constant albedo as well as a texture (Santa Orchid's bodice and trim).
   for(const [material,original] of this.solidColorMaterials){
@@ -331,7 +349,9 @@ class BakedFighter {
   if(this.character.standalone&&!this.preview){
    const response=await fetch(this.character.moveData,{cache:'no-store'});
    if(!response.ok)throw Error('Standalone fighter move data HTTP '+response.status);
-   this.customFighter=KINativeCustomFighter.load(await response.json(),this);
+   // (a stranger may have made the pack, and its names and notes go into the page as HTML: no markup, as in js/data/roster.js)
+   const moves=JSON.parse(await response.text(),(key,value)=>typeof value==='string'?value.replace(/[<>]/g,''):value);
+   this.customFighter=KINativeCustomFighter.load(moves,this);
   }
   if(this.character.model.nativeSpriteMap&&!this.preview){
    const response=await fetch(this.character.model.nativeSpriteMap);
@@ -349,7 +369,7 @@ class BakedFighter {
   const response=await fetch(dir+'anchors.json');if(!response.ok)throw Error('Baked fighter color HTTP '+response.status);
   const anchors=await response.json();
   const idle=this.entries.get('main:0:0');
-  const keys=this.customFighter?['main:0:0',...Object.values(this.customFighter.poses),...(this.customFighter.reactions||[]).map(reaction=>reaction.key),
+  const keys=this.customFighter?['main:0:0',...Object.values(this.customFighter.poses),...(this.customFighter.reactions||[]).map(reaction=>reaction.key),...(this.customFighter.blends||[]).map(blend=>blend.key),
    ...this.customFighter.moves.flatMap(move=>move.phases.flatMap(phase=>[phase.key,...phase.projectiles.map(shot=>shot.animation)]))]:null;
   const selected=this.preview?[...new Set([...(idle.timed||[]),...idle.frames])].map(i=>anchors[i]):
    keys?[...new Set([...new Set(keys)].flatMap(key=>this.entries.get(key).frames))].map(i=>anchors[i]):

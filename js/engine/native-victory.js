@@ -10,20 +10,28 @@ function selection(actor,{draw=false,alternate=false}={}){
 // bonus "Perfect" when the human winner never lost a bar at full health (KI1 timer 100, 0x5ED). Ultimate adds the
 // unused lines (identified by the user in Options > Sound Test): "Awesome Victory" 152A after a finisher,
 // "Supreme Victory" 152C when the winner never lost a bar. A humiliation's own call (1590) plays as it starts.
-const VOICE={winner:0x1508,time:0x150D,awesome:0x152A,supreme:0x152C,perfect:0x158D};
+const VOICE={winner:0x1508,time:0x150D,awesome:0x152A,supreme:0x152C,perfect:0x158D,ultimate:0x1594};
+function callout(world){
+ const {winner,reason}=world.match,state=world.sceneState;
+ if(winner==null)return null;
+ if(state.ultimateCombo?.side===winner)return 'ultimate';
+ if(reason==='no-mercy'||reason==='humiliation'||state.ultra)return 'awesome';
+ if(!world.actors[winner].read(0x8F)||state.ringOut?.game===1)return 'supreme';
+ return null;
+}
 function announce(world,v){
  const w=world.match.winner;if(w===null||world.players?.[w]?.cpu)return;
  const a=world.actors[w],reason=world.match.reason,flawless=!a.read(0x8F);
  if(v.elapsed===1){
-  if(world.sceneState.ultra||reason==='humiliation')return;
-  // KI1 ring-out: Stage6Frame 880168A0 -> 88001E78 sets victory level 88086230 = 2 (Supreme) once the fall passes E6.
-  const ringOut=world.sceneState.ringOut?.game===1;
-  const id=reason==='timeout'?VOICE.time:reason==='no-mercy'?VOICE.awesome:flawless||ringOut?VOICE.supreme:VOICE.winner;
+  const defer=world.options?.deferVictoryCallouts;
+  if(defer?callout(world):world.sceneState.ultra||reason==='humiliation')return;
+  const id=reason==='timeout'?VOICE.time:reason==='no-mercy'?VOICE.awesome:flawless||world.sceneState.ringOut?.game===1?VOICE.supreme:VOICE.winner;
   world.emit([Object.freeze({kind:'sound',game:id===VOICE.winner||id===VOICE.time?a.definition.game:1,id})]);
  }
  if(v.elapsed===140&&world.match.remaining>0&&flawless&&a.read(0x54,2)===0x7800){
   if(a.definition.game===1)a.write(0xB4,4,a.read(0xB4,4)+100000); // KI1 880023DC; KI2 880038xx has sounds only.
-  world.emit([Object.freeze({kind:'sound',game:1,id:VOICE.perfect})]);
+  v.perfect=true;
+  if(!world.options?.deferVictoryCallouts)world.emit([Object.freeze({kind:'sound',game:1,id:VOICE.perfect})]);
  }   // end timer F0 -> 100
 }
 // Preserve score finalization, then hold the finished pose for one second at 60 Hz. A pose that never completes
@@ -61,6 +69,7 @@ function pose(world,v,i,winner,before){
   // that loser its draw-table move. KO losers play nothing.
   const loser=winner!==null&&winner!==i;
   if(loser&&world.match.reason!=='timeout')return;
+  if(state.flyAwayWinner===i){v.started[i]=true;v.completed[i]??=v.elapsed;return;}
   const a=world.actors[i],context={...world.context(i),endHold:true,onPoseComplete:()=>{v.completed[i]??=before?0:v.elapsed;}};
   if(!v.started[i]){
    if((a.read(0x98,4)|0)>0){
@@ -85,5 +94,5 @@ function pose(world,v,i,winner,before){
   if(a.events.length){world.emit(a.events);a.events.length=0;}
  }
 }
-globalThis.KINativeVictory=Object.freeze({selection,tick,ready,early,VOICE});
+globalThis.KINativeVictory=Object.freeze({selection,tick,ready,early,callout,VOICE});
 })();

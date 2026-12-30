@@ -26,6 +26,7 @@
   uniform int uArt;
   uniform vec4 uRecolor[16]; uniform int uRecolorN;   // Lab › Palette Studio swaps (js/data/customization.js)
   uniform float uMetalTime;
+  uniform float uCrtCurve;
   uniform vec4 uHeat; uniform vec2 uHeatBounds;
   in vec2 vUV; in vec4 vTint; in vec4 vFlash;
   out vec4 o;
@@ -100,6 +101,15 @@
     return sum / ws;
   }
   void main() {
+    if (uCrtCurve > 0.0) {
+      vec2 p = vUV * 2.0 - 1.0;
+      vec2 curved = p * (1.0 + uCrtCurve * p.yx * p.yx);
+      vec2 edge = 1.0 - abs(curved);
+      vec2 coverage = smoothstep(-fwidth(curved), fwidth(curved), edge);
+      vec2 uv = mix(uSampleBounds.xy, uSampleBounds.zw, curved * 0.5 + 0.5);
+      o = vec4(texture(uTex, uv).rgb * coverage.x * coverage.y, 1.0);
+      return;
+    }
     if (uHeat.y > 0.0) {
       // Refract the already-drawn background horizontally; actors and HUD follow this pass.
       float row = (1.0-vUV.y)*uView.y;
@@ -244,6 +254,7 @@
       this.uHeat=gl.getUniformLocation(p,'uHeat');this.uHeatBounds=gl.getUniformLocation(p,'uHeatBounds');gl.uniform4f(this.uHeat,0,0,0,1);
       this.uSampleBounds=gl.getUniformLocation(p,'uSampleBounds');gl.uniform4f(this.uSampleBounds,0,0,1,1);this.sampleBounds=null;
       this.uMetalTime=gl.getUniformLocation(p,'uMetalTime');
+      this.uCrtCurve=gl.getUniformLocation(p,'uCrtCurve');
       this.uArt=gl.getUniformLocation(p,'uArt');
       this.uAppearance=gl.getUniformLocation(p,'uAppearance');this.uRecolor=gl.getUniformLocation(p,'uRecolor');this.uRecolorN=gl.getUniformLocation(p,'uRecolorN');this.recolor=null;this.finish=0;this.skin=0;
       this.uView = gl.getUniformLocation(p, 'uView');
@@ -399,6 +410,13 @@
       i=vertex(d,i,x+top,y,u0,v0,t,f);i=vertex(d,i,x+w+top,y,u1,v0,t,f);i=vertex(d,i,x+bottom,y+h,u0,v1,t,f);
       i=vertex(d,i,x+w+top,y,u1,v0,t,f);i=vertex(d,i,x+w+bottom,y+h,u1,v1,t,f);vertex(d,i,x+bottom,y+h,u0,v1,t,f);
       this.n++;
+    }
+    drawCrtPicture(texture, x, y, width, height, sampleBounds) {
+      this.flush();
+      this.gl.uniform1f(this.uCrtCurve, 0.032);
+      this.draw(texture, x, y, width, height, {sampleBounds});
+      this.flush();
+      this.gl.uniform1f(this.uCrtCurve, 0);
     }
     // clip to a rectangle given in view coordinates (null = no clipping)
     clip(r) {

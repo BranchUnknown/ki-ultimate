@@ -1,4 +1,4 @@
-# Local web server for KI Ultimate (no install needed): http://localhost:8643/
+# Local web server for KI Ultimate (no install needed): http://localhost:8643/ (a development copy: 8644, see -Port below)
 #   /            this folder (the game)
 #   /arcade/...  ../ki-arcade/out  (unpacked arcade programs, snapshots, extracted / upscaled art)
 #   /disk/...    ../ki-arcade/disk (hard-disk images, read in byte ranges by the virtual IDE drive)
@@ -11,6 +11,12 @@
 # Windows' built-in HTTP server (HttpListener) driven by a small C# class compiled at start-up, so requests are
 # served in parallel and fast (the art is thousands of small files).
 param([int]$Port = 8643, [switch]$NoBrowser, [string]$Page = "index.html")   # Page: what the browser opens (Play Dad Fighter.bat: index.html?dadfighter)
+# A development copy (a git checkout without version.json) has its own port, so its browser cache and saved settings stay
+# apart from an installed game's. -Port 8643 puts it on the game's usual port (the browser tests expect that).
+function Get-KIDefaultPort([string]$Folder) {
+    if ((Test-Path -LiteralPath (Join-Path $Folder '.git')) -and -not (Test-Path -LiteralPath (Join-Path $Folder 'version.json'))) { 8644 } else { 8643 }
+}
+if (-not $PSBoundParameters.ContainsKey('Port')) { $Port = Get-KIDefaultPort (Split-Path -Parent $MyInvocation.MyCommand.Path) }
 # The server class needs Windows PowerShell 5.1 (.NET Framework: HttpListener WebSockets, System.Web.Extensions).
 # Started from PowerShell 7 (pwsh), run this same script in Windows PowerShell instead, in this window.
 if ($PSVersionTable.PSEdition -eq 'Core') {
@@ -58,10 +64,18 @@ public static class KIServe {
       if (p.StartsWith("/api/ultracombo/")) { UltraCombo(c, p.Substring(16)); return; }
       if (p == "/api/custom-packs") { CustomPacks(c); return; }
       if (p == "/api/custom-fighter/importer") { LaunchImporter(c); return; }
+      if (p == "/api/custom-fighter/bake") { BakeWorkshop(c); return; }
       if (p.StartsWith("/api/custom-sounds/")) { CustomSounds(c, p.Substring(19)); return; }
       if (p == "/api/netplay") { RelayNetplay(c); return; }
       if (p == "/api/server/restart") { Restart(c); return; }
       // which copy this server runs from: a second launch asks before reusing the port (see the start-up check below)
+      if (p == "/api/setup/status") {
+        c.Response.Headers["Cache-Control"] = "no-store";
+        bool pending = File.Exists(Path.Combine(root, "classic-setup.pending"));
+        bool complete = File.Exists(Path.Combine(root, "classic-setup.complete"));
+        Json(c, 200, "{\"state\":\"" + (pending ? "classic" : complete ? "complete" : "unknown") + "\"}");
+        return;
+      }
       if (p == "/api/server/info") { Json(c, 200, new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(new Dictionary<string, object> { {"app", "ki-ultimate"}, {"root", root}, {"pid", System.Diagnostics.Process.GetCurrentProcess().Id} })); return; }
       // the graphics card / drawing API KI Ultimate.exe opens the game window with (Options > Graphics > Hardware Settings)
       if (p == "/api/launcher/settings") { LauncherSettings(c); return; }
@@ -84,28 +98,69 @@ public static class KIServe {
       c.Response.Headers["X-KI-Source"] = hit.LayerId;
       bool cache = vp.StartsWith(KIPakLib.Vfs.Arcade, StringComparison.OrdinalIgnoreCase);
       string ext = Path.GetExtension(vp).ToLowerInvariant();
+      if (ext == ".kipack" && vp.StartsWith("arcade/art/", StringComparison.OrdinalIgnoreCase) && HasLooseTextureOverrides(vp, hit))
+        c.Response.Headers["X-KI-Loose-Textures"] = "1";
       if (hit.File != null) ServeFile(c, hit.File, cache, ext); else ServeEntry(c, hit, cache, ext);
     } catch (Exception) { try { c.Response.Abort(); } catch (Exception) { } }
   }
+  static bool HasLooseTextureOverrides(string vp, KIPakLib.Hit pack) {
+    string path = Path.Combine(outDir, vp.Substring(KIPakLib.Vfs.Arcade.Length));
+    string directory = Path.GetDirectoryName(path);
+    if (!Directory.Exists(directory)) return false;
+    try {
+      DateTime packedAt = pack.File == null ? pack.Pkg.Modified : File.GetLastWriteTimeUtc(pack.File);
+      Dictionary<string, object> index = null;
+      if (pack.File != null) using (var reader = new BinaryReader(new FileStream(pack.File, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))) {
+        if (reader.ReadUInt32() == 0x5054494B) {
+          int size = reader.ReadInt32();
+          if (size > 0 && size <= 16 * 1048576 && size <= reader.BaseStream.Length - 8) {
+            var parser = new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength = 16 * 1048576 };
+            index = parser.Deserialize<Dictionary<string, object>>(System.Text.Encoding.UTF8.GetString(reader.ReadBytes(size)));
+          }
+        }
+      }
+      foreach (string file in Directory.EnumerateFiles(directory)) {
+        string ext = Path.GetExtension(file).ToLowerInvariant();if (ext != ".png" && ext != ".webp") continue;
+        var info = new FileInfo(file);
+        if (info.LastWriteTimeUtc > packedAt) return true;
+        object entry;
+        if (index != null && index.TryGetValue(info.Name, out entry)) {
+          var record = entry as System.Collections.IList;
+          if (record != null && record.Count > 1 && info.Length != Convert.ToInt64(record[1])) return true;
+        }
+      }
+    } catch (IOException) { }
+    catch (ArgumentException) { }
+    catch (InvalidOperationException) { }
+    return false;
+  }
   // headers and 304 shared by loose files and package entries; true when the 304 was sent
-  static bool Validators(HttpListenerContext c, DateTime mtime, bool cache, string ext) {
+  static bool Validators(HttpListenerContext c, DateTime mtime, string source, bool cache, string ext) {
     c.Response.ContentType = Types.ContainsKey(ext) ? Types[ext] : "application/octet-stream";
     c.Response.Headers["Cache-Control"] = cache ? "max-age=3600" : "no-cache";
     c.Response.Headers["Accept-Ranges"] = "bytes";
-    // validators: the browser revalidates (no-cache) and gets 304 while the file is unchanged
+    // The browser revalidates (no-cache) and gets 304 only for the very same file: the tag names the file it came from,
+    // its date and its size. Dates alone are not enough: every copy of the game shares http://localhost:8643, so an older
+    // release would be told to keep the newer scripts of another copy (and online matches then refuse the "version").
+    // If-Modified-Since is ignored on purpose, so scripts cached before this tag existed are fetched again.
     mtime = mtime.AddTicks(-(mtime.Ticks % TimeSpan.TicksPerSecond));
     c.Response.Headers["Last-Modified"] = mtime.ToString("R");
-    string since = c.Request.Headers["If-Modified-Since"]; DateTime sinceTime;
-    if (since != null && c.Request.Headers["Range"] == null && DateTime.TryParse(since, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out sinceTime) && mtime <= sinceTime) {
+    string tag = Tag(source); c.Response.Headers["ETag"] = tag;
+    string known = c.Request.Headers["If-None-Match"];
+    if (known != null && c.Request.Headers["Range"] == null && known.Contains(tag)) {
       c.Response.StatusCode = 304; c.Response.Close(); return true;
     }
     return false;
+  }
+  static string Tag(string source) {
+    using (var sha = System.Security.Cryptography.SHA256.Create())
+      return "\"" + BitConverter.ToString(sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(source)), 0, 12).Replace("-", "").ToLowerInvariant() + "\"";
   }
   static readonly HashSet<string> Verified = new HashSet<string>(StringComparer.Ordinal);
   static bool WantsGzip(HttpListenerContext c) { return c.Request.Headers["Range"] == null && (c.Request.Headers["Accept-Encoding"] ?? "").Contains("gzip"); }
   static void ServeFile(HttpListenerContext c, string f, bool cache, string ext) {
     DateTime mtime = File.GetLastWriteTimeUtc(f);
-    if (Validators(c, mtime, cache, ext)) return;
+    if (Validators(c, mtime, f + "|" + mtime.Ticks + "|" + new FileInfo(f).Length, cache, ext)) return;
     // gzip for text (scripts, tables, stylesheets) when the browser accepts it and asked for the whole file
     if (TextTypes.Contains(ext) && WantsGzip(c)) { SendBytes(c, Gzip(f, mtime.AddTicks(-(mtime.Ticks % TimeSpan.TicksPerSecond)), () => File.ReadAllBytes(f)), true); return; }
     using (var fs = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 65536)) SendRange(c, fs, 0, fs.Length);
@@ -113,7 +168,7 @@ public static class KIServe {
   // a package entry: stored entries stream (ranges seek inside the package), deflated ones go out as gzip untouched
   static void ServeEntry(HttpListenerContext c, KIPakLib.Hit hit, bool cache, string ext) {
     var e = hit.Entry; var pkg = hit.Pkg;
-    if (Validators(c, pkg.Modified, cache, ext)) return;
+    if (Validators(c, pkg.Modified, pkg.File + "|" + pkg.Modified.Ticks + "|" + e.Path + "|" + e.Crc + "|" + e.Size, cache, ext)) return;
     if (e.Method == 1 && WantsGzip(c)) {
       c.Response.Headers["Content-Encoding"] = "gzip"; c.Response.Headers["Vary"] = "Accept-Encoding";
       c.Response.ContentLength64 = e.Stored + 18;
@@ -274,8 +329,10 @@ public static class KIServe {
   }
   static string Js(string v) { return v == null ? "null" : "\"" + v.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\""; }
   // %LOCALAPPDATA%\KI Ultimate\launcher.json, read by KI Ultimate.exe (Launcher.cs) when it opens the browser: gpu high
-  // (the default when unset) / low / auto (the browser's choice) and angle auto / d3d11 / d3d11on12 / vulkan / gl. GET reads them; POST {gpu?, angle?} changes them.
-  // "launcher" in the answer says whether this copy has KI Ultimate.exe (the only way they take effect).
+  // (the default when unset) / low / auto (the browser's choice) / card:... (one card, an id from GpuCards) and angle auto / d3d11 / d3d11on12 / vulkan / gl. GET reads them; POST {gpu?, angle?, fullscreen?} changes them.
+  // "launcher" in the answer says whether this copy has KI Ultimate.exe (the only way they take effect), "cardPick" whether
+  // that exe is new enough to open the game on a chosen card, "gpuCards" lists this PC's cards ({id, name}) and "gpuLuid"
+  // is the chosen card's Windows id for this session (it changes between restarts, so it is looked up on every request).
   static readonly string[] GpuChoices = { "auto", "high", "low" }, AngleChoices = { "auto", "d3d11", "d3d11on12", "vulkan", "gl" };
   static void LauncherSettings(HttpListenerContext c) {
     bool post = c.Request.HttpMethod == "POST";
@@ -290,14 +347,71 @@ public static class KIServe {
       try { string body; using (var r = new StreamReader(c.Request.InputStream, System.Text.Encoding.UTF8)) body = r.ReadToEnd(); change = js.DeserializeObject(body) as Dictionary<string, object>; } catch { }
       if (change == null) { Json(c, 400, "{\"ok\":false}"); return; }
       object v;
-      if (change.TryGetValue("gpu", out v) && Array.IndexOf(GpuChoices, v as string) >= 0) saved["gpu"] = v;
+      if (change.TryGetValue("gpu", out v) && (Array.IndexOf(GpuChoices, v as string) >= 0 || GpuCards().Exists(delegate(GpuCard g) { return g.Id == v as string; }))) saved["gpu"] = v;
       if (change.TryGetValue("angle", out v) && Array.IndexOf(AngleChoices, v as string) >= 0) saved["angle"] = v;
+      if (change.TryGetValue("fullscreen", out v) && v is bool) saved["fullscreen"] = v;   // Options > Display > Start in Fullscreen
       try { Directory.CreateDirectory(Path.GetDirectoryName(file)); File.WriteAllText(file, js.Serialize(saved)); }
       catch (Exception e) { Json(c, 500, js.Serialize(new Dictionary<string, object> { {"ok", false}, {"error", e.Message} })); return; }
     }
     var answer = new Dictionary<string, object>(saved);
-    answer["ok"] = true; answer["launcher"] = File.Exists(Path.Combine(root, "KI Ultimate.exe"));
+    string exe = Path.Combine(root, "KI Ultimate.exe");
+    answer["ok"] = true; answer["launcher"] = File.Exists(exe); answer["cardPick"] = PicksCards(exe);
+    var cards = new List<object>(); object chosen; saved.TryGetValue("gpu", out chosen); answer.Remove("gpuLuid");
+    foreach (GpuCard g in GpuCards()) {
+      cards.Add(new Dictionary<string, object> { {"id", g.Id}, {"name", g.Name} });
+      if (g.Id == chosen as string) answer["gpuLuid"] = g.Luid;
+    }
+    answer["gpuCards"] = cards;
     Json(c, 200, js.Serialize(answer));
+  }
+  // an exe from before the card list existed lacks the browser switch in its text (KI Ultimate.exe only comes with the installer)
+  static bool PicksCards(string exe) {
+    try { return File.Exists(exe) && System.Text.Encoding.Unicode.GetString(File.ReadAllBytes(exe)).Contains("use-adapter-luid")
+      || File.Exists(exe) && System.Text.Encoding.Unicode.GetString(File.ReadAllBytes(exe), 1, (int)new FileInfo(exe).Length - 1).Contains("use-adapter-luid"); }
+    catch { return false; }
+  }
+  // This PC's graphics cards, from DXGI (what the browser itself draws through). Id: maker, model, board and, for two of
+  // the same card, which one; it stays the same between restarts. Luid: "high,low", the form --use-adapter-luid takes.
+  class GpuCard { public string Id, Name, Luid; }
+  static List<GpuCard> GpuCards() {
+    var list = new List<GpuCard>(); object made = null;
+    try {
+      Guid iid = typeof(IDXGIFactory1).GUID;
+      if (CreateDXGIFactory1(ref iid, out made) < 0) return list;
+      var factory = (IDXGIFactory1)made; IDXGIAdapter1 adapter;
+      for (uint i = 0; i < 16 && factory.EnumAdapters1(i, out adapter) >= 0; i++) {
+        AdapterDesc d; int got = adapter.GetDesc1(out d); System.Runtime.InteropServices.Marshal.ReleaseComObject(adapter);
+        // not cards: the software renderer (flag 2; also Microsoft's Basic Render Driver by its ids)
+        if (got < 0 || (d.Flags & 2) != 0 || (d.VendorId == 0x1414 && d.DeviceId == 0x8c)) continue;
+        string luid = d.LuidHigh + "," + d.LuidLow;
+        if (list.Exists(delegate(GpuCard g) { return g.Luid == luid; })) continue;
+        string id = string.Format("card:{0:x4}:{1:x4}:{2:x8}", d.VendorId, d.DeviceId, d.SubSysId), name = d.Description.Trim();
+        int same = list.FindAll(delegate(GpuCard g) { return g.Id == id || g.Id.StartsWith(id + "#"); }).Count;
+        int named = list.FindAll(delegate(GpuCard g) { return g.Name == name || g.Name.StartsWith(name + " (#"); }).Count;
+        list.Add(new GpuCard { Id = same == 0 ? id : id + "#" + (same + 1), Name = named == 0 ? name : name + " (#" + (named + 1) + ")", Luid = luid });
+      }
+    } catch { }
+    finally { if (made != null) System.Runtime.InteropServices.Marshal.ReleaseComObject(made); }
+    return list;
+  }
+  [System.Runtime.InteropServices.DllImport("dxgi.dll")] static extern int CreateDXGIFactory1(ref Guid iid, [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.IUnknown)] out object factory);
+  [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential, CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+  struct AdapterDesc {
+    [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.ByValTStr, SizeConst = 128)] public string Description;
+    public uint VendorId, DeviceId, SubSysId, Revision; public UIntPtr VideoMemory, SystemMemory, SharedMemory; public uint LuidLow; public int LuidHigh; public uint Flags;
+  }
+  // the methods before the ones used only hold their places in the COM tables
+  [System.Runtime.InteropServices.ComImport, System.Runtime.InteropServices.Guid("770aae78-f26f-4dba-a829-253c83d1b387"), System.Runtime.InteropServices.InterfaceType(System.Runtime.InteropServices.ComInterfaceType.InterfaceIsIUnknown)]
+  interface IDXGIFactory1 {
+    void SetPrivateData(); void SetPrivateDataInterface(); void GetPrivateData(); void GetParent();
+    void EnumAdapters(); void MakeWindowAssociation(); void GetWindowAssociation(); void CreateSwapChain(); void CreateSoftwareAdapter();
+    [System.Runtime.InteropServices.PreserveSig] int EnumAdapters1(uint index, out IDXGIAdapter1 adapter);
+  }
+  [System.Runtime.InteropServices.ComImport, System.Runtime.InteropServices.Guid("29038f61-3839-4626-91fd-086879011a05"), System.Runtime.InteropServices.InterfaceType(System.Runtime.InteropServices.ComInterfaceType.InterfaceIsIUnknown)]
+  interface IDXGIAdapter1 {
+    void SetPrivateData(); void SetPrivateDataInterface(); void GetPrivateData(); void GetParent();
+    void EnumOutputs(); void GetDesc(); void CheckInterfaceSupport();
+    [System.Runtime.InteropServices.PreserveSig] int GetDesc1(out AdapterDesc desc);
   }
   static void Json(HttpListenerContext c, int status, string body) {
     var b = System.Text.Encoding.UTF8.GetBytes(body); c.Response.StatusCode = status; c.Response.ContentType = "application/json";
@@ -440,9 +554,11 @@ public static class KIServe {
 
   static readonly object ImporterLock = new object();
   static System.Diagnostics.Process importer;
+  [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool ShowWindow(IntPtr window, int command);
+  [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
   static void LaunchImporter(HttpListenerContext c) {
-    string script = Path.Combine(root, "tools", "convert-custom-fighter.ps1");
-    // GET: can the converter be opened from here? (the lab greys out Open Converter when it can't)
+    string script = Path.Combine(root, "tools", "add-fighter.ps1");
+    // GET: can the converter be opened from here? (the lab greys out Add a Fighter when it can't)
     if (c.Request.HttpMethod == "GET") {
       Json(c, 200, "{\"ok\":true,\"available\":" + (c.Request.IsLocal && File.Exists(script) ? "true" : "false") + "}"); return;
     }
@@ -454,6 +570,9 @@ public static class KIServe {
     }
     lock (ImporterLock) {
       if (importer != null && !importer.HasExited) {
+        // it may be minimized: bring it back in front of the game
+        importer.Refresh(); IntPtr window = importer.MainWindowHandle;
+        if (window != IntPtr.Zero) { ShowWindow(window, 9); SetForegroundWindow(window); }
         Json(c, 200, "{\"ok\":true,\"alreadyOpen\":true}"); return;
       }
       if (importer != null) { importer.Dispose(); importer = null; }
@@ -489,7 +608,7 @@ public static class KIServe {
     }
     try {
       string script = Path.Combine(root, "tools", "bake-workshop-upload.js");
-      var start = new System.Diagnostics.ProcessStartInfo("node.exe", "\"" + script + "\" \"" + name + "\"");
+      var start = new System.Diagnostics.ProcessStartInfo(FindNode() ?? "node.exe", "\"" + script + "\" \"" + name + "\"");
       start.WorkingDirectory = root; start.CreateNoWindow = true; start.UseShellExecute = false;
       start.RedirectStandardInput = start.RedirectStandardOutput = start.RedirectStandardError = true;
       using (var child = System.Diagnostics.Process.Start(start)) {
@@ -607,7 +726,7 @@ function Get-KIServerProcesses {
     try {
         Get-CimInstance Win32_Process -Filter "Name='powershell.exe' OR Name='pwsh.exe'" -ErrorAction Stop |
             Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -match 'serve\.ps1' } |
-            ForEach-Object { $m = [regex]::Match($_.CommandLine, '"([^"]*serve\.ps1)"|''([^'']*serve\.ps1)''|(\S*serve\.ps1)'); $pm = [regex]::Match($_.CommandLine, '-Port\s+(\d+)'); [pscustomobject]@{ Id = $_.ProcessId; Script = ($m.Groups[1].Value + $m.Groups[2].Value + $m.Groups[3].Value); Port = $(if ($pm.Success) { [int]$pm.Groups[1].Value } else { 8643 }) } }
+            ForEach-Object { $m = [regex]::Match($_.CommandLine, '"([^"]*serve\.ps1)"|''([^'']*serve\.ps1)''|(\S*serve\.ps1)'); $pm = [regex]::Match($_.CommandLine, '-Port\s+(\d+)'); $file = $m.Groups[1].Value + $m.Groups[2].Value + $m.Groups[3].Value; [pscustomobject]@{ Id = $_.ProcessId; Script = $file; Port = $(if ($pm.Success) { [int]$pm.Groups[1].Value } elseif (Split-Path -Parent $file) { Get-KIDefaultPort (Split-Path -Parent $file) } else { 8643 }) } }
     } catch { @() }
 }
 $running = $false; $probeError = $null

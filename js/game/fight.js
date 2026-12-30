@@ -17,6 +17,31 @@
   // per game: clock (frames-left, units, tens), match end state (bit 0 = loser side) and its timer
   const MATCH = { 1: { clock: 0x880884F8, end: 0x88088522, endT: 0x88088523 }, 2: { clock: 0x887F7A10, end: 0x887F7A3A, endT: 0x887F7A3B } };
 
+  // Runs in a worker (playVsThreaded): decodes both clips, says 'ready', and on 'go' plays them once at 15 frames a second,
+  // each held on its last frame; says 'done' when the longer one has played.
+  const VS_WORKER = function () {
+    let clips = [];
+    self.onmessage = async ({ data }) => {
+      if (data !== 'go') {
+        clips = await Promise.all(data.sides.map(async ({ canvas, urls }) => {
+          const frames = await Promise.all(urls.map((u) => fetch(u).then((r) => r.ok ? r.blob() : null).then((b) => b && createImageBitmap(b)).catch(() => null)));
+          return { canvas, frames, context: canvas.getContext('2d'), shown: -1 };
+        }));
+        self.postMessage('ready'); return;
+      }
+      const n = Math.max(1, ...clips.map((c) => c.frames.length)), t0 = performance.now();
+      const tick = () => {
+        const f = Math.floor((performance.now() - t0) / (1000 / 15));
+        for (const c of clips) {
+          const k = Math.min(f, c.frames.length - 1), im = c.frames[k]; if (!im || k === c.shown) continue;
+          if (c.canvas.width !== im.width || c.canvas.height !== im.height) { c.canvas.width = im.width; c.canvas.height = im.height; }
+          c.context.clearRect(0, 0, im.width, im.height); c.context.drawImage(im, 0, 0); c.shown = k;
+        }
+        if (f >= n) { clearInterval(timer); self.postMessage('done'); }
+      };
+      const timer = setInterval(tick, 1000 / 60); tick();
+    };
+  };
   class Fight {
     constructor(app, pick) {
       app.screen?.releaseTextures?.();
@@ -30,10 +55,10 @@
       // VS screen while the match loads: each fighter's name over its FMV, VS between them, the spinning 3D logo
       // bottom right, the loading bar bottom left. The menu music stops; the announcer's "Fight on!" plays.
       // The match starts when it has loaded and both clips have played through.
-      const side = (i) => '<div class="vs-side p' + (i + 1) + '"><div class="vs-name">' + pick[i].char.name +
-        '<small>' + (pick[i].char.game === 1 ? 'Killer Instinct' : 'Killer Instinct 2') + '</small></div><div class="vs-clip"><img alt=""></div></div>';
+      const side = (i) => '<div class="vs-side p' + (i + 1) + '"><div class="vs-name"><small>' + (pick[i].char.game === 1 ? 'Killer Instinct' : 'Killer Instinct 2') + '</small></div><div class="vs-clip"><img alt=""></div></div>';
       app.ui.innerHTML = '<div class="loading vsload">' + side(0) + '<div class="vs-vs">VS</div>' + side(1) +
         '<canvas class="vs-logo3d" width="480" height="480"></canvas><img class="vs-logo" alt="" hidden><div class="texture-load-status">Loading fight assets...</div><div class="lb"><i></i></div></div>';
+      app.ui.querySelectorAll('.vs-name').forEach((label, i) => label.prepend(pick[i].char.name.toUpperCase()));
       this.bar = app.ui.querySelector('.lb i');
       // the 3D KI logo (img/kilogo.obj, silver); without WebGL2 the Ultimate logo turning instead
       let l3 = null; try { l3 = new KILogo3D(app.ui.querySelector('.vs-logo3d')); } catch (e) { l3 = null; }
@@ -92,12 +117,13 @@
     // then held on their last frame; resolves when both have played. "Fight on!" as they start.
     playVs(pick) {
       const imgs = [...this.app.ui.querySelectorAll('.vs-clip img')]; globalThis.KIVsBackdrop?.start(imgs[0]?.closest('.vsload'));   // menu fire + smoke, no tape effects
+      return Fight.prototype.playVsThreaded.call(this, pick, imgs) || Fight.prototype.playVsOnPage.call(this, pick, imgs);   // native-test.js borrows playVs
+    }
+    playVsOnPage(pick, imgs) {
       const clips = pick.map((p) => { const v = p.char.vs; if (!v) return []; return Array.from({ length: v.frames }, (_, k) => { const im = new Image(); im.decoding='async';im.fetchPriority='high'; im.src = 'arcade/' + v.dir + '/f' + String(k).padStart(3, '0') + '.png'; return im; }); });
       const loaded = this.vsFramesReady = Promise.all(clips.flat().map((im) => im.decode().catch(() => null)));
       return loaded.then(() => new Promise((done) => {
-        // the voice KI1 plays as its VS screen / FMVs start ($0588, sent the frame the VS screen opens)
-        const voice = () => { if(this.disposed||!imgs[0]?.isConnected)return;const p = this.app.sfx && this.app.sfx(1); if (p) p.command(0x0588); else setTimeout(voice, 100); };
-        voice();
+        Fight.prototype.vsVoice.call(this, imgs);
         const n = Math.max(1, ...clips.map((c) => c.length)), t0 = performance.now();
         const tick = () => {
           if (!imgs[0].isConnected) { done(); return; }
@@ -109,12 +135,48 @@
         requestAnimationFrame(tick);
       }));
     }
+    // The same clips, played by a worker on its own canvases: the whole fight loads behind them, and nothing it does on the
+    // main thread can hold a frame up. Null without OffscreenCanvas (then the page plays them, above); a worker that fails
+    // before it starts falls back to the page too. A timer, not requestAnimationFrame: it also ends in a hidden window.
+    playVsThreaded(pick, imgs) {
+      if (globalThis.KIVsWorker === false || typeof Worker !== 'function' || typeof OffscreenCanvas !== 'function' || !globalThis.HTMLCanvasElement?.prototype.transferControlToOffscreen || !imgs[0]) return null;
+      const sides = [], canvases = [];
+      pick.forEach((p, i) => {
+        const v = p.char.vs; if (!v || !imgs[i]) return;
+        const canvas = document.createElement('canvas'); canvases.push(canvas); imgs[i].after(canvas);
+        sides.push({ canvas: canvas.transferControlToOffscreen(), urls: Array.from({ length: v.frames }, (_, k) => new URL('arcade/' + v.dir + '/f' + String(k).padStart(3, '0') + '.png', document.baseURI).href) });
+      });
+      if (!sides.length) return null;
+      let url, worker;
+      try { url = URL.createObjectURL(new Blob(['(' + VS_WORKER + ')()'], { type: 'text/javascript' })); worker = new Worker(url); worker.postMessage({ sides }, sides.map((s) => s.canvas)); }
+      catch (e) { worker?.terminate(); canvases.forEach((c) => c.remove()); return null; } finally { if (url) URL.revokeObjectURL(url); }
+      let ready; this.vsFramesReady = new Promise((r) => { ready = r; });
+      return new Promise((done) => {
+        let started = false;
+        const end = () => { clearInterval(watch); worker.terminate(); ready(); done(); };
+        const watch = setInterval(() => { if (!imgs[0].isConnected) end(); }, 200);
+        worker.onmessage = ({ data }) => {
+          if (data !== 'ready') { end(); return; }
+          started = true; ready(); Fight.prototype.vsVoice.call(this, imgs); worker.postMessage('go');
+        };
+        worker.onerror = (e) => {
+          e.preventDefault(); if (started) { end(); return; }
+          clearInterval(watch); worker.terminate(); canvases.forEach((c) => c.remove());
+          Fight.prototype.playVsOnPage.call(this, pick, imgs).then(done); this.vsFramesReady.then(ready);
+        };
+      });
+    }
+    // the voice KI1 plays as its VS screen / FMVs start ($0588, sent the frame the VS screen opens)
+    vsVoice(imgs) {
+      const voice = () => { if(this.disposed||!imgs[0]?.isConnected)return;const p = this.app.sfx && this.app.sfx(1); if (p) p.command(0x0588); else setTimeout(voice, 100); };
+      voice();
+    }
     // ---- HUD (ours; the arcade's names / timer are blitter sprites we do not draw) ----
     buildHud() {
       const ui = this.app.ui, h = this.hud = document.createElement('div'); h.className = 'hud';
       this.pauseFoot = KIMenu.footer(ui, [{ key: 'start', label: 'Pause', act: () => this.pause() }], 'fight-foot');   // mouse players' Start
       if(this.classicHUD){h.hidden=true;h.style.display='none';h.setAttribute('aria-hidden','true');}
-      h.innerHTML = [0, 1].map((i) => '<div class="hp p' + (i + 1) + '"><div class="nm">' + this.pick[i].char.name + '<small>' + (this.pick[i].char.game === 1 ? 'KI' : 'KI2') + '</small></div>' +
+      h.innerHTML = [0, 1].map((i) => '<div class="hp p' + (i + 1) + '"><div class="nm">' + this.pick[i].char.name.toUpperCase() + '<small>' + (this.pick[i].char.game === 1 ? 'KI' : 'KI2') + '</small></div>' +
         '<div class="bar"><i class="dr"></i><i class="lv"></i></div><div class="pips"><b></b><b></b></div></div>').join('') + '<div class="clock">99</div>';
       ui.appendChild(h);
       this.hudEl = [0, 1].map((i) => { const e = h.querySelector('.hp.p' + (i + 1)); return { lv: e.querySelector('.lv'), dr: e.querySelector('.dr'), pips: [...e.querySelectorAll('.pips b')] }; });
@@ -142,18 +204,28 @@
     get accessSpeed() {
       return this.ready&&!this.paused&&!this.menu&&!this.waitDisk&&!this.frozen&&!this.endSeen?KIAccess.gameSpeed:1;
     }
-    pause() {
+    pause(side=this.paused?this.pauseSide:0) {
       if (this.menu || !this.ready || this.frozen || this.endSeen) return;     // no pause once the match is decided
+      this.pauseSide = side;
       this.paused = true;
       this.app.setPauseTheme?.(this,true);
       this.menu = new KIMenu(this.app.ui, 'Paused', [
         { label: 'Resume', act: () => this.resume() },
-        { label: 'Command List', act: () => { this.closeMenu(); this.menu = new KICmdList(this.app.ui, this.pick.map((p) => p.char), { onCancel: () => { this.closeMenu(); this.reopenPause(); } }); } },
+        { label: 'Command List', act: () => { this.closeMenu(); this.menu = new KICmdList(this.app.ui, this.pick.map((p) => p.char), { pauseSide:this.pauseSide,onCancel: () => { this.closeMenu(); this.reopenPause(); } }); } },
         { label: 'Restart Match', act: () => this.rematch() },
         { label: 'Character Select', act: () => { this.closeMenu(); this.leave(); this.app.toSelect(); } },
-        KIOptions.gameSpeedItem(() => this.menu.paint()),
+        KIOptions.pauseOptions(this, (title, items, back, opts) => {
+          this.closeMenu();
+          this.menu = new KIMenu(this.app.ui, title, items, { onCancel: back, ...opts });
+        }, () => { this.closeMenu(); this.pause(); }, {difficulty:this.pick[1]?.cpu?(back,show)=>this.pauseDifficulty(back,show):null}),
         { label: 'Exit To Main Menu', act: () => { this.closeMenu();this.leave();this.app.toMainMenu(); } },
-      ], { onCancel: () => this.resume() });
+      ], { onCancel: () => this.resume(), pauseSide:this.pauseSide });
+    }
+    pauseDifficulty(back,show) {
+      show('CPU Difficulty', KIArcadeProfile.LEVELS.slice(0,5).map((label,level)=>({
+        label:label+(level===this.difficulty?.level?' · Current':''),
+        act:()=>{this.difficulty=KIDifficulty.apply(this.b.m,this.game,level);back();}
+      })).concat({label:'Back',act:back}),back);
     }
     rematch() {
       if (!this.ready || !this.startState || this.disposed) return;
@@ -161,6 +233,7 @@
       // The decoded textures, GPU cache, disk cache and blitter hooks remain attached.
       this.app.setPauseTheme?.(this,false,false);this.closeMenu(); this.introEl?.remove(); this.introEl = null;
       this.b.restore(this.startState);
+      if(this.difficulty)this.difficulty=KIDifficulty.apply(this.b.m,this.game,this.difficulty.level);
       this.t = 0; this.paused = this.over = this.frozen = this.waitDisk = false;
       this.endSeen = this.endFrame = this.endSeenAt = this.endWinner = this.frozenAt = this.frozenWinner = 0;
       this.prevPad = 0xFFFF; this.intro = 999;
@@ -173,7 +246,7 @@
       this.updateHud();
       this.restartSerial = (this.restartSerial || 0) + 1;
     }
-    reopenPause() { this.paused = false; this.pause(); this.menu.i = 1; this.menu.prev = 0xFFFF; this.menu.paint(); }
+    reopenPause() { this.paused = false; this.pause(this.pauseSide); this.menu.i = 1; this.menu.prev = 0xFFFF; this.menu.paint(); }
     resume() { this.app.setPauseTheme?.(this,false);this.closeMenu(); this.paused = false; this.prevPad = 0xFFFF; if (this.dcs) this.dcs.ctx.resume(); }
     releaseTextures() { this.pauseFoot?.remove(); this.pauseFoot = null; this.app.setPauseTheme?.(this,false,false);this.cosmeticGlow=null;this.disposed=true;this.textureLease?.release();this.resultPanel?.remove(); }
     leave() { if (this.gameOverMusic) { this.app.stopCustom?.(); this.gameOverMusic = false; } this.releaseTextures();if (this.dcs) { this.dcs.stopAll(); this.dcs.ctx.resume(); } if (this.dcs1) this.dcs1.stopAll(); }
@@ -190,10 +263,12 @@
     matchOver(winner) {
       if(this.over)return;
       this.over = this.frozen = true;
+      this.dcs?.stopLoops();
+      this.dcs1?.stopLoops();
       this.showResultStats();
       const w = this.pick[winner];
       const t = this.app.mode === 'versus' && this.app.tournament?.live ? KITournament.after(this, winner, () => this.rematch(), () => { this.closeMenu(); this.leave(); }) : null;   // js/ui/tournament.js
-      this.menu = t ? new KIMenu(this.app.ui, t.title, t.items, { cls: 'end nt-match-options' }) : new KIMenu(this.app.ui, w.char.name + ' wins', [
+      this.menu = t ? new KIMenu(this.app.ui, t.title, t.items, { cls: 'end nt-match-options' }) : new KIMenu(this.app.ui, w.char.name.toUpperCase() + ' wins', [
         { label: 'Rematch', act: () => this.rematch() },
         { label: 'Character Select', act: () => { this.closeMenu(); this.leave(); this.app.toSelect(); } },
         { label: 'Exit To Main Menu', act: () => { this.closeMenu(); this.leave(); this.app.toMainMenu(); } },
@@ -206,16 +281,16 @@
         this.gameOverMusic = true; if (!ending) this.dcs?.stopChannel(0);
       }
     }
-    sampleStats() {
+    sampleStats(rumble=false) {
       const m=this.b.m,health=this.g.P.map(P=>({hp:m.rd16(P+0x54),bar:m.rd8(P+0x8F)}));
       this.resultStats??=[0,1].map(()=>({damage:0,score:0,bestHits:0}));
       this.g.P.forEach((P,i)=>{const stat=this.resultStats[i];stat.score=m.rd32(P+0xB4)>>>0;stat.bestHits=Math.max(stat.bestHits,m.rd8(P+0xE7),m.rd8(P+0x8D));
-        const before=this.statsHealth?.[i],now=health[i];if(before){const loss=before.bar===now.bar?before.hp-now.hp:before.bar===0&&now.bar===1?before.hp+0x7800-now.hp:0;if(loss>0)this.resultStats[i^1].damage+=loss;}});
+        const before=this.statsHealth?.[i],now=health[i];if(before){const loss=before.bar===now.bar?before.hp-now.hp:before.bar===0&&now.bar===1?before.hp+0x7800-now.hp:0;if(loss>0){this.resultStats[i^1].damage+=loss;if(rumble&&!this.pick[i].cpu)this.app.input.rumbleDamage?.(i,loss);}}});
       this.statsHealth=health;
     }
     showResultStats() {
       this.sampleStats();this.resultPanel?.remove();const panel=this.resultPanel=document.createElement('section');panel.className='nt-postfight';panel.setAttribute('aria-label','Match statistics');
-      this.resultStats.forEach((stat,i)=>{const card=document.createElement('article'),title=document.createElement('h3');title.textContent='PLAYER '+(i+1)+' · '+this.pick[i].char.name;card.appendChild(title);
+      this.resultStats.forEach((stat,i)=>{const card=document.createElement('article'),title=document.createElement('h3');title.textContent='PLAYER '+(i+1)+' · '+this.pick[i].char.name.toUpperCase();card.appendChild(title);
         for(const [name,value]of [['SCORE',stat.score],['DAMAGE',Math.round(stat.damage/256*10)/10],['BEST COMBO',stat.bestHits+' hits']]){const row=document.createElement('div'),label=document.createElement('span'),number=document.createElement('strong');label.textContent=name;number.textContent=String(value);row.append(label,number);card.appendChild(row);}panel.appendChild(card);});this.app.ui.appendChild(panel);
     }
     // frame lookups by offset in the art block: 4x art (fighters_4x meta) and the original-size frames
@@ -315,7 +390,7 @@
       if (this.over) pads = [0, 0];                   // result menu up: the win pose plays on, no input to the fight
       // Start pauses (it never reaches the arcade in a fight)
       const nw = (pads[0] | pads[1]) & ~(this.prevPad || 0); this.prevPad = pads[0] | pads[1];
-      if (nw & KIInput.BTN.Start) { this.pause(); return; }
+      if (nw & KIInput.BTN.Start) { this.pause(pads[0]&KIInput.BTN.Start?0:1); return; }
       pads = pads.map((p) => p & ~KIInput.BTN.Start);
       const b = this.b;
       // KI1 leaves the fight at timer 60, not zero. Freeze on its last fight
@@ -342,7 +417,7 @@
       if (b.m.ki1Sounds && b.m.ki1Sounds.length) { if (this.dcs1) for (const n of b.m.ki1Sounds) this.dcs1.command(n); b.m.ki1Sounds.length = 0; }   // a KI1 fighter's own sounds
       if (r === 'disk') { const serial = this.restartSerial; this.waitDisk = true; this.disk.load(b.waiting).then(() => { if (this.disposed || this.restartSerial !== serial) return; b.resume(); this.waitDisk = false; }); }
       const m = b.m;
-      this.sampleStats();
+      this.sampleStats(!this.over);
       // the arcade moved on from the fight (to its win / continue screens): stop on the previous frame, so the
       // winner stays on screen in the win pose under the result menu
       const want = (f) => f.slot || f.ch.type;     // Spinal's morph changes +00 but keeps his own type in +BC

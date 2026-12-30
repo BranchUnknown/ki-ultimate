@@ -37,14 +37,15 @@ async function assets(app,ch,color,slot){
  return list;
 }
 function release(side){const slot=slots[side];if(!slot)return;slot.dead=true;slot.lease?.release();slots[side]=null;}
-function warm(app,side,ch,color){
+function warm(app,side,ch,color,concurrency=2){
  if(!ch||!app?.tex)return;const key=keyOf(app,ch,color);if(slots[side]?.key===key)return;
  release(side);const slot={key,lease:null,dead:false};slots[side]=slot;
  slot.promise=(async()=>{
   await idle();if(slot.dead)return;
   const list=await assets(app,ch,color,slot);if(!list||slot.dead)return;
   // low concurrency, decode only: the select screen keeps animating while this runs; the fight uploads to the GPU
-  const lease=await app.tex.preload(list,{concurrency:2,upload:false});
+  // (the VS screen asks for more: only its clips play then)
+  const lease=await app.tex.preload(list,{concurrency,upload:false});
   if(slot.dead)lease.release();else slot.lease=lease;
  })().catch(()=>{});   // silent: the fight loader reports any real failure
 }

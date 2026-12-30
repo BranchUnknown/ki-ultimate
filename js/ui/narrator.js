@@ -110,7 +110,7 @@
   if(label!==s.label){s.label=label;s.at=now;say(label);}}   // the item's setting changed (Left / Right)
  // ---- screens (polled each frame from main.js) ----
  let screen=null,watch=null;
- const gameTag=ch=>ch?(ch.game===1?'KI1':ch.game===2?'KI2':''):'';
+ const gameTag=ch=>ch?.id?KIRoster.gameTag(ch):ch?(ch.game===1?'KI1':ch.game===2?'KI2':''):'';
  const nameOf=ch=>ch?ch.name+(ch.game===1||ch.game===2?', '+gameTag(ch):''):'';
  function selectWatch(sc){const snap=()=>sc.side.map((s,i)=>{const shown=s.active||(i===1&&sc.side[0].locked&&!sc.solo);if(!shown)return null;const ch=sc.charAt(s.cur);
    const banks=s.stage===1&&ch?sc.banks(i):null,bank=banks?.[s.bank||0],e=bank?.entries[s.slot];
@@ -154,7 +154,7 @@
  // SNES Y role) or F3 reads both players' cards from the same numbers the cards show
  const STATS=[['score','Score'],['damage','Damage'],['combos','Combos'],['bestHits','Best combo'],['bestDamage','Best damage'],['manual','Manual'],['auto','Auto'],['juggle','Juggle']];
  function statsShown(sc){return !!sc?.postFight&&!sc.postFight.hidden&&sc.world?.match?.phase==='over';}
- function matchStats(sc){const w=sc.world,stats=w.stats?.snapshot(w.actors)||[];
+ function matchStats(sc){if(globalThis.KINerdStats?.isOpen(sc)){say(KINerdStats.spoken(sc),{force:true});return;}const w=sc.world,stats=w.stats?.snapshot(w.actors)||[];
   say(stats.map((st,i)=>['Player '+(i+1)+', '+fightName(sc,i),...STATS.map(([k,label])=>{const v=k==='damage'||k==='bestDamage'?Math.round((st?.[k]||0)/256*10)/10:st?.[k]||0;return label+' '+v;})]).flat(),{force:true});}
  function fightWatch(sc){let intro=false,phase='',breaks=0,seen=0,training=null,statsPrompt=false,prevPad=0;
   return pads=>{const w=sc.world,m=w?.match;if(!m)return;

@@ -38,6 +38,7 @@ const RIVAL_SHOT=Object.freeze({finish:'rival-green'});   // rivalShot: green ri
 // END saves (records need all three). Remember Me at the top keeps this player's initials (per side, in
 // localStorage) and fills them in next time; they are still only saved when the player picks END.
 const INITIALS_KEY='kiu.initials',INITIALS_CELLS=[...'ABCDEFGHIJKLMNOPQRSTUVWXYZ','DEL','END'],INITIALS_COLS=7;
+const manualInitials=[];
 const rememberedInitials=()=>{try{return JSON.parse(localStorage.getItem(INITIALS_KEY))||{};}catch{return {};}};
 class KIInitialsEntry {
  constructor(parent,candidate,{split,save}){
@@ -45,6 +46,8 @@ class KIInitialsEntry {
   this.side=side;this.save=save;this.prev=0xFFFF;this.busy=false;
   this.remember=typeof saved==='string'&&/^[A-Z]{3}$/.test(saved);
   this.letters=this.remember?[...saved]:[];
+  const streak=manualInitials[side];
+  this.reminder=!this.remember&&streak?.count===3;
   this.at=this.remember?INITIALS_CELLS.length-1:0;this.row=this.remember?3:0;   // remembered: the cursor waits on END
   const el=this.el=document.createElement('div');el.className='menu nt-record-entry nt-initials'+(split?' nt-half nt-half-'+side:'');
   el.innerHTML='<div class="mbox"><div class="mt"></div><p class="menu-subtitle"></p><div class="nti-remember" role="button"></div><div class="nti-grid"></div><div class="nti-slots"><span></span><span></span><span></span></div><p class="nti-help">◀ ▲ ▼ ▶ MOVE · CONFIRM PICKS · BACK DELETES</p></div>';
@@ -53,6 +56,11 @@ class KIInitialsEntry {
   const grid=el.querySelector('.nti-grid');
   this.cells=INITIALS_CELLS.map((label,k)=>{const c=document.createElement('div');c.className='nti-cell'+(label.length>1?' nti-word':'');c.textContent=label;c.addEventListener('mouseenter',()=>{this.row=k/INITIALS_COLS|0;this.at=k;this.paint();});c.addEventListener('click',()=>{this.row=k/INITIALS_COLS|0;this.at=k;this.pick();});grid.appendChild(c);return c;});
   const rem=this.rem=el.querySelector('.nti-remember');rem.addEventListener('mouseenter',()=>{this.row=-1;this.paint();});rem.addEventListener('click',()=>{this.row=-1;this.pick();});
+  if(this.reminder){
+   rem.classList.add('nti-reminder');
+   const message=document.createElement('p');message.className='nti-reminder-message';
+   message.textContent='Hey did you see this???';rem.after(message);
+  }
   parent.appendChild(el);this.paint();
   // screen reader (narrator.js): what this screen is, then each cell as the cursor lands on it and each letter entered
   this.speak(['Player '+(side+1)+', KI'+candidate.game+' record qualify. Enter your initials',300,this.remember?'Remembered initials '+this.spelled()+'. Press the A button on End to save your initials and continue, or Delete to change them.':'Pick three letters with the A button. The B button deletes one.',300,this.cellText()],{queue:true});
@@ -83,7 +91,12 @@ class KIInitialsEntry {
  }
  finish(){
   const name=this.letters.join(''),all=rememberedInitials();
-  if(this.remember)all[this.side]=name;else delete all[this.side];
+  if(this.remember){all[this.side]=name;delete manualInitials[this.side];}
+  else{
+   delete all[this.side];
+   const previous=manualInitials[this.side];
+   manualInitials[this.side]={name,count:previous?.name===name?previous.count+1:1};
+  }
   try{localStorage.setItem(INITIALS_KEY,JSON.stringify(all));}catch{}
   this.busy=true;KIMenu.onPick?.();this.el.classList.add('nti-saving');this.el.querySelector('.nti-help').textContent='SAVING RECORD…';this.speak('Saving record for '+this.spelled());this.save(name);
  }
@@ -181,17 +194,9 @@ function metalTitle(img,{cuts=[0,img.naturalWidth],height=img.naturalHeight,scal
   c.style.width=W+'px';c.style.height=H+'px';c.dataset.overlap=String(pad*2+D*.5);return c;
  });
 }
-// PLAYER n WINS / DRAW in READY's chrome: the text drawn white in KIArcade (at 2x, for clean edges) and handed to
-// metalTitle as one piece, with a shallower extruded side for the smaller letters. No flash or glint. null until the
-// font has loaded (the banner shows plain text meanwhile).
-function bannerTitle(text){
- const S=2,font=(72*S)+'px KIArcade';if(document.fonts&&!document.fonts.check('72px KIArcade',text))return null;
- const probe=document.createElement('canvas').getContext('2d');probe.font=font;probe.letterSpacing=(4*S)+'px';
- const m=probe.measureText(text),asc=Math.ceil(m.actualBoundingBoxAscent),h=asc+Math.ceil(m.actualBoundingBoxDescent)+4*S,w=Math.ceil(m.width)+8*S;
- const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');g.font=font;g.letterSpacing=probe.letterSpacing;g.fillStyle='#fff';g.fillText(text,4*S,asc+2*S);
- const out=metalTitle(c,{cuts:[0,w],height:h,scale:1/S,depth:8})[0];out.className='nt-banner-metal';return out;
-}
 const optionSource=option=>globalThis.KILang?.source(option)??option?.textContent??'';
+const fighterName=c=>String(c?.name||'').replace(/^T\.\s*J\.\s*/i,'');   // KI1's T.J. Combo and KI2's Combo are a mirror match too
+const TEAM_READY_FRAMES=81;
 class NativeTest {
  constructor(app,pick) {
   this.holidayCosmetics=globalThis.KIHolidayCosmetics?.enabled();
@@ -218,10 +223,9 @@ class NativeTest {
   }
   // mirror match (the same fighter on both sides, either game): the second fighter's sounds a little lower, unless a
   // Shadow skin on just one of them already sets the voices apart (Options › Accessibility › Mirror Match Pitch)
-  const fighterName=c=>String(c?.name||'').replace(/^T\.\s*J\.\s*/i,'');   // KI1's T.J. Combo and KI2's Combo are a mirror match too
   if(pick[0]?.char&&pick[1]?.char&&fighterName(pick[0].char)===fighterName(pick[1].char)&&this.audio.shadowSides[0]===this.audio.shadowSides[1]&&globalThis.KIAccess?.mirrorPitch!==false)this.audio.mirrorSide=1;   // Shadow skin voices: flanger + doubled 3 semitones down (dcs.js)
  this.combat=new KINativeCombat();this.combatEnabled=true;this.lastHit=null;this.comboHUD=[{count:0,until:0},{count:0,until:0}];this.hudFrame=0;
-  app.sfxStop();app.menuMusic=0;app.ui.innerHTML='';this.root=document.createElement('div');this.root.className='native-test';app.ui.appendChild(this.root);
+  app.sfxStop();app.selectMusicEnd?.();app.menuMusic=0;app.ui.innerHTML='';this.root=document.createElement('div');this.root.className='native-test';app.ui.appendChild(this.root);
   this.root.innerHTML='<div class="nt-match-state"><span class="nt-clock-label">Training</span><div class="nt-practice nt-assist-strength" role="status" hidden></div></div><div class="nt-breaker-drill" hidden><div class="nt-breaker-prompt">Press '+KIMenu.trigger('LT')+' + '+KIMenu.trigger('RT')+' to change to a new attack</div><p class="nt-breaker-feedback" role="status" hidden></p></div><div class="nt-sides"></div><div class="nt-banner" aria-live="polite" hidden></div><div class="nt-alert" role="status">Loading fighters…</div><button class="nt-pause-open" data-action="open-pause">Start / Esc · Pause</button><div class="nt-footer" role="dialog" aria-label="Pause options" hidden><h1>Paused</h1><p class="nt-note">Ultimate Engine · Development build. Some specials, finishers and 3D stages remain unfinished.</p><button data-action="pause">Resume</button><label><input type="checkbox" data-action="hits" checked> Hit resolution</label> <button data-action="match">Play match</button><button data-action="reset">Reset training</button><button data-action="select">Change fighters</button><button data-action="arcade">Return to existing game</button><div class="nt-debug"></div><p>P1: WASD · N J I / M K O &nbsp; P2: arrows · numpad 4 5 6 / 1 2 3.<br>Start or Esc resumes. Source move tools are available below for development testing.</p></div>';
   this.breakerDrill=this.root.querySelector('.nt-breaker-drill');
   this.breakerFeedback=this.breakerDrill.querySelector('.nt-breaker-feedback');
@@ -258,8 +262,9 @@ class NativeTest {
   this.stageSelect.onchange=()=>this.setStage(this.stageSelect.value).catch(error=>{this.stageStatus.textContent=String(error.message||error);this.stageSelect.value=this.stageId||'ki1:10';});
   this.panels=pick.map((p,i)=>{
    const el=document.createElement('section');el.className='nt-side';
-   const title=document.createElement('h2');title.textContent='P'+(i+1)+' · KI'+p.char.game+' '+p.char.name;el.appendChild(title);
+   const title=document.createElement('h2');title.append('P'+(i+1)+' · '+KIRoster.gameTag(p.char)+' ',p.char.name.toUpperCase());el.appendChild(title);
    const health=document.createElement('div');health.className='nt-health';health.setAttribute('role','meter');health.setAttribute('aria-label','Player '+(i+1)+' health');health.setAttribute('aria-valuemin','0');health.setAttribute('aria-valuemax','120');const fill=document.createElement('div');fill.className='nt-health-fill';health.appendChild(fill);const spark=document.createElement('div');spark.className='nt-health-spark';spark.setAttribute('aria-hidden','true');spark.hidden=true;health.appendChild(spark);const tip=document.createElement('div');tip.className='nt-health-tip';tip.setAttribute('aria-hidden','true');health.appendChild(tip);el.appendChild(health);
+   const easyCombos=document.createElement('span');easyCombos.className='nt-easy-combos';easyCombos.textContent='EZ';easyCombos.title='Really Easy Combos active';easyCombos.hidden=true;health.appendChild(easyCombos);
    const lockout=document.createElement('div');lockout.className='nt-lockout';lockout.hidden=true;el.appendChild(lockout);
    const meter=document.createElement('div');meter.className='nt-meter';el.appendChild(meter);const artSource=document.createElement('span');artSource.className='nt-artsrc';artSource.hidden=true;if(i)title.prepend(artSource);else title.appendChild(artSource);/* beside the name, toward the clock */const combo=document.createElement('div');combo.className='nt-combo';el.appendChild(combo);
    const comboInputs=document.createElement('ol');comboInputs.className='nt-combo-inputs';comboInputs.hidden=true;
@@ -273,10 +278,17 @@ class NativeTest {
    const label=document.createElement('label');label.textContent='Source move ID ';const input=document.createElement('input');input.type='number';input.min='0';input.value='0';label.appendChild(input);debug.appendChild(label);
    const run=document.createElement('button');run.textContent='Run move';run.disabled=true;run.onclick=()=>this.runMove(i,Number(input.value));debug.appendChild(run);
    const reset=document.createElement('button');reset.textContent='Recover / idle';reset.disabled=true;reset.onclick=()=>this.reset(i);debug.appendChild(reset);
-   this.root.querySelector('.nt-debug').appendChild(debug);this.root.querySelector('.nt-sides').appendChild(el);return {el,status,input,run,reset,fill,spark,tip,health,meter,artSource,combo,lockout,liveCombo,airCapture,comboInputs};
+   this.root.querySelector('.nt-debug').appendChild(debug);this.root.querySelector('.nt-sides').appendChild(el);return {el,status,input,run,reset,fill,spark,tip,health,easyCombos,meter,artSource,combo,lockout,liveCombo,airCapture,comboInputs};
   });
+  if(pick.teamElimination){
+   this.teamBodies=[null,null];
+   this.teamCounts=this.panels.map(panel=>{
+    const count=document.createElement('div');count.className='nt-team-count';
+    panel.health.after(count);return count;
+   });
+  }
   this.root.querySelector('[data-action="hits"]').onchange=e=>{this.combatEnabled=e.target.checked;this.lastHit=null;this.actors?.forEach((a,i)=>this.reset(i));};
-  this.root.querySelector('[data-action="reset"]').onclick=()=>{if(!this.world)return;const paused=this.world.training&&this.world.match.paused;if(!this.world.training)this.world.initialSeed=this.matchSeed();this.world.resetMatch();this.world.match.paused=paused;this.stage?.reset(this.actors,this.t);this.audio.clear();if(!this.world.training)this.music?.restart();this.syncPause();this.updateHUD();};
+  this.root.querySelector('[data-action="reset"]').onclick=()=>{if(!this.world)return;this.clearVictoryMovie();const paused=this.world.training&&this.world.match.paused;if(!this.world.training)this.world.initialSeed=this.matchSeed();this.world.resetMatch();this.world.match.paused=paused;this.stage?.reset(this.actors,this.t);this.audio.clear();if(!this.world.training)this.music?.restart();this.syncPause();this.updateHUD();};
   this.root.querySelector('[data-action="match"]').onclick=()=>{if(this.world?.training)this.playMatch();else this.training();};
   this.root.querySelector('[data-action="pause"]').onclick=()=>this.pause();
   this.pauseFoot=KIMenu.footer(this.root,[{key:'start',label:'Pause',act:()=>this.pause()}],'fight-foot');   // mouse players' Start (the HUD pills stay hidden)
@@ -287,7 +299,7 @@ class NativeTest {
   this.readouts=document.createElement('div');this.readouts.className='nt-readouts';this.readouts.hidden=!this.readoutVisible;
   this.panels.forEach((p,i)=>{
    const box=document.createElement('section');box.className='nt-fighter-readout';
-   const title=document.createElement('h2');title.textContent='P'+(i+1)+' · '+pick[i].char.name;
+   const title=document.createElement('h2');title.append('P'+(i+1)+' · ',pick[i].char.name.toUpperCase());
    p.status.className='nt-move-readout';
    p.control=document.createElement('p');p.control.className='nt-control-readout';p.control.hidden=true;
    p.resources=document.createElement('p');p.resources.className='nt-resources-readout';
@@ -309,19 +321,24 @@ class NativeTest {
  }
  startVersusLoading(){
   this.root.classList.add('is-vs-loading');
-  const side=i=>'<div class="vs-side p'+(i+1)+'"><div class="vs-name">'+this.pick[i].char.name+'<small>Killer Instinct'+(this.pick[i].char.game===2?' 2':'')+'</small></div><div class="vs-clip"><img alt=""></div></div>';
+  const side=i=>'<div class="vs-side p'+(i+1)+'"><div class="vs-name"><small>'+(this.pick[i].char.ultimateOnly?KIRoster.gameTag(this.pick[i].char).replace(/[<&]/g,''):'Killer Instinct'+(this.pick[i].char.game===2?' 2':''))+'</small></div><div class="vs-clip"><img alt=""></div></div>';
   this.vsLoading=document.createElement('div');this.vsLoading.className='loading vsload nt-vsload';
   this.vsLoading.innerHTML=side(0)+'<div class="vs-vs">VS</div>'+side(1)+'<canvas class="vs-logo3d" width="480" height="480"></canvas><img class="vs-logo" alt="" hidden><div class="texture-load-status">Loading fight assets…</div><div class="lb"><i></i></div>';
   this.root.appendChild(this.vsLoading);
+  this.vsLoading.querySelectorAll('.vs-name').forEach((label,i)=>label.prepend(this.pick[i].char.name.toUpperCase()));
   this.vsLoading.querySelectorAll('.vs-clip img').forEach((image,i)=>{
    const char=this.pick[i].char;
    if(char.standalone)image.src=char.portraitUrl;
   });
   try{this.vsLogo=new KILogo3D(this.vsLoading.querySelector('canvas'));}catch{}
   if(!this.vsLogo?.alive){this.vsLoading.querySelector('canvas').hidden=true;const logo=this.vsLoading.querySelector('.vs-logo');logo.hidden=false;logo.src='img/ultimate.png';logo.classList.add('spin');}
-  this.vsDone=KIFight.prototype.playVs.call(this,this.pick);
-  // the VS screen stays up until the Blitz entry closes (KIBlitz.SECONDS), however short the fighters' clips
-  if(this.blitzMatch){this.blitzEntry=new KIBlitz.Entry(this.vsLoading,this.pick.map(p=>!p.cpu),{app:this.app});this.vsDone=Promise.all([this.vsDone,this.blitzEntry.done]);}
+  this.vsClips=this.vsDone=KIFight.prototype.playVs.call(this,this.pick);
+  // The VS screen waits for the Blitz entry to lock as well as for the fighters' clips.
+  if(this.blitzMatch){
+   // Entry only offers Start to lock in when exactly one side is human.
+   this.blitzEntry=new KIBlitz.Entry(this.vsLoading,this.pick.map(p=>!p.cpu),{app:this.app,earlyConfirm:true});
+   this.vsDone=Promise.all([this.vsDone,this.blitzEntry.done]);
+  }
  }
  setLoading(label,complete=0,total=0){
   if(this.disposed)return;
@@ -336,10 +353,14 @@ class NativeTest {
   this.loadBar.querySelector('b').style.width=(total?Math.min(100,complete/total*100):0)+'%';
  }
  async load() {
+  // setStage starts beside the rest and waits for this before it touches the fight world; opened on every way out of the load.
+  this.worldReady=new Promise(resolve=>{this.worldBuilt=resolve;});
+  try{await this.loadFight();}finally{this.worldBuilt();}
+ }
+ async loadFight() {
   // Give the VS clips decode priority before competing fight-image work starts.
   if(this.vsFramesReady)await this.vsFramesReady;
-  // Buffer independent metadata downloads during the FMVs. Parsing large art
-  // manifests and preparing the renderer wait until playback has finished.
+  // Everything loads behind the FMVs and the Blitz Code entry; the fight starts once all three are done.
   const buffered=new Map();
   if(this.vsDone){
    const urls=new Set(this.pick.flatMap(p=>['arcade/'+p.char.dir+'/meta.json','arcade/'+p.char.dir.replace('_4x','')+'/meta.json']));
@@ -347,9 +368,13 @@ class NativeTest {
    for(const url of urls)buffered.set(url,(globalThis.KIFighterWarm?.cached(url)?.then(text=>new Response(text))||fetch(url,{cache:'no-cache'})).then(async response=>{const text=await response.text();return {ok:response.ok,status:response.status,json:async()=>JSON.parse(text)};}));
    // Attach rejection handlers now; the normal load path reports individual failures.
    for(const pending of buffered.values())pending.catch(()=>{});
-   await this.vsDone;if(this.disposed)return;
+   // The fighters' art decodes off the main thread meanwhile (the character select may have done it already).
+   if(!this.pick.teamElimination)this.pick.forEach((p,i)=>globalThis.KIFighterWarm?.warm(this.app,i,p.char,p.color||0,6));
   }
   const fetchMatch=(url,options)=>buffered.get(url)||fetch(url,options);
+  const stage=this.setStage(this.stageSelect.value);stage.catch(()=>{});   // a failure is reported where it is awaited
+  const team=this.pick.teamElimination,roster=team?team.teams.flat():this.pick;
+  const active=team?this.pick.teamSlots.map((slot,side)=>side*team.size+slot):[0,1];
   this.setLoading('Loading fighter programs and art metadata…');
   const loadFighter=async p=>{
    const ch=p.char;
@@ -359,7 +384,7 @@ class NativeTest {
    if(ch.game===1){   // every streamed KI1 bank (finishers, Ultras, specials, win poses, dance, acid, splat, roar)
     const banks=(await streamedArt(1,ch.type,art1x)).costumes[String(p.color||0)];
     // Eyedol's fireball No Mercy dissolves its victim in green ashes; anyone else's acid keeps the dissolve palette
-    const eyedol=this.pick.some(o=>o!==p&&o.char.type===11);   // KI2 Gargos's fire breath No Mercy too (js/engine/gargos-finishers.js)
+    const eyedol=roster.some(o=>o!==p&&o.char.type===11);   // KI2 Gargos's fire breath No Mercy too (js/engine/gargos-finishers.js)
     for(const bank of banks){
      const effect=bank.effect==='19g'?(eyedol?19:null):bank.effect===19&&eyedol?null:bank.effect;
      if(effect===null)continue;if(!finisherBanks.has(effect))finisherBanks.set(effect,new Map());
@@ -385,36 +410,66 @@ class NativeTest {
    finisherBanks.set('second',new Map([...secondBanks.values()].flatMap(ids=>[...ids])));   // preloaded with the rest
    return {art1x,definition:image.fighter(ch.type),meta,meta1,finisherBanks,secondBanks,second,anyBank,original:new Map(meta1.anims.flatMap(a=>a.frames).filter(g=>g&&g.file).map(g=>[g.offset,g])),main};
   };
-  const data=await Promise.all(this.pick.map(loadFighter));
+  const rosterData=await Promise.all(roster.map(loadFighter)),data=active.map(i=>rosterData[i]);
+  if(this.disposed)return;
   data.forEach((d,i)=>this.showArtSource(i,d));
-  this.fighterModels=this.pick.map(p=>p.char.model?KIModelFighter.create(this.app.gl,p.char,p.modelColor??p.color,this.app.tex):null);
+  const models=roster.map(p=>p.char.model?KIModelFighter.create(this.app.gl,p.char,p.modelColor??p.color,this.app.tex):null);
+  this.fighterModels=active.map(i=>models[i]);
+  if(team)this.teamAssets={data:rosterData,models,morphs:new Map()};
   // Santa Jago (model.hitEffect 'sweets'): his blood particles become thrown 3D sweets (js/render/sweets-effect.js)
   this.sweetSides=new Set(this.pick.map((p,i)=>p.char.model?.hitEffect==='sweets'?i:-1).filter(i=>i>=0));
   this.sweets=this.sweetSides.size&&globalThis.KISweetsEffect?new KISweetsEffect(this.app.gl,this.pick[[...this.sweetSides][0]].char.model.sweets):null;
   // Santa Jago's teleport clouds: KI1 Orchid's magic cloud (her frog No Mercy, streamed bank 6, anim 160, costume 0)
   this.teleportCloud=null;
-  if(this.pick.some(p=>p.char.teleport))fetch('arcade/art/kinst/finishers/9/meta.json').then(r=>r.ok?r.json():null).then(meta=>{
+  if(roster.some(p=>p.char.teleport))fetch('arcade/art/kinst/finishers/9/meta.json').then(r=>r.ok?r.json():null).then(meta=>{
    const b=meta?.costumes?.['0']?.find(b=>b.effect===6&&b.id===160&&!(b.sectionIndex||0));if(!b||this.disposed)return;
    this.teleportCloud=b.frames;for(const f of b.frames)if(f?.asset)this.app.tex.prefetch(f.asset);
   }).catch(error=>console.warn('Teleport cloud art',error));
-  await Promise.all(this.fighterModels.map(model=>model?.ready));
-  if(this.disposed){this.fighterModels.forEach(model=>model?.release());return;}
-  const customFighters=this.fighterModels.map(model=>model?.customFighter);
+  await Promise.all(models.map(model=>model?.ready));
+  if(this.disposed)return;
+  if(roster.some(p=>p.char.audioCues?.length)){
+   if(team)this.teamCueSource=new KINativeAudio.FighterCues(this.app,roster);
+   else{this.fighterCues=new KINativeAudio.FighterCues(this.app,this.pick);this.fighterCues.audio=this.audio;}
+  }
+  // Sounds, the announcer and the stage don't need each other: they load beside the fighters' art, and all are awaited below.
+  const sounds=Promise.all([
+   ...(team?Array.from({length:team.size},(_,i)=>[rosterData[i],rosterData[i+team.size]]):[data]).map(pair=>
+    KINativeAudio.preload(pair.map(d=>d.definition),game=>this.app.sfxReady?.(game),team?[true,true]:this.audio.shadowSides,team?1:this.audio.mirrorSide)),
+   (this.teamCueSource||this.fighterCues)?.preload()
+  ]);
+  // Combo titles / digits / bonus from each game's original announcer code (native-announcer-ki1.js); glyph text if unavailable
+  this.announcers=new Map();
+  const announcers=(async()=>{for(const game of [1,2])if(!this.disposed&&rosterData.some(d=>d.definition.game===game)&&globalThis.KINativeAnnouncer&&globalThis.KIBoot){try{this.announcers.set(game,await KINativeAnnouncer.create(this.app.gl,game));}catch(error){console.warn('KI'+game+' announcer unavailable',error);}}})();
+  const together=Promise.all([sounds,announcers]);together.catch(()=>{});   // a failure is reported where it is awaited
   // Spinal's morph (op 35) draws him as the opponent; across games, as their counterpart from his own game
   this.setLoading('Loading morph art and effect manifests…');
-  const skins=[];
-  for(let i=0;i<2;i++){
-   const ch=this.pick[i].char,other=this.pick[i^1];if(ch.type!==3)continue;
-   if(other.char.game===ch.game){data[i].morphs=new Map([[other.char.type,{data:data[i^1],char:other.char,color:other.color}]]);continue;}
-   // the counterpart, or (no counterpart) every one of Spinal's own game's four he may pick at random (KINativeMorph)
-   const types=KINativeMorph.choices(ch.game,other.char.type)||[KINative.counterpartType(other.char.type)];data[i].morphs=new Map();
-   for(const type of types){const char=KIRoster.cast.find(c=>c.game===ch.game&&c.type===type),morph={data:await loadFighter({char,color:0}),char,color:0};data[i].morphs.set(type,morph);skins.push(morph);}
+  const skins=[],extras=new Map();
+  for(let i=0;i<roster.length;i++){
+   const ch=roster[i].char;if(ch.type!==3)continue;
+   const opposite=team?Array.from({length:team.size},(_,slot)=>(i<team.size?team.size:0)+slot):[i^1];
+   for(const j of opposite){
+    const other=roster[j],morphs=new Map();
+    if(other.char.game===ch.game)morphs.set(other.char.type,{data:rosterData[j],char:other.char,color:other.color});
+    else{
+     const types=KINativeMorph.choices(ch.game,other.char.type)||[KINative.counterpartType(other.char.type)];
+     for(const type of types){
+      const key=ch.game+':'+type;let morph=extras.get(key);
+      if(!morph){
+       const char=KIRoster.cast.find(c=>c.game===ch.game&&c.type===type);
+       morph={data:await loadFighter({char,color:0}),char,color:0};extras.set(key,morph);skins.push(morph);
+      }
+      morphs.set(type,morph);
+     }
+    }
+    if(team)this.teamAssets.morphs.set(i+':'+j,morphs);
+    if(active.includes(i)&&active.includes(j))rosterData[i].morphs=morphs;
+   }
   }
-  const fighters=[...data.map((d,i)=>({ch:this.pick[i].char,color:this.pick[i].color,meta:d.meta,meta1:d.meta1,original:d.art1x})),...skins.map(m=>({ch:m.char,color:m.color,meta:m.data.meta,meta1:m.data.meta1,original:m.data.art1x}))];
+  const fighters=[...rosterData.map((d,i)=>({ch:roster[i].char,color:roster[i].color,meta:d.meta,meta1:d.meta1,original:d.art1x})),...skins.map(m=>({ch:m.char,color:m.color,meta:m.data.meta,meta1:m.data.meta1,original:m.data.art1x}))];
   // Hit sparks / blood: each game's boot effect animations its emitters' child scripts use, in its spark palettes
   // (and KI1 Glacius' / Cinder's costume palettes), preloaded like the rest. this.effects: game -> palette -> anim -> frames
   const sparkAssets=[];this.effects=new Map();this.hitArt=new Map();
-  for(const game of new Set([2,...this.pick.map(p=>p.char.game)])){
+  for(const game of new Set([2,...roster.map(p=>p.char.game)])){
    const dir=game===1?'kinst':'kinst2',records=game===1?0x8803422A:0x880308CA,children=game===1?0x8805E310:0x8805E410;
    const im=await program(game),meta=await fetchMatch('arcade/art/'+dir+'/effects/meta.json').then(r=>{if(!r.ok)throw Error('Effect art HTTP '+r.status);return r.json();}),anims=new Set();
    for(let id=1;id<40;id++){const child=im.u8(records+id*10+4);anims.add(im.u8(children+child*8+4));}
@@ -422,7 +477,7 @@ class NativeTest {
    if(game===1){anims.add(62);anims.add(1);}   // Sabrewulf's drool, child scripts 15 / 1 (native-auras.js)
    if(game===2)anims.add(12);    // shared-bank child 122's burst (palette 7)
    if(game===2)anims.add(31);    // the bar-break READY and TIME OUT banners (palette 76)
-   const palettes=game===1?[68,69,71,72,...this.pick.filter(p=>p.char.game===1&&(p.char.type===5||p.char.type===7)).map(p=>6*(p.char.type-1)+(p.color||0)+1),...(this.pick.some(p=>p.char.game===1&&p.char.type===8)?[0x29]:[])]:[7,67,68,69,72,76];   // 7: shared-bank child 122
+   const palettes=game===1?[68,69,71,72,...roster.filter(p=>p.char.game===1&&(p.char.type===5||p.char.type===7)).map(p=>6*(p.char.type-1)+(p.color||0)+1),...(roster.some(p=>p.char.game===1&&p.char.type===8)?[0x29]:[])]:[7,67,68,69,72,76];   // 7: shared-bank child 122
    const byPalette=new Map(palettes.map(pal=>[pal,new Map([...anims].map(a=>[a,meta[pal]?.[a]||[]]))]));this.effects.set(game,byPalette);
    const foreign=game===1?(fighters.some(f=>f.ch.game===2&&f.ch.type===5)?[67]:[]):fighters.filter(f=>f.ch.game===1&&(f.ch.type===5||f.ch.type===7)).map(f=>6*(f.ch.type-1)+(f.color||0)+1);
    for(const pal of new Set(foreign)){const frames=globalThis.KINativeCrossBlood?.[game]?.[pal];if(!frames)throw Error('Missing cross-game blood palette '+game+'/'+pal);byPalette.set(pal,new Map([...anims].map(a=>[a,frames[a]||[]])));}
@@ -430,44 +485,29 @@ class NativeTest {
    for(const ids of byPalette.values())for(const frames of ids.values())for(const g of frames)if(g.asset)sparkAssets.push(g.asset);
   }
   // KI2 particles (trails / impact puffs / clash bursts): indexed boot chunks 6 and 10, drawn in the particle's ramp
-  this.particleArt=this.pick.some(p=>p.char.game===2)?await fetch('arcade/art/native-additive/ki2/particles/meta.json').then(r=>{if(!r.ok)throw Error('Particle art HTTP '+r.status);return r.json();}):null;
+  this.particleArt=roster.some(p=>p.char.game===2)?await fetch('arcade/art/native-additive/ki2/particles/meta.json').then(r=>{if(!r.ok)throw Error('Particle art HTTP '+r.status);return r.json();}):null;
   if(this.particleArt)for(const frames of Object.values(this.particleArt))for(const g of frames)sparkAssets.push(g.asset);
   const paletteAssets=Object.entries(globalThis.KINativePaletteOverrideFrames||{}).filter(([key])=>fighters.some(f=>key.startsWith(f.ch.game+':'+f.ch.type+':'))).flatMap(([,frames])=>Object.values(frames).map(g=>g.asset));
-  const editCatalogs=globalThis.KIAnimationCatalog?await Promise.all(this.pick.map(p=>KIAnimationEdits.hasFor(p.char)?KIAnimationCatalog.load(p.char,p.color||0):null)):[];
-  data.forEach((d,i)=>{d.editAnimations=editCatalogs[i]?KIAnimationCatalog.runtime(editCatalogs[i]):null;});
-  if(data.length>1)data.forEach((d,i)=>{try{KIAnimationEdits.warmShakes?.(data[i^1].definition,d.definition);}catch{}});   // edited finisher reactions: whether their sources shake
-  const editAssets=editCatalogs.flatMap((c,i)=>c?KIAnimationEdits.assetsFor(this.pick[i].char,c):[]);
-  const ki2StreamAssets=globalThis.KINativeArtStreamKI2?KINativeArtStreamKI2.assets(this.pick.filter(p=>p.char.game===2).map(p=>p.char.type)):[];
-  const finisherAssets=[...ki2StreamAssets,...editAssets,...sparkAssets,...paletteAssets,...[...data,...skins.map(m=>m.data)].flatMap(d=>[...d.finisherBanks.values(),...d.secondBanks.values()].flatMap(bank=>Array.from(bank.values()).flatMap(frames=>frames.filter(f=>f?.asset).map(f=>f.asset))))];
-  this.textureLease=await this.app.tex.preload([...KITextureAssets.manifest(fighters,this.app.art1x?'original':'upscale',{additive:false}),...KINativeAdditive.manifest(fighters),...finisherAssets,...(this.holidayCosmetics?KIHolidayCosmetics.assets(this.pick):[])],{progress:p=>{
+  const editCatalogs=globalThis.KIAnimationCatalog?await Promise.all(roster.map(p=>KIAnimationEdits.hasFor(p.char)?KIAnimationCatalog.load(p.char,p.color||0):null)):[];
+  rosterData.forEach((d,i)=>{d.editAnimations=editCatalogs[i]?KIAnimationCatalog.runtime(editCatalogs[i]):null;});
+  if(data.length>1)rosterData.forEach((d,i)=>{try{KIAnimationEdits.warmShakes?.(data[i^1].definition,d.definition);}catch{}});   // edited finisher reactions: whether their sources shake
+  const editAssets=editCatalogs.flatMap((c,i)=>c?KIAnimationEdits.assetsFor(roster[i].char,c):[]);
+  const ki2StreamAssets=globalThis.KINativeArtStreamKI2?KINativeArtStreamKI2.assets(roster.filter(p=>p.char.game===2).map(p=>p.char.type)):[];
+  const finisherAssets=[...ki2StreamAssets,...editAssets,...sparkAssets,...paletteAssets,...[...rosterData,...skins.map(m=>m.data)].flatMap(d=>[...d.finisherBanks.values(),...d.secondBanks.values()].flatMap(bank=>Array.from(bank.values()).flatMap(frames=>frames.filter(f=>f?.asset).map(f=>f.asset))))];
+  this.textureLease=await this.app.tex.preload([...KITextureAssets.manifest(fighters,this.app.art1x?'original':'upscale',{additive:false}),...KINativeAdditive.manifest(fighters),...finisherAssets,...(this.holidayCosmetics?KIHolidayCosmetics.assets(roster):[])],{progress:p=>{
    if(!this.disposed)this.panels.forEach(panel=>panel.status.textContent='Loading all fight textures: '+p.complete+' / '+p.total+'\n'+Math.round(p.bytes/1048576)+' MB decoded in RAM');
    this.setLoading('Loading fighter and effect textures · '+p.complete+' / '+p.total,p.complete,p.total);
   }});
   globalThis.KIFighterWarm?.releaseAll();   // this lease now pins what the character select warmed
   if(this.disposed){this.textureLease.release();return;}
-  await this.prepareEmbers();if(this.disposed)return;
+  await this.prepareEmbers(roster);if(this.disposed)return;
   this.panels.forEach(panel=>panel.status.textContent='Preloading fighter audio…');
-  // Script compilation and board snapshot initialization are indivisible main-thread work.
-  // Run them after the VS clips finish; texture/network loading above remains concurrent.
-  if(this.vsDone)await this.vsDone;
   if(this.disposed)return;
-  this.setLoading('Loading fighter audio…');
-  if(this.pick.some(p=>p.char.audioCues?.length)){this.fighterCues=new KINativeAudio.FighterCues(this.app,this.pick);this.fighterCues.audio=this.audio;}
-  await Promise.all([
-   KINativeAudio.preload(data.map(d=>d.definition),game=>this.app.sfxReady?.(game),this.audio.shadowSides,this.audio.mirrorSide),
-   this.fighterCues?.preload()
-  ]);
-  if(this.disposed){this.textureLease.release();return;}
-  // Combo titles / digits / bonus from each game's original announcer code (native-announcer-ki1.js); glyph text if unavailable
-  this.announcers=new Map();
-  for(const game of [1,2])if(data.some(d=>d.definition.game===game)&&globalThis.KINativeAnnouncer&&globalThis.KIBoot){this.setLoading('Loading the arcade combo announcer…');try{this.announcers.set(game,await KINativeAnnouncer.create(this.app.gl,game));}catch(error){console.warn('KI'+game+' announcer unavailable',error);}}
-  this.announcer=this.announcers.get(1)||null;
-  if(this.disposed){this.textureLease.release();return;}
   this.data=data;
   this.particleDrawPool=Array.from({length:200},()=>({p:null,g:null,fade:0,key:0,options:{add:true,filter:true,palette:null,ramp:0,fade:0}}));this.particleDrawQueue=[];
   this.beams=new KINativeBeamRenderer(this.app.gl);
   this.app.gl.preparePulse();
-  this.additivePalettes=new Map();for(const d of data)if(!this.additivePalettes.has(d.definition.game)){const atlas=KINativeAdditive.atlas(d.definition.image);this.additivePalettes.set(d.definition.game,this.app.gl.texture(new ImageData(atlas.data,atlas.width,atlas.height)));}
+  this.additivePalettes=new Map();for(const d of rosterData)if(!this.additivePalettes.has(d.definition.game)){const atlas=KINativeAdditive.atlas(d.definition.image);this.additivePalettes.set(d.definition.game,this.app.gl.texture(new ImageData(atlas.data,atlas.width,atlas.height)));}
   this.setLoading('Preparing smooth particle colours…');
   this.particleColours=new KINativeParticleColors(this.app.gl,Math.min(64*1048576,Math.max(0,this.app.tex.budget-this.app.tex.bytes)));
   if(this.particleArt&&this.additivePalettes.get(2))await this.particleColours.prepare(2,[this.particleArt[6]?.[0],...this.particleArt[10]||[]],this.app.tex,this.additivePalettes.get(2));
@@ -475,16 +515,8 @@ class NativeTest {
   if(this.disposed){this.particleColours.release();return;}
   this.particleBudgetBefore=this.app.tex.budget;this.app.tex.budget-=this.particleColours.bytes;this.particleBudgetAfter=this.app.tex.budget;
   this.extraImpacts=new KIExtraImpactParticles.Scene();
-  this.world=new KINativeWorld(data.map(d=>d.definition),{training:true,seed:this.matchSeed(),customFighters,airCaptures:!!this.app.airCaptures,zeroHealthCombos:!this.netplay&&!!this.app.zeroHealthCombos,balancedDanger:this.app.balancedDanger!==false,ki2SlowMo:!!this.netplay||this.app.ki2SlowMo!==false,enableRingOutPrototype:this.app.ringOuts!==false,players:this.pick.map(p=>({teleport:!!p.char.teleport,sack:!!p.char.sack,noShadowMoves:!!p.char.noShadowMoves,santaOrchid:!!p.char.santaOrchid,disabledMoves:p.char.disabledMoves,tauntMeter:p.char.tauntMeter|0,cpu:!!p.cpu,difficulty:p.difficulty===undefined?(this.app.cpuDifficulty===undefined?2:this.app.cpuDifficulty):p.difficulty})),onImpact:event=>{this.extraImpacts.emit(event);if(event.victim<2)(this.shapeFlash||=[])[event.victim]={until:event.frame+SHAPE_FLASH,blocked:event.blocked};},onFighterCue:this.fighterCues?this.fighterCues.play.bind(this.fighterCues):undefined,onEvents:(events,frame)=>this.audio.enqueue(events,frame)});
-  this.world.options.modifiers={...this.app.arcadeProfile?.state.modifiers,...this.app.metaProfile?.matchCheats?.()};
-  // Ultimate Ladder Extreme+ and above (KIUltimateLadder.handicap): each side's damage scale; offline only
-  if(!this.netplay&&this.pick.some(p=>p?.damageScale>0&&p.damageScale!==1))this.world.options.modifiers.sideDamage=[0,1].map(i=>this.pick[i]?.damageScale>0?this.pick[i].damageScale:1),this.world.options.modifiers.comboDamage=[0,1].map(i=>!!this.pick[i]?.comboDamage);
-  // KI2 humiliation dance length: frames with art in the streamed bank 195 (trailing slots are padding).
-  data.forEach((d,i)=>{this.world.actors[i].humiliationFrames=(d.main.get(195)||[]).filter(f=>f?.file).length;});
-  // KI1 880017E4 / KI2 880028D4 share actor slots between props and gameplay.
-  // Their source slot identities must stay disjoint before either pool spawns.
-  this.world.projectiles.reserved=slot=>this.props?.state.actors.some(a=>a.slot===slot&&a.fields[0]);
-  this.world.actors.forEach((a,i)=>{a.costume=this.pick[i].color||0;if(a.definition.game===2)a.write(0x8C,1,6*(a.definition.type-1)+a.costume+1);});   // sparks: Glacius / Cinder costume palettes
+  if(this.teamCueSource){await sounds;if(this.disposed)return;}   // each team fight copies the loaded sounds
+  this.buildFightWorld(data);
   this.trainingControls.querySelector('[data-training=mode]').value=this.world.trainers[1].mode;
   for(const key of ['t','seed','vm','pool','drawOrder','combat','actors','projectiles','errors','hints','histories','inputs','held','inputState','shakeTicks','lastHit','combatEnabled'])Object.defineProperty(this,key,{get:()=>this.world[key],set:value=>{this.world[key]=value;}});
   this.combatEnabled=true;this.world.trainers[0].configure('manual');this.world.trainers[1].configure('stand');this.world.trainingOptions.refillHealth=true;
@@ -493,14 +525,70 @@ class NativeTest {
   this.actors.forEach((a,i)=>{this.panels[i].input.max=a.definition.moveCount-1;this.panels[i].run.disabled=false;this.panels[i].reset.disabled=false;this.world.resetActor(i);});
   this.tools=new KITrainingTools(this);
   this.setLoading('Loading stage pack, props and music…');
-  await this.setStage(this.stageSelect.value);
-  if(this.disposed)return;
+  this.worldBuilt();await stage;
+  await together;if(this.disposed)return;
+  this.announcer=this.announcers.get(1)||null;
   if(this.vsLoading){this.vsLoading.querySelector('.lb i').style.width='100%';await this.vsDone;if(this.disposed)return;this.vsLogo?.stop();this.applyBlitz();this.vsLoading.remove();this.vsLoading=null;this.root.classList.remove('is-vs-loading');}
   this.prepareSmokeTexture();
-  if(this.pick.some(p=>KICosmetics.appearance(p,this.app.metaProfile).skin)){this.cosmeticGlow=KICosmetics.auraTexture(this.app.gl);await this.cosmeticGlow.ready;}
+  if(roster.some(p=>KICosmetics.appearance(p,this.app.metaProfile).skin)){this.cosmeticGlow=KICosmetics.auraTexture(this.app.gl);await this.cosmeticGlow.ready;}
   if(this.disposed)return;
   this.loadBar.hidden=true;this.trainLoading?.remove();this.trainLoading=null;this.root.classList.remove('is-train-loading');
   this.loadingComplete=true;this.root.querySelector('.nt-alert').hidden=true;this.updateHUD();
+ }
+ buildFightWorld(data,previous){
+  const customFighters=this.fighterModels.map(model=>model?.customFighter);
+  if(this.teamCueSource){
+   this.fighterCues?.release();this.fighterCues=new KINativeAudio.FighterCues(this.app,this.pick);
+   this.fighterCues.audio=this.audio;this.fighterCues.buffers=new Map(this.teamCueSource.buffers);
+  }
+  this.world=new KINativeWorld(data.map(d=>d.definition),{...previous?.options,training:!previous,deferVictoryCallouts:true,seed:this.matchSeed(),customFighters,airCaptures:!!this.app.airCaptures,zeroHealthCombos:!this.netplay&&!!this.app.zeroHealthCombos,balancedDanger:this.app.balancedDanger!==false,poweredFinishers:!!this.netplay||this.app.poweredFinishers!==false,ki2SlowMo:!!this.netplay||this.app.ki2SlowMo!==false,enableRingOutPrototype:this.app.ringOuts!==false,players:this.pick.map(p=>({teleport:!!p.char.teleport,sack:!!p.char.sack,noShadowMoves:!!p.char.noShadowMoves,santaOrchid:!!p.char.santaOrchid,disabledMoves:p.char.disabledMoves,tauntMeter:p.char.tauntMeter|0,normalBoss:!!p.normalBoss||!!this.pick.teamElimination,cpu:!!p.cpu,difficulty:p.difficulty===undefined?(this.app.cpuDifficulty===undefined?2:this.app.cpuDifficulty):p.difficulty})),onImpact:event=>{this.extraImpacts.emit(event);this.rumbleImpact(event);if(event.victim<2)(this.shapeFlash||=[])[event.victim]={until:event.frame+SHAPE_FLASH,blocked:event.blocked};},onFighterCue:this.fighterCues?(...args)=>this.fighterCues?.play(...args):undefined,onEvents:(events,frame)=>this.audio.enqueue(events,frame)});
+  if(!previous)this.world.options.modifiers={...this.app.arcadeProfile?.state.modifiers,...this.app.metaProfile?.matchCheats?.()};
+  // Ultimate Ladder Extreme+ and above (KIUltimateLadder.handicap): each side's damage scale; offline only
+  if(!this.netplay&&this.pick.some(p=>p?.damageScale>0&&p.damageScale!==1))this.world.options.modifiers.sideDamage=[0,1].map(i=>this.pick[i]?.damageScale>0?this.pick[i].damageScale:1),this.world.options.modifiers.comboDamage=[0,1].map(i=>!!this.pick[i]?.comboDamage);
+  // KI2 humiliation dance length: frames with art in the streamed bank 195 (trailing slots are padding).
+  data.forEach((d,i)=>{this.world.actors[i].humiliationFrames=(d.main.get(195)||[]).filter(f=>f?.file).length;});
+  // KI1 880017E4 / KI2 880028D4 share actor slots between props and gameplay.
+  // Their source slot identities must stay disjoint before either pool spawns.
+  this.world.projectiles.reserved=slot=>this.props?.state.actors.some(a=>a.slot===slot&&a.fields[0]);
+  this.world.actors.forEach((a,i)=>{a.costume=this.pick[i].color||0;if(a.definition.game===2)a.write(0x8C,1,6*(a.definition.type-1)+a.costume+1);});   // sparks: Glacius / Cinder costume palettes
+  if(previous){
+   Object.assign(this.world,{ringOutData:previous.ringOutData,ringOutDataKI1:previous.ringOutDataKI1,trainingWalls:previous.trainingWalls});
+   this.propsClock=-1;
+  }
+ }
+ teamContinues(w=this.world){return !!w&&!!this.pick.teamRemaining&&!this.pick.teamRemaining.some((left,side)=>side!==w.match.winner&&left===1);}
+ switchTeamFighters(next){
+  const previous=this.world,oldSlots=this.pick.teamSlots,team=next.teamElimination,rematch=next.teamSlots.every(slot=>slot===0);
+  const meter=previous.actors.slice(0,2).map(a=>[a.read(0xBB),a.read(0xF3),a.read(-0x1FB)]);
+  next.netplay=this.netplay;next.toneStage=this.pick.toneStage;next.weather=this.pick.weather;
+  if(!this.netplay)for(let i=0;i<2;i++)if(next[i].empowered)Object.assign(next[i],{rival:true,siphon:true});
+  this.clearVictoryMovie();this.menu?.close();this.menu=null;this.teamRemaining=null;this.postFight?.remove();this.postFight=null;
+  this.pick=next;const indices=next.teamSlots.map((slot,side)=>side*team.size+slot);
+  this.data=indices.map(i=>this.teamAssets.data[i]);
+  this.data.forEach((d,i)=>{d.morphs=this.teamAssets.morphs.get(indices[i]+':'+indices[i^1]);});
+  this.fighterModels=indices.map(i=>this.teamAssets.models[i]);
+  this.sweets?.release();this.sweetSides=new Set(next.flatMap((p,i)=>p.char.model?.hitEffect==='sweets'?[i]:[]));
+  this.sweets=this.sweetSides.size&&globalThis.KISweetsEffect?new KISweetsEffect(this.app.gl,next[[...this.sweetSides][0]].char.model.sweets):null;
+  this.audio.shadowSides=next.map(p=>!!KICosmetics.appearance(p,this.app.metaProfile).skin);
+  this.audio.mirrorSide=fighterName(next[0].char)===fighterName(next[1].char)&&this.audio.shadowSides[0]===this.audio.shadowSides[1]&&KIAccess.mirrorPitch!==false?1:null;
+  this.buildFightWorld(this.data,previous);
+  this.world.match.options={...previous.match.options,introFrames:rematch?(this.netplay?.matchSeconds?30:90):TEAM_READY_FRAMES};
+  this.teamHandoff=rematch?null:next.teamSlots.map((slot,side)=>slot===oldSlots[side]?null:{outgoing:previous.sceneState.teamFall?.side===side?null:this.teamBodies[side]});
+  this.teamBodies.fill(null);
+  this.readyFrom=0;
+  this.playMatch({swap:!rematch});
+  this.actors.slice(0,2).forEach((a,i)=>{
+   if(!rematch&&next.teamSlots[i]===oldSlots[i]){
+    if(a.definition.game===1)a.write(0xBB,1,meter[i][0]);
+    else{a.write(0xF3,1,meter[i][1]);a.write(-0x1FB,1,meter[i][2]);}
+   }
+   const p=this.panels[i],title=p.el.querySelector('h2');
+   title.replaceChildren('P'+(i+1)+' · '+KIRoster.gameTag(next[i].char)+' '+next[i].char.name.toUpperCase());
+   if(i)title.prepend(p.artSource);else title.append(p.artSource);
+   this.showArtSource(i,this.data[i]);
+  });
+  this.stageCameraLock=false;if(this.stage)this.stage.cameraLocked=false;
+  this.updateHUD();
  }
  async prepareDojo(){
   if(!this.dojoReady)this.dojoReady=Promise.all(['img/dojo.png','img/dojo-fg.png'].map(async url=>{const image=new Image();image.decoding='async';image.src=url;await image.decode();return image;})).then(images=>{
@@ -508,6 +596,8 @@ class NativeTest {
   });
   return this.dojoReady;
  }
+ // While the fighters' art is still loading, its progress is the one shown.
+ stageLabel(...args){if(this.world)this.setLoading(...args);}
  async setStage(id){
   // the dojo is its own stage (img/dojo.png + foreground): nothing else loads behind it; its walls and camera follow the
   // image (world.trainingWalls, set by the draw) in training and match alike; music: audio/MX_Dojo.ogg
@@ -516,7 +606,7 @@ class NativeTest {
   if(id==='dojo'){
    if(this.stageId==='dojo'&&this.dojoTex&&this.dojoFg)return;
    const serial=this.stageSerial=(this.stageSerial||0)+1;this.pendingStage?.release();this.pendingStage=null;this.stageLoading=true;this.stageSelect.disabled=true;
-   try{this.setLoading('Loading Training Dojo…');await this.prepareDojo();if(this.disposed||serial!==this.stageSerial)return;
+   try{this.stageLabel('Loading Training Dojo…');await this.prepareDojo();await this.worldReady;if(this.disposed||!this.world||serial!==this.stageSerial)return;
     this.stageId='dojo';this.props?.release();this.props=null;this.music?.stop();this.music=null;this.stage?.release();this.stage=null;
     KINativeRingOutWorldKI2.configure(this.world,null,0);globalThis.KINativeRingOutWorldKI1?.configure(this.world,null,0);this.world.options.arena=null;this.world.options.walls=null;this.world.options.auraStage=null;this.world.options.auraGroundHeight=0;this.stageSelect.value='dojo';this.stageStatus.textContent=' · Training Dojo';
     if(this.loadingComplete)this.toggleCustomMusic(true);
@@ -528,11 +618,11 @@ class NativeTest {
   if(definition.video||definition.customStage){
    const serial=this.stageSerial=(this.stageSerial||0)+1,next=definition.cube?new KICubeStage(this.app.tex,definition):definition.model?new (KIModelStageClass(definition.model))(this.app.tex,definition):new KIVideoStage(this.app.tex,definition);this.pendingStage=next;this.stageLoading=true;this.stageSelect.disabled=true;
    try{
-    this.setLoading('Loading '+definition.name+' - backdrop and music');const music=new (globalThis.KIInteractiveMusic||KIPinnacleMusic)(this.app,Math.random,definition.playlist||(definition.musicPlaylist==='shadow'?KIPinnacleMusic.SHADOW:null));
+    this.stageLabel('Loading '+definition.name+' - backdrop and music');const music=new (globalThis.KIInteractiveMusic||KIPinnacleMusic)(this.app,Math.random,definition.playlist||(definition.musicPlaylist==='shadow'?KIPinnacleMusic.SHADOW:null));
     // custom stage destructibles: a KI2 stage's objects (native-stage-props.js custom mode)
     const destructibles=definition.customStage?.destructibles,donor=destructibles?.items?.length&&KINativeStageCatalog.find(d=>d.game===2&&d.n===destructibles.sourceStage),props=donor?new KINativeStageProps(this.app,donor,await program(2),{items:destructibles.items,root:definition.root,propZoom:definition.propZoom}):null;
-    await Promise.all([next.load(),music.preload(),props?.load()]);next.prepare?.(this.app.gl);
-    if(this.disposed||serial!==this.stageSerial){next.release();props?.release();return;}
+    await Promise.all([next.load(),music.preload(),props?.load()]);next.prepare?.(this.app.gl);await this.worldReady;
+    if(this.disposed||!this.world||serial!==this.stageSerial){next.release();props?.release();return;}
     this.props?.release();this.props=props;this.propsClock=-1;this.ringOutRenderer?.release();this.ringOutRenderer=null;this.projectiles.clear();this.music?.stop();this.music=null;
     if(this.app.customPlaying?.('Training'))this.app.stopCustom();this.customMusic=false;this.music=music;
     this.stage?.release();this.stage=next;this.stageId=id;this.world.trainingWalls=0;
@@ -552,10 +642,10 @@ class NativeTest {
    const props=globalThis.KINativeStageProps?.has(definition)?new KINativeStageProps(this.app,definition,await program(definition.game)):null;
    const ringOut=this.app.ringOuts!==false?await KINativeRingOutRenderer.load(definition.game,definition.n):null;
    if(!definition.stage3d)next.flatProjection=KINativeFlatProjection.decode(await program(definition.game),definition.n);
-   this.setLoading('Loading '+definition.name+' · stage pack, props and music…');
-   await Promise.all([music.preload(),props?.load(),definition.game===2&&definition.n===8?this.app.tex.preload(Array.from({length:4},(_,i)=>'assets/kimwu-shrine/state'+i+'.png')).then(lease=>{if(next.disposed)lease.release();else next.shrineLease=lease;}):null,next.load(p=>{if(!this.disposed&&serial===this.stageSerial){this.stageStatus.textContent=' · Loading '+p.complete+' / '+p.total+' stage frames';this.setLoading('Loading '+definition.name+' · stage frames '+p.complete+' / '+p.total,p.complete,p.total);}})]);
-   await next.prepare?.(this.app.gl);
-   if(this.disposed||serial!==this.stageSerial){next.release();props?.release();ringOut?.release();return;}
+   this.stageLabel('Loading '+definition.name+' · stage pack, props and music…');
+   await Promise.all([music.preload(),props?.load(),definition.game===2&&definition.n===8?this.app.tex.preload(Array.from({length:4},(_,i)=>'assets/kimwu-shrine/state'+i+'.png')).then(lease=>{if(next.disposed)lease.release();else next.shrineLease=lease;}):null,definition.game===2&&definition.n===8?globalThis.KIShrineModel?.load().then(model=>{if(next.disposed)model.release();else next.shrineModel=model;}).catch(e=>console.warn('Shrine model:',e.message)):null,next.load(p=>{if(!this.disposed&&serial===this.stageSerial){this.stageStatus.textContent=' · Loading '+p.complete+' / '+p.total+' stage frames';this.stageLabel('Loading '+definition.name+' · stage frames '+p.complete+' / '+p.total,p.complete,p.total);}})]);
+   await next.prepare?.(this.app.gl);await this.worldReady;
+   if(this.disposed||!this.world||serial!==this.stageSerial){next.release();props?.release();ringOut?.release();return;}
    this.ringOutRenderer?.release();this.ringOutRenderer=ringOut;
    this.projectiles.clear();this.props?.release();this.props=props;this.propsClock=-1;
    this.music?.stop();this.music=music;
@@ -564,7 +654,7 @@ class NativeTest {
    this.world.options.auraGroundHeight=definition.port==='ki1-bridge'?drop=>{
     const proxy=next.mirror?{read:(field,size)=>field===4?-(drop.read(field,size)|0):drop.read(field,size)}:drop;
     return this.world.auras.droolBridgeFloor(proxy,i=>next.state.springs[i-4]?.[1]??next.scene.floorEndpoints[i],next.scene.fall);
-   }:0;this.world.trainingWalls=0;if(!this.world.training&&this.customMusic)this.toggleCustomMusic(false);this.world.options.arena=definition.camera;this.world.options.walls=definition.walls||null;this.world.options.stageN=definition.game===2&&definition.stage3d&&!definition.port?definition.n:0;this.world.options.fixedLine=!!definition.stage3d&&!definition.port&&(!KIStage3DCam.enabled(definition.id)||!!globalThis.KIAccess?.plainStage);this.world.options.arenaKind=definition.stage3d?(definition.port?5:6):0;this.world.options.screenX=()=>this.stage?.fighters?.map(f=>f.x)||null;{const ringImage=this.world.options.enableRingOutPrototype?await program(definition.game):null;KINativeRingOutWorldKI2.configure(this.world,ringImage,definition.n);this.world.options.shrine=definition.game===2&&definition.n===KINativeShrineKI2.STAGE;globalThis.KINativeRingOutWorldKI1?.configure(this.world,ringImage,definition.n);}KINativeCamera.constrain(definition.camera,this.actors);next.reset(this.actors,this.t);this.stageSelect.value=id;this.stageStatus.textContent=definition.stage3d?' · Ready · original 3D renderer':' · Ready · '+definition.frames.length+' camera frames in RAM';
+   }:0;this.world.trainingWalls=0;if(!this.world.training&&this.customMusic)this.toggleCustomMusic(false);this.world.options.arena=definition.camera;this.world.options.walls=definition.walls||null;this.world.options.stageN=definition.game===2&&definition.stage3d&&!definition.port?definition.n:0;this.world.options.fixedLine=!!definition.stage3d&&!definition.port&&(!KIStage3DCam.enabled(definition.id)||!!globalThis.KIAccess?.plainStage);this.world.options.arenaKind=definition.stage3d?(definition.port?5:6):0;this.world.options.screenX=()=>this.stage?.fighters?.map(f=>f.x)||null;{const ringImage=this.world.options.enableRingOutPrototype?await program(definition.game):null;KINativeRingOutWorldKI2.configure(this.world,ringImage,definition.n);this.world.options.shrine=definition.game===2&&definition.n===KINativeShrineKI2.STAGE;next.fixedPoint=this.world.options.shrine?{x:KINativeShrineKI2.X,z:0}:null;globalThis.KINativeRingOutWorldKI1?.configure(this.world,ringImage,definition.n);}KINativeCamera.constrain(definition.camera,this.actors);next.reset(this.actors,this.t);this.stageSelect.value=id;this.stageStatus.textContent=definition.stage3d?' · Ready · original 3D renderer':' · Ready · '+definition.frames.length+' camera frames in RAM';
   }catch(error){next.release();throw error;}
   finally{if(serial===this.stageSerial){this.pendingStage=null;this.stageLoading=false;this.stageSelect.disabled=false;if(this.loadBar)this.loadBar.hidden=true;}}
  }
@@ -724,7 +814,7 @@ class NativeTest {
  }
  // the "swallowed by a hole" floor hole: a black pit with a soft rim (one texture, stretched to the opening's size)
  makeHoleTexture(gl){const c=document.createElement('canvas');c.width=256;c.height=64;const x=c.getContext('2d');x.save();x.translate(128,32);x.scale(1,.25);const r=x.createRadialGradient(0,0,0,0,0,124);r.addColorStop(0,'rgba(0,0,0,1)');r.addColorStop(.72,'rgba(4,2,2,1)');r.addColorStop(.86,'rgba(40,26,18,.85)');r.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=r;x.beginPath();x.arc(0,0,124,0,Math.PI*2);x.fill();x.restore();return gl.texture(c);}
- releaseTextures(){this.dadAnnouncer?.stop();this.fighterCues?.release();if(this.riftTex){for(const t of Object.values(this.riftTex))this.app.gl.free(t);this.riftTex=null;}for(const model of this.fighterModels||[])model?.release();this.fighterModels=[];this.sweets?.release();this.sweets=null;if(this.holeTexture)this.app.gl.free(this.holeTexture);this.holeTexture=null;this.particleColours?.release();if(this.app.tex.budget===this.particleBudgetAfter)this.app.tex.budget=this.particleBudgetBefore;this.app.setPauseTheme?.(this,false,false);this.vsLogo?.stop();this.vsLoading?.remove();for(const a of this.announcers?.values()||[])a.release();this.announcers=new Map();this.announcer=null;this.ringOutRenderer?.release();this.cosmeticGlow=null;if(this.smokeTexture)this.app.gl.free(this.smokeTexture);this.smokeTexture=null;this.disposed=true;for(const t of this.emberCache?.values()||[])if(t)this.app.gl.free(t);this.emberCache=null;this.props?.release();if(this.gameOverMusic)this.app.stopCustom?.();this.menu?.close();this.music?.stop();if(this.app.customPlaying?.('Training'))this.app.stopCustom?.();if(this.dojoTex)this.app.gl.free(this.dojoTex);if(this.dojoFg)this.app.gl.free(this.dojoFg);this.textureLease?.release();this.beams?.release();this.beams=null;for(const palette of this.additivePalettes?.values()||[])this.app.gl.free(palette);this.additivePalettes?.clear();this.stage?.release();this.pendingStage?.release();this.app.perf.el.hidden=true;}
+ releaseTextures(){this.clearVictoryMovie();this.dadAnnouncer?.stop();this.fighterCues?.release();this.teamCueSource?.release();if(this.riftTex){for(const t of Object.values(this.riftTex))this.app.gl.free(t);this.riftTex=null;}for(const model of this.teamAssets?.models||this.fighterModels||[])model?.release();this.fighterModels=[];this.sweets?.release();this.sweets=null;if(this.holeTexture)this.app.gl.free(this.holeTexture);this.holeTexture=null;this.particleColours?.release();if(this.app.tex.budget===this.particleBudgetAfter)this.app.tex.budget=this.particleBudgetBefore;this.app.setPauseTheme?.(this,false,false);this.vsLogo?.stop();this.vsLoading?.remove();for(const a of this.announcers?.values()||[])a.release();this.announcers=new Map();this.announcer=null;this.ringOutRenderer?.release();this.cosmeticGlow=null;if(this.smokeTexture)this.app.gl.free(this.smokeTexture);this.smokeTexture=null;this.disposed=true;for(const t of this.emberCache?.values()||[])if(t)this.app.gl.free(t);this.emberCache=null;this.props?.release();if(this.gameOverMusic)this.app.stopCustom?.();this.menu?.close();this.music?.stop();if(this.app.customPlaying?.('Training'))this.app.stopCustom?.();if(this.dojoTex)this.app.gl.free(this.dojoTex);if(this.dojoFg)this.app.gl.free(this.dojoFg);this.textureLease?.release();this.beams?.release();this.beams=null;for(const palette of this.additivePalettes?.values()||[])this.app.gl.free(palette);this.additivePalettes?.clear();this.stage?.release();this.pendingStage?.release();this.app.perf.el.hidden=true;}
  // post-match win screen: the user's audio/GameOver.ogg (stage music held off) until a rematch or leaving; the
  // original behaviour stays when the file is missing
  stepGameOver(){
@@ -773,7 +863,80 @@ class NativeTest {
  // The result (records, PLAYER # WINS menu, pause) waits for the announcer's "Ultra Combo" / "Ultimate Combo" call:
  // while it is due (combo HUD voiceAt, at most 72 frames ahead), queued (the audio queue's 30 frames), loading or
  // still sounding (DCS playing()). 10 s after it was queued the hold lets go regardless (a suspended or failed player).
- resultReady(w){return KINativeVictory.ready(w)&&!this.finisherVoiceHeld();}
+ resultReady(w){
+  const movieDone=this.victoryMovie?.scene===w.sceneState&&this.victoryMovie.done;
+  const spec=this.victoryMovieSpec(w);
+  if(spec&&!movieDone)return false;
+  if(!this.netplay&&(!KINativeVictory.ready(w)||this.finisherVoiceHeld()))return false;
+  if(this.replay)return true;
+  const result=this.resultPresentation;
+  return result?.scene===w.sceneState&&(result.skip||performance.now()-(movieDone?this.victoryMovie.endedAt:result.at)>=1000);
+ }
+ beginResultCallout(w,play=true){
+  if(this.resultPresentation?.scene===w.sceneState)return this.resultPresentation;
+  const kind=play?KINativeVictory.callout(w):null;
+  const result=this.resultPresentation={scene:w.sceneState,kind,at:performance.now(),skip:false};
+  if(kind){this.audio.enqueue([{kind:'sound',game:1,id:KINativeVictory.VOICE[kind],category:'announcer'}],this.t);this.audio.flush(this.t);}
+  return result;
+ }
+ stepPerfectCallout(w){
+  const result=this.resultPresentation;
+  if(result?.scene!==w.sceneState||result.skip||result.perfectPlayed||!w.sceneState.victory?.perfect||performance.now()-result.at<1400)return;
+  result.perfectPlayed=true;
+  this.audio.enqueue([{kind:'sound',game:1,id:KINativeVictory.VOICE.perfect,category:'announcer'}],this.t);this.audio.flush(this.t);
+ }
+ updateMatchHUDMotion(w,forceExit=false){
+  if(this.matchHUDScene!==w.sceneState){this.matchHUDScene=w.sceneState;this.matchHUDExitAt=null;}
+  const m=w.match,pose=w.sceneState.victory;
+  const winner=m.winner??(pose?.early?w.sceneState.finisherWinner:null);
+  const winners=winner==null?[0,1]:[winner];
+  if(!w.training&&!this.teamContinues(w)&&(forceExit||(['finisher','finish','over'].includes(m.phase)&&winners.every(i=>pose?.completed?.[i]!=null))))this.matchHUDExitAt??=performance.now();
+  const intro=m.phase==='intro'?Math.max(0,Math.min(1,(m.options.introFrames-m.wait)/24)):1;
+  const exit=this.matchHUDExitAt==null?0:Math.min(1,(performance.now()-this.matchHUDExitAt)/320);
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const scale=w.training?1:reduced?Number(!exit):(1-exit)*(1-Math.pow(1-intro,3));
+  this.root.style.setProperty('--nt-match-hud-scale',String(scale));
+  this.root.style.setProperty('--nt-match-hud-exit',(reduced?0:-65*exit)+'px');
+  return reduced||exit>=1;
+ }
+ victoryMovieSpec(w){
+  if(this.netplay?.spectating||this.replay||w.training||w.match.winner==null||this.teamContinues(w))return null;
+  const death=this.ladderMatch&&w.match.winner===0&&KIUltimateLadderUI.bossDeath(this.app.ladderRun?.current);
+  if(death)return {game:death[0],spec:death[1],bossDeath:true};
+  const ch=this.pick[w.match.winner]?.char;
+  if(!ch||ch.ultimateOnly||ch.standalone)return null;
+  if(ch.game===1){const slot=KIMetaProfile.SLOT_TYPES[1].indexOf(ch.type)+1;return slot?{game:1,spec:{part:'clips',clips:[slot-1]}}:null;}
+  const movie=[null,3,14,6,5,4,0,7,8,2,9,10][ch.type];
+  return movie==null?null:{game:2,spec:{part:'movie',movie}};
+ }
+ clearVictoryMovie(){this.victoryMovie?.player.releaseTextures();this.victoryMovie=null;this.resultPresentation=null;}
+ stepVictoryMovie(pads){
+  const w=this.world,start=(pads[0]|pads[1])&KIInput.BTN.Start,pressed=start&&!this.victoryMovieStart;
+  this.victoryMovieStart=start;
+  if(this.victoryMovie&&this.victoryMovie.scene!==w.sceneState)this.clearVictoryMovie();
+  if(w.match.phase!=='over'||(!this.netplay&&(!KINativeVictory.ready(w)||this.finisherVoiceHeld())))return false;
+  if(this.teamContinues(w))return false;
+  if(this.replay){this.beginResultCallout(w);return false;}
+  const spec=this.victoryMovieSpec(w);
+  const hudAway=this.updateMatchHUDMotion(w,true);
+  if(!spec){if(hudAway||pressed){const result=this.beginResultCallout(w);if(pressed)result.skip=true;}return false;}
+  if(!this.victoryMovie){
+   const view={scene:w.sceneState,done:false,startedAt:performance.now(),frames:0};
+   const a={gl:this.app.gl,ui:document.createElement('div'),sfxStop(){},sfxReady:this.app.movieSfxReady};
+   const player=view.player=new KIEnding(a,spec.game,spec.spec,()=>{},'victory');
+   player.finish=()=>{if(view.done)return;view.done=true;view.endedAt=performance.now();player.dcs?.stopAll();this.beginResultCallout(w);};
+   this.victoryMovie=view;
+  }
+  const view=this.victoryMovie,p=view.player;
+  if(view.done){if(pressed)this.beginResultCallout(w).skip=true;return false;}
+  if(pressed||p.failed||performance.now()-view.startedAt>20000){
+   if(pressed)this.beginResultCallout(w,false).skip=true;
+   p.finish();this.previousStart=start;this.previousStartPads=pads.map(word=>word&KIInput.BTN.Start);
+   return false;
+  }
+  if(hudAway){p.step([0,0]);view.canDraw=!!p.loaded;}
+  this.updateHUD();return true;
+ }
  finisherVoiceHeld(){
   if(this.world?.training)return false;
   if((this.comboHUD||[]).some(c=>c.voiceAt&&(c.voice===10||c.voice==='ultimate')&&this.t<=c.voiceAt+30))return true;
@@ -803,14 +966,14 @@ class NativeTest {
   const N=globalThis.KINarrator;if(N){N.release?.('blitz');N.say(['The match failed to load.',this.loadError,report,leave]);}
  }
  leaveFailedLoad(){if(this.app.screen!==this)return;this.app.toMainMenu();}
- pause(){if(this.loadError&&!this.netplay){this.leaveFailedLoad();return;}if(this.netplay)return;if(this.replay){KIReplays.leave(this);return;}   // online: the room's Leave button (Esc must not drop the match)
-if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this.vsLoading)return;if(!this.world.training&&['finish','over'].includes(this.world.match.phase)&&!this.resultReady(this.world))return;if(this.world.match.phase==='over'&&this.world.sceneState.recordsChecked){this.matchOptions();return;}this.world.match.paused=!this.world.match.paused;this.syncPause();}
+ pause(side=0){if(this.loadError&&!this.netplay){this.leaveFailedLoad();return;}const page=this.netplay?.menu||this.menu;if(page?.nerdStats){page.cancel();return;}if(this.netplay)return;if(this.replay){KIReplays.leave(this);return;}   // online: the room's Leave button (Esc must not drop the match)
+if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this.vsLoading)return;if(!this.world.training&&['finish','over'].includes(this.world.match.phase)&&!this.resultReady(this.world))return;if(this.world.match.phase==='over'&&this.world.sceneState.recordsChecked){this.matchOptions();return;}if(!this.world.match.paused)this.pauseSide=side;this.world.match.paused=!this.world.match.paused;this.syncPause();}
  // Workbook unlock progress (meta-profile.js) for each human fighter of a finished native match: wins / streaks,
  // finishers performed (+1E move at finisher start) and the victory level the KI1 rules give (native-victory.js).
  recordUnlocks(){
   const w=this.world,s=w.sceneState,m=w.match,meta=this.app.metaProfile;if(!meta)return;
   for(let i=0;i<2;i++){
-   const ch=this.pick?.[i]?.char;if(!ch||w.players?.[i]?.cpu)continue;
+   const ch=this.pick?.[i]?.char;if(!ch||ch.ultimateOnly||w.actors[i]?.customFighter||w.players?.[i]?.cpu)continue;
    const g=ch.game,t=ch.type,won=m.winner===i,ultimate=s.ultimateCombo?.side===i;
    meta.recordMatch(g,t,{win:won,loss:m.winner!==null&&!won});
    for(const f of s.finisherMoves||[])if(f.side===i)meta.recordFinisher(g,t,f.kind===5?'humiliation':ultimate?'ultimate':'noMercy',f.kind===5||ultimate?undefined:f.move);
@@ -828,7 +991,7 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
   if(!w.training&&w.match.phase==='over'&&this.resultReady(w))globalThis.KIReplays?.finish(this);
   if(w.training||w.match.phase!=='over'||!this.resultReady(w)||s.recordsChecked||this.recordEntry)return;
   if(!s.statsCounted&&!w.recordsInvalid){s.statsCounted=true;globalThis.KIUltimateStats?.record(w,this.pick);this.recordUnlocks();}   // Records > Ultimate
-  s.recordsChecked=true;const result=KINativeRecords.snapshot(w);if(!result){this.matchOptions();return;}
+  s.recordsChecked=true;const result=KINativeRecords.snapshot(w,this.pick);if(!result){this.matchOptions();return;}
   this.recordsSession||=new KINativeRecords.Session();this.recordEntry=true;w.match.paused=true;
   this.showMenu('Cabinet Records',[{label:'Checking records…',disabled:true}],null,{cls:'nt-record-entry'});
   const finish=()=>{this.menu?.close();this.menu=null;this.recordEntry=false;if(this.disposed)return;this.suppressUntilRelease=true;this.matchOptions();};
@@ -862,7 +1025,7 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
   this.app.setPauseTheme?.(this,paused,!!this.customMusic);
  }
  syncPause(){this.syncPauseAudio();const paused=!!this.world?.match.paused;if(!paused&&this.menu)this.suppressUntilRelease=true;this.root.querySelector('.nt-footer').hidden=true;this.root.querySelector('[data-action="open-pause"]').hidden=paused;this.menu?.close();this.menu=null;if(paused)this.pauseMenu();}
- showMenu(title,items,back,opts={}){this.menu?.close();this.pausePage=null;this.menu=new KIMenu(this.root,title,items,{onCancel:back,...opts});}
+ showMenu(title,items,back,opts={}){this.menu?.close();this.pausePage=null;if(!back&&/\bnt-match-options\b/.test(opts.cls||''))items=KINerdStats.add(items,this);this.menu=new KIMenu(this.root,title,items,{onCancel:back,pauseSide:back&&this.world?.match.paused?(this.pauseSide??0):undefined,...opts});}
  resume(){this.world.match.paused=false;this.syncPause();}
  // Pause menu in pages (L1 / R1 or Left / Right on a page title turn pages): 1 match, 2 CPU / training, 3 stage,
  // 4 fighters.
@@ -878,7 +1041,7 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
   const votes=[null,null],menus=[null,null],acts={rematch:()=>this.rematch(),select:()=>this.toSelectFromEnd(),exit:()=>this.app.toMainMenu()};
   const names={rematch:'Rematch',select:'Character Select',exit:'Exit To Main Menu'};
   const note=s=>{const o=1-s,who='PLAYER '+(o+1);return votes[s]?'WAITING FOR '+who+' · BACK TO CHANGE':!menus[o]?who+' IS ENTERING INITIALS':votes[o]?who+' VOTED '+names[votes[o]].toUpperCase():'BOTH PLAYERS PICK REMATCH TO PLAY AGAIN';};
-  const refresh=()=>menus.forEach((m,s)=>{if(!m)return;m.el.querySelector('.mt').textContent='Player '+(s+1)+' · '+(votes[s]?names[votes[s]]:'Match Complete');m.el.classList.toggle('nt-voted',!!votes[s]);m.el.querySelector('.menu-subtitle').textContent=note(s);});
+  const refresh=()=>menus.forEach((m,s)=>{if(!m)return;m.paint();m.el.querySelector('.mt').textContent='Player '+(s+1)+' · '+(votes[s]?names[votes[s]]:'Match Complete');m.el.classList.toggle('nt-voted',!!votes[s]);m.el.querySelector('.menu-subtitle').textContent=note(s);});
   const vote=(s,v)=>{
    if(votes[s])return;votes[s]=v;refresh();if(!votes[1-s])return;
    board.close();this.menu=null;
@@ -891,10 +1054,13 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
    get el(){return menus.find(Boolean)?.el||lanes.find(l=>l?.entry)?.entry.el||null;},
    open:s=>{
     if(menus[s])return;
+    this.stopNoMercyAudio();
     menus[s]=new KIMenu(this.root,'',[
      {label:'Rematch',act:()=>vote(s,'rematch')},
      {label:'Character Select',act:()=>vote(s,'select')},
-     {label:'Exit To Main Menu',act:()=>vote(s,'exit')}
+     {label:'Exit To Main Menu',act:()=>vote(s,'exit')},
+     // one page for both players, so not while the other one is still entering initials
+     ...KINerdStats.add([],this).map(it=>({label:()=>it.label+(lanes[1-s]?.entry?' (After Initials)':''),act:()=>{if(!lanes[1-s]?.entry&&!votes[s])it.act();}}))
     ],{cls:'nt-match-options nt-half nt-half-'+s,subtitle:' ',onCancel:()=>{if(votes[s]&&!votes[1-s]){votes[s]=null;refresh();}},quietBack:false});
     menus[s].el.querySelector('.mbox').insertAdjacentHTML('afterbegin','<div class="mt"></div>');refresh();
    },
@@ -906,9 +1072,31 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
  }
  // Character Select straight from the end-of-fight menu: arms the Announcer secret when a human won with an Ultra (js/ui/announcer-secret.js)
  toSelectFromEnd(){globalThis.KIAnnouncerSecret?.arm(KIAnnouncerSecret.earned(this));this.app.toSelect();}
- rematch(){this.recordEntry=false;this.postFightStart=null;this.root.querySelector('[data-action=reset]').click();}
+ rematch(){
+  this.recordEntry=false;this.postFightStart=null;
+  const team=this.pick.teamElimination;
+  if(team&&!this.netplay){team.reset();this.switchTeamFighters(team.pick(this.stageId));return;}
+  this.root.querySelector('[data-action=reset]').click();
+ }
+ stopNoMercyAudio(){
+  if(this.world?.match.phase==='over'&&this.world.match.reason==='no-mercy')this.audio?.stopResultLoops();
+ }
  matchOptions(){
-  if(this.disposed)return;if(this.ladderMatch){KIUltimateLadderUI.matchOver(this);return;}this.world.match.paused=true;
+  if(this.disposed)return;this.stopNoMercyAudio();if(this.ladderMatch){KIUltimateLadderUI.matchOver(this);return;}this.world.match.paused=true;
+  if(this.pick.teamElimination&&this.app.teamElimination){
+   const team=this.app.teamElimination,stage=this.stageId;
+   this.teamRemaining??=team.complete(this.world.match.winner,this.actors);
+   const next=()=>{
+    const pick=team.pick(stage);pick.toneStage=this.pick.toneStage;pick.weather=this.pick.weather;
+    this.switchTeamFighters(pick);
+   };
+   this.showMenu(team.winner===null?'Team Draw':'Player '+(team.winner+1)+' Wins Team Elimination',[
+    {label:'Rematch Teams',act:()=>{team.reset();next();}},
+    {label:'Choose Teams',act:()=>this.app.startMode('versus',{engine:'ultimate',teamSize:team.size})},
+    {label:'Exit To Main Menu',act:()=>this.app.toMainMenu()}
+   ],null,{cls:'nt-match-options',subtitle:'Fighters left · P1 '+this.teamRemaining[0]+' / P2 '+this.teamRemaining[1]});
+   return;
+  }
   if(this.app.mode==='versus'&&this.app.tournament?.live){const t=KITournament.after(this,this.world.match.winner,()=>this.rematch());this.showMenu(t.title,t.items,null,{cls:'nt-match-options'});return;}   // js/ui/tournament.js
   if(this.twoHumans()){this.menu?.close();this.menu=this.voteMenus();this.menu.open(0);this.menu.open(1);return;}
   this.showMenu('Match Complete',[
@@ -918,14 +1106,19 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
   ],null,{cls:'nt-match-options'});
  }
  pauseMenu(page=this.lastPausePage||0){
+  const local=!this.netplay&&!this.replay;
+  const options=KIOptions.pauseOptions(this,(...args)=>this.showMenu(...args),()=>this.pauseMenu(0),{
+   allowSpeed:local,ultimate:local,
+   difficulty:local&&!this.ladderMatch&&(this.world.training||this.world.players.some(p=>p.cpu))?(back,show)=>this.pauseDifficulty(back,show):null
+  });
   if(this.versusMatch){
    if(this.world.match.phase==='over'){this.matchOptions();return;}
    this.showMenu('Paused',[
     {label:'Resume',act:()=>this.resume()},
     {label:'Command List',act:()=>this.commandList()},
-    KIOptions.gameSpeedItem(()=>this.menu.paint()),
+    options,
     {label:'Restart Match',act:()=>this.rematch()},
-    ...(this.ladderMatch?[]:[{label:'Character Select',act:()=>this.app.toSelect()}]),
+    ...(this.ladderMatch||this.pick.teamElimination?[]:[{label:'Character Select',act:()=>this.app.toSelect()}]),
     {label:this.ladderMatch?'Quit Ladder':'Exit To Main Menu',act:()=>this.app.toMainMenu()}
    ],()=>this.resume());return;
   }
@@ -953,7 +1146,7 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
    {label:'Resume',act:()=>this.resume()},
    ...(T?[{label:'Getting Started',act:()=>this.gettingStarted()}]:[]),
    {label:'Command List',act:()=>this.commandList()},...(T&&this.practice?[{label:'Clear Practice Move',act:()=>{this.setPractice(null);this.pauseMenu(0);}}]:[]),
-   KIOptions.gameSpeedItem(()=>this.menu.paint()),
+   options,
    {label:'Character Select Screen',act:()=>{this.app.nativeTesting=true;this.app.toSelect();}},
    {label:'Exit To Main Menu',act:()=>this.app.toMainMenu()}],
   [{label:'Mode · '+(T?'Training':'Match'),act:()=>this.modeMenu()},
@@ -974,9 +1167,9 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
    {label:()=> 'Danger / Finisher Test'+(w.trainingOptions.dangerSide!==undefined?' - P'+(w.trainingOptions.dangerSide+1):''),disabled:!T,act:()=>this.dangerMenu()},
    {label:'Ultra Setup',disabled:!T,act:()=>this.trainingControls.querySelector('[data-training=ultra]').click()},
    {label:()=>state('View Input Commands',this.readoutVisible),act:()=>{this.toggleReadout();this.menu.paint();}}],
-  [{label:'Player 1 Fighter - '+this.pick[0].char.name,act:()=>this.fighterMenu(0)},
+  [{label:'Player 1 Fighter - '+this.pick[0].char.name.toUpperCase(),act:()=>this.fighterMenu(0)},
    {label:'Player 1 Color - '+this.colorLabel(0),act:()=>this.colorMenu(0)},
-   {label:'Player 2 Fighter - '+this.pick[1].char.name,act:()=>this.fighterMenu(1)},
+   {label:'Player 2 Fighter - '+this.pick[1].char.name.toUpperCase(),act:()=>this.fighterMenu(1)},
    {label:'Player 2 Color - '+this.colorLabel(1),act:()=>this.colorMenu(1)},
    {label:'Stage',act:()=>this.stageMenu()}],
   [...(T?[{label:'Animation Tools',cls:'nt-dev-item',act:()=>this.tools.show()}]:[]),
@@ -986,7 +1179,7 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
    {label:()=>state('Dev Readout',!this.app.perf.el.hidden),cls:'nt-dev-item',disabled:this.app.metaProfile?.state.hideDev!==false,act:()=>{this.toggleDevReadout();this.menu.paint();}},
    ...(T?[{label:()=>state('Collision Overlay',this.importedCollisionOverlay),cls:'nt-dev-item',act:()=>{this.importedCollisionOverlay=!this.importedCollisionOverlay;this.menu.paint();}}]:[]),
    {label:()=>state('R3 Adds A Pip',this.r3Pips),cls:'nt-dev-item',disabled:!T,act:()=>{this.r3Pips=!this.r3Pips;this.menu.paint();}}]][page];
-  this.showMenu('Paused · '+PAGES[page],items,()=>this.resume(),{subtitle:'Page '+(page+1)+' / '+PAGES.length});
+  this.showMenu('Paused · '+PAGES[page],items,()=>this.resume(),{pauseCategory:PAGES[page],subtitle:'Page '+(page+1)+' / '+PAGES.length});
   this.pausePage=this.lastPausePage=page;
   const pager=this.menu.el.querySelector('.menu-subtitle');
   pager.classList.add('nt-pause-pager');
@@ -1087,17 +1280,23 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
   ],back,{cls:'nt-getting-started'});
   this.menu.rows[1].before(this.menu.desc);
  }
+ // A player whose fighter comes from KI (2013) has that game's controller layout for as long as they play them, unless they
+ // kept their own on the select screen (pick.pad2013, ui/select.js). Online, controller 1 is this PC's fighter.
+ padSide(controller){return this.netplay?controller?-1:this.netplay.side??0:controller;}
+ layout2013(controller){const p=this.pick[this.padSide(controller)];return !this.replay&&!!p&&!p.cpu&&p.pad2013!==false&&KIRoster.gameTag(p.char)==='KI3';}
+ breaker2013(controller){const actor=this.world?.actors[this.padSide(controller)];return !this.cameraStick&&!!actor&&!!(actor.read(0x2C)&16);}
  easyReachFighter(side){
-  if(this.netplay||this.replay||this.pick[side]?.cpu)return null;
+  if(this.netplay){if(!this.netplayAssists())return null;side=this.padSide(side);}   // online: controller 1 is this PC's fighter
+  if(this.replay||this.pick[side]?.cpu)return null;
   const actor=this.world?.actors[side];return actor?.customFighter?null:actor?.definition;
  }
  commandList(back=()=>this.pauseMenu()){
   this.menu?.close();
   const fighters=this.pick.map((p,i)=>{
-   const moves=this.world.actors[i].customFighter?.moves;
-   return moves?{...p.char,commands:{sections:[{name:'Custom Moves',moves}]}}:p.char;
+   const pack=this.world.actors[i].customFighter;
+   return pack?{...p.char,commands:{sections:KINativeCustomFighter.commandSections(pack)}}:p.char;
   });
-  this.menu=new KICmdList(this.app.ui,fighters,{onCancel:()=>{this.menu.close();this.menu=null;back();},
+  this.menu=new KICmdList(this.app.ui,fighters,{pauseSide:this.pauseSide,onCancel:()=>{this.menu.close();this.menu=null;back();},
    shortcuts:this.netplay||this.replay?null:{input:this.app.input,definition:side=>this.world.actors[side]?.definition},
    pinned:this.practice,onPick:this.versusMatch?null:practice=>{this.setPractice(practice);this.menu.close();this.menu=null;this.resume();}});
  }
@@ -1121,7 +1320,7 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
  }
  // Change fighters without the select screen: same mode, other side and colours kept
  fighterMenu(side){
-  this.showMenu('Player '+(side+1)+' Fighter',KIRoster.cast.map(ch=>({label:'KI'+ch.game+' · '+ch.name+(ch===this.pick[side].char?' - Current':ch.boss&&!this.app.metaProfile?.has('boss:'+ch.game)?' · Locked':''),disabled:ch!==this.pick[side].char&&ch.boss&&!this.app.metaProfile?.has('boss:'+ch.game),act:()=>{
+  this.showMenu('Player '+(side+1)+' Fighter',KIRoster.cast.map(ch=>({label:KIRoster.gameTag(ch)+' · '+ch.name.toUpperCase()+(ch===this.pick[side].char?' - Current':ch.boss&&!this.app.metaProfile?.has('boss:'+ch.game)?' · Locked':''),disabled:ch!==this.pick[side].char&&ch.boss&&!this.app.metaProfile?.has('boss:'+ch.game),act:()=>{
    const pick=this.pick.map(p=>({...p}));pick[side]={...pick[side],char:ch,color:ch.defaultColor||0};const carry=this.trainingSettings();this.releaseTextures?.();this.app.nativeTesting=true;this.app.onPicked(pick);   // stay native (Training / Match), never the arcade VS path
    const next=this.app.screen;next.ready?.then(()=>next.applyTrainingSettings?.(carry));
   }})).concat({label:'Back',act:()=>this.pauseMenu()}),()=>this.pauseMenu());
@@ -1167,6 +1366,24 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
   this.showMenu('Opponent Behavior',items,back,{subtitle:'Left / Right adjusts each setting. Long combo drills vary by fighter. Hits To Attempt sets a target; spacing and the opponent’s response affect the result.'});
  }
  difficultyMenu(){const select=this.trainingControls.querySelector('[data-training=difficulty]');this.showMenu('CPU Difficulty',Array.from(select.options).map(option=>({label:optionSource(option),act:()=>{select.value=option.value;select.dispatchEvent(new Event('change'));if(!this.world.training)this.world.cpus[1]=new KINativeAI.CPU(Number(option.value));this.pauseMenu(1);}})).concat({label:'Back',act:()=>this.pauseMenu(1)}),()=>this.pauseMenu(1));}
+ pauseDifficulty(back,show){
+  const world=this.world,select=this.trainingControls.querySelector('[data-training=difficulty]');
+  const current=world.training?Number(select.value):world.cpus.find(Boolean)?.level;
+  const choose=level=>{
+   const setCPU=(cpus,side)=>{
+    const actor=world.actors[side];
+    cpus[side]=new KINativeAI.CPU(level);
+    cpus[side].prepare(actor.definition).seedHints(world.hints.get(actor.definition.game));
+   };
+   if(world.training){select.value=String(level);setCPU(world.trainingCPUs,1);}
+   else world.players.forEach((player,side)=>{if(player.cpu){player.difficulty=level;setCPU(world.cpus,side);}});
+   back();
+  };
+  show('CPU Difficulty',Array.from(select.options,option=>{
+   const level=Number(option.value);
+   return {label:optionSource(option)+(level===current?' · Current':''),act:()=>choose(level)};
+  }).concat({label:'Back',act:back}),back);
+ }
  // Stage: two columns, KI1 | KI2, rows pairing the stages by character slot - mirror fighters first (Jago, Combo,
  // Spinal, Glacius, Fulgore, Sabrewulf, Orchid), then the fighters that replaced each other (Thunder / Tusk, Cinder /
  // Kim Wu, Riptor / Maya), the bosses, the alternates (Skull Room / Harbour, then KI1's others), the sky stages last.
@@ -1301,10 +1518,43 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
   if(m.blitzDoubleEdge&&live)this.actors.slice(0,2).forEach((a,i)=>{const hp=a.read(0x54,2),floor=0x400;if(hp>floor){const to=Math.max(floor,hp-8);a.write(0x54,2,to);const s=this.whiteHealth?.[i];if(s?.hp!==undefined)s.hp=to;}});
  }
  // the white part of a life bar (Resistance), drawn just past the health it can return to
- drawWhiteHealth(p,i,lagHP){const s=this.whiteHealth?.[i],white=s?Math.min(120-lagHP,s.white/256):0;
+ // or, for KI (2013) combos, the end of the health itself: life an ender can still take
+ drawWhiteHealth(p,i,lagHP){const s=this.whiteHealth?.[i],waiting=this.actors[i].customWhite?.amount/256||0;
+  const white=waiting?Math.min(lagHP,waiting):s?Math.min(120-lagHP,s.white/256):0;if(waiting)lagHP-=white;
   if(!white){if(p.white)p.white.hidden=true;return;}
   if(!p.white){p.white=p.health.insertBefore(document.createElement('div'),p.fill.nextSibling);p.white.className='nt-health-white';p.white.style.cssText='position:absolute;top:0;bottom:0;background:#f4f4f4;opacity:.85;pointer-events:none;z-index:1';}
   p.white.hidden=false;p.white.style.left=(lagHP/120*100)+'%';p.white.style.width=(white/120*100)+'%';}
+ // KI (2013) fighters: the Instinct bar under the super meter (it fills, then runs down while the mode is on) and the
+ // words that game shows at the side for a Counter Hit, a Throw Escape or an Ender Level (sceneState.notices).
+ instinctHUD(p,a,i){const pack=a.customFighter,rules=pack?.instinct;
+  if(!pack?.modern&&!this.world.sceneState.notices){if(p.instinct)p.instinct.hidden=true;if(p.state)p.state.hidden=true;return;}
+  if(rules&&(a.customInstinctOn||!KINative2013.spentAll(a))){   // (both uses gone: no bar)
+   const bar=p.instinct||=p.meter.parentElement.insertBefore(Object.assign(document.createElement('div'),{className:'nt-instinct',innerHTML:'<i></i><b></b>'}),p.meter.nextSibling),on=a.customInstinctOn||0,
+    share=Math.round(on?on*100/rules.frames:a.customInstinct||0),full=!on&&share>=100,key=share+':'+!!on+':'+full;
+   bar.hidden=false;
+   if(p.instinctKey!==key){p.instinctKey=key;bar.className='nt-instinct'+(on?' on':full?' full':'')+(this.app.reduceFlashing?' steady':'');bar.firstChild.style.width=share+'%';
+    const label=on||full?'Instinct':'';if(bar.lastChild.textContent!==label)bar.lastChild.textContent=label;
+    bar.setAttribute('role','img');bar.setAttribute('aria-label','Instinct '+share+'%');}
+  }else if(p.instinct)p.instinct.hidden=true;
+  this.stateHUD(p,a,i);
+  const note=this.world.sceneState.notices?.[i],shown=note&&this.world.t>=note.frame&&this.world.t-note.frame<70;
+  if(shown||p.notice){
+   const el=p.notice||=p.combo.parentElement.insertBefore(Object.assign(document.createElement('div'),{className:'nt-notice'}),p.combo);
+   el.hidden=!shown;if(shown&&el.textContent!==note.text&&p.noticeText!==note.text){p.noticeText=note.text;el.textContent=note.text;}else if(!shown)p.noticeText=null;
+  }
+ }
+ // The stance or form such a fighter is in and what he keeps count of (daggers, charges), in one line under the Instinct bar.
+ // Names in small letters are the importer's own and not for the eye.
+ stateHUD(p,a,i){const pack=a.customFighter,shown=name=>name&&name[0]!==name[0].toLowerCase(),mode=pack?KINative2013.modeOf(a):'';
+  const text=!pack?'':[mode,...Object.keys(pack.stock||{})].filter(shown).map(name=>{const max=name===mode?0:pack.stock[name].max,n=max&&KINative2013.stockOf(a,name);
+   return name+(!max?'':max<=5?' '+'\u25cf'.repeat(n)+'\u25cb'.repeat(max-n):' '+n+'/'+max);}).join('   ');
+  if(!text){if(p.state)p.state.hidden=true;return;}
+  if(!p.state){p.state=p.meter.parentElement.insertBefore(document.createElement('div'),(p.instinct||p.meter).nextSibling);p.state.className='nt-state';
+   p.state.style.cssText='margin-top:6px;font:600 16px/20px "Segoe UI",sans-serif;color:#cfe8ff;text-shadow:2px 2px 2px #000;white-space:nowrap;text-align:'+(i?'right':'left');}
+  // the list of inputs, where it is on, runs down the edge of the picture: the line starts beside it
+  const beside=p.inputs?.childElementCount&&!p.inputs.hidden?'90px':'';if(p.stateBeside!==beside){p.stateBeside=beside;p.state.style[i?'paddingRight':'paddingLeft']=beside;}
+  p.state.hidden=false;if(p.stateText!==text)p.state.textContent=p.stateText=text;
+ }
  taunt(pads){
   const gps=this.app.input.players();this.tauntState||=[{},{}];
   for(let i=0;i<2;i++){
@@ -1417,10 +1667,10 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
   if(this.netplay||this.replay||!this.loadingComplete||this.vsLoading||this.stageLoading||!w||w.match.paused||this.menu||
      (!w.training&&!['fight','bar-break','finisher'].includes(w.match.phase)))return 1;
   let speed=KIAccess.gameSpeed;
-  if((w.training||w.match.phase==='fight')&&!w.sceneState.ultra&&!w.sceneState.finisher&&this.app.input.pad.SimpleTapCombo?.length){
+  if((w.training||w.match.phase==='fight')&&!w.sceneState.ultra&&!w.sceneState.finisher){
    for(let i=0;i<2;i++){
     const actor=w.actors[i],opponent=w.actors[i^1];
-    if(!(KIAccess.simpleCombat&(1<<i))||this.pick[i].cpu||actor.breakerAttack?.kind==='finisher'||!actor.read(0x8D)||!(opponent.read(0x2C)&16))continue;
+    if(!(KIAccess.simpleCombat&(1<<i))||!this.app.input.padFor(i).SimpleTapCombo?.length||this.pick[i].cpu||actor.breakerAttack?.kind==='finisher'||!actor.read(0x8D)||!(opponent.read(0x2C)&16))continue;
     const ultraWindow=this.app.easyFinishers()&&opponent.read(0x8F)&&opponent.read(0x54,2)<=(actor.definition.game===1?0x2000:0x1800);
     if(ultraWindow)speed=Math.min(speed,.5);
     else if(this.simpleCombatInput?.[i]?.tapMode&&this.simpleCombatInput[i].combo)speed=Math.min(speed,.75);
@@ -1436,8 +1686,8 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
  // agree, so the fixed seed stays; a replay uses the seed it recorded (replays from before seeds were saved: the fixed one).
  matchSeed(){const FIXED=0x12345678;if(this.netplay)return FIXED;if(this.pick?.replay)return (this.pick.seed>>>0)||FIXED;
   try{return crypto.getRandomValues(new Uint32Array(1))[0]||1;}catch{return ((Math.random()*0x100000000)>>>0)||1;}}
- playMatch(){this.toggleCustomMusic(this.stageId==='dojo');
-  if(!this.world)return;this.recordsSession=new KINativeRecords.Session();this.world.training=false;this.world.combatEnabled=true;this.world.initialSeed=this.matchSeed();this.world.resetMatch();this.stage?.reset(this.actors,this.t);this.audio.clear();this.music?.restart();
+ playMatch({swap=false}={}){if(!swap)this.toggleCustomMusic(this.stageId==='dojo');
+  if(!this.world)return;this.world.options.oneBarHealth=this.pick.oneBarHealth||null;this.world.options.teamRemaining=this.pick.teamRemaining||null;if(this.pick.teamElimination)this.world.match.options.endFrames=20;this.recordsSession=new KINativeRecords.Session();this.world.training=false;this.world.combatEnabled=true;this.world.initialSeed=this.matchSeed();this.world.resetMatch();if(!swap)this.stage?.reset(this.actors,this.t);this.audio.clear();if(!swap)this.music?.restart();
   this.tools?.clear();this.tools?.sync();
   this.root.dataset.mode='match';this.root.querySelector('[data-action="hits"]').checked=true;
   this.trainingControls.hidden=true;
@@ -1446,22 +1696,23 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
   this.panels.forEach(p=>{p.input.parentElement.hidden=true;p.run.hidden=true;p.reset.hidden=true;});
   this.syncPause();this.updateHUD();
  }
- training(){if(!this.world)return;if(this.music?.stagePlaylist){if(this.app.customPlaying?.('Training'))this.app.stopCustom();this.customMusic=false;this.music.restart();}else{this.toggleCustomMusic(true);this.music?.stop();}this.world.training=true;this.world.combatEnabled=true;this.world.resetMatch();this.stage?.reset(this.actors,this.t);this.tools?.clear();this.tools?.sync();this.trainingControls.hidden=false;this.trainingToggle.hidden=false;this.root.dataset.mode='training';this.root.querySelector('[data-action="reset"]').textContent='Reset training';this.root.querySelector('[data-action="match"]').textContent='Play match';this.panels.forEach(p=>{p.input.parentElement.hidden=false;p.run.hidden=false;p.reset.hidden=false;});this.syncPause();this.updateHUD();}
+ training(){if(!this.world)return;if(this.music?.stagePlaylist){if(this.app.customPlaying?.('Training'))this.app.stopCustom();this.customMusic=false;this.music.restart();}else{this.toggleCustomMusic(true);this.music?.stop();}this.world.training=true;this.world.combatEnabled=true;this.world.resetMatch();this.audio.clear();this.stage?.reset(this.actors,this.t);this.tools?.clear();this.tools?.sync();this.trainingControls.hidden=false;this.trainingToggle.hidden=false;this.root.dataset.mode='training';this.root.querySelector('[data-action="reset"]').textContent='Reset training';this.root.querySelector('[data-action="match"]').textContent='Play match';this.panels.forEach(p=>{p.input.parentElement.hidden=false;p.run.hidden=false;p.reset.hidden=false;});this.syncPause();this.updateHUD();}
  updatePostFight(){
-  const w=this.world,show=!w.training&&w.match.phase==='over'&&this.resultReady(w);
+  const w=this.world,show=!w.training&&!this.teamContinues(w)&&w.match.phase==='over'&&this.resultReady(w);
   if(!show){this.postFightStart=null;if(this.postFight)this.postFight.hidden=true;return;}
   if(!this.postFight){
    this.postFight=document.createElement('section');this.postFight.className='nt-postfight';this.postFight.setAttribute('aria-label','Match results');
-   this.postFightCards=[0,1].map(i=>{const card=document.createElement('article'),title=document.createElement('h3');title.textContent='PLAYER '+(i+1)+' · '+this.pick[i].char.name;card.appendChild(title);const fields={};
+   this.postFightCards=[0,1].map(i=>{const card=document.createElement('article'),title=document.createElement('h3');title.append('PLAYER '+(i+1)+' · ',this.pick[i].char.name.toUpperCase());card.appendChild(title);const fields={};
     for(const [key,label]of [['score','SCORE'],['damage','DAMAGE'],['combos','COMBOS'],['bestHits','BEST COMBO'],['bestDamage','BEST DAMAGE'],['manual','MANUAL'],['auto','AUTO'],['juggle','JUGGLE']]){const row=document.createElement('div'),name=document.createElement('span'),value=document.createElement('strong');name.textContent=label;row.append(name,value);card.appendChild(row);fields[key]=value;}this.postFight.appendChild(card);return fields;});
    const hint=document.createElement('p');hint.textContent='START · MATCH OPTIONS';this.postFight.appendChild(hint);this.root.appendChild(this.postFight);
   }
   this.postFight.querySelector('p').textContent=this.recordEntry?'SAVE YOUR INITIALS TO CONTINUE':this.menu?.el?.matches('.nt-match-options')?'SELECT YOUR NEXT MATCH':'START · MATCH OPTIONS';
   this.postFight.hidden=!!this.menu&&!this.menu.el?.matches('.nt-record-entry,.nt-match-options');if(this.postFight.hidden)return;
+  this.stopNoMercyAudio();
   this.postFightStart??=performance.now();w.stats?.tick(w.actors,true);const stats=w.stats?.snapshot(w.actors)||[],progress=Math.min(1,(performance.now()-this.postFightStart)/1500);
-  this.postFightCards.forEach((fields,i)=>{const stat=stats[i]||{},game=w.actors[i].definition.game;for(const [key,el]of Object.entries(fields)){
+  this.postFightCards.forEach((fields,i)=>{const stat=stats[i]||{};for(const [key,el]of Object.entries(fields)){
    const value=key==='damage'||key==='bestDamage'?Math.round((stat[key]||0)/256*10)/10:stat[key]||0,shown=key==='score'?Math.floor(value*progress):value,text=String(shown);
-   if(el.dataset.value!==text){el.dataset.value=text;el.innerHTML=text.split('.').map(part=>NativeTest.glyphs(game,part)).join('<span class="nt-stat-dot">.</span>');el.setAttribute('aria-label',text);}
+   if(el.dataset.value!==text){el.dataset.value=text;el.textContent=text;}
   }});
  }
  // A green heart "+" joins the icons above the health bar, the remaining health boils, and each heal pulses the heart and
@@ -1487,10 +1738,6 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
    p.healGlow.style.left=(from/120*100)+'%';p.healGlow.style.width=(Math.max(.8,to-from)/120*100)+'%';p.healGlow.style.opacity=steady?'.8':String(Math.min(1,(p.healUntil-this.t)/20));}
   if(on)p.boil.style.width=(lagHP/120*100)+'%';
  }
- // READY in the KInifed font (readyLetterCanvas: KI 2013-style metal; @font-face in style.css), frame by frame on the bar-break
- // timer (sceneState.lightning: 6F at the round start, 40 on a revival, READY below 50): the letters slam in one at
- // a time, a flash and a slash as the last one lands, a glint sweeps the metal, then from 11 down it drifts
- // toward the camera, blurring and fading as the fight starts. Pauses with the game (it only moves when the timer does).
  // Beside each fighter's name: where the fighter's art comes from. A folder for 4X upscales, a box marked OG for Direct Stream
  // (decoded from the arcade disk), a folder marked OG for the original art dumps (PNG files).
  showArtSource(i,d){
@@ -1505,15 +1752,13 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
   el.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+icon+'</svg>';el.hidden=false;
  }
  stepReadyFX(){
-  const t=this.world?.sceneState.lightning|0,on=t>0&&t<0x50&&!this.recordEntry;
+  const t=this.world?.sceneState.lightning|0,on=t>0&&t<0x50&&!this.world?.training&&!this.recordEntry;
   const ready=globalThis.KILang?.fightCallout('READY')??'READY';
   let el=this.readyEl;
   if(el&&this.readyText!==ready){el.remove();el=this.readyEl=null;this.readyBuilt=false;this.readyFrom=0;}
   if(!el){document.fonts?.load('190px KInifed','READY').catch(()=>{});   // the fallback letters' font (a hidden element never fetches it)
    this.readyText=ready;
    const art=this.readyArt=new Image();art.onload=()=>{art.ok=true;if(!readyCache)(globalThis.requestIdleCallback||setTimeout)(()=>readyPieces(art),{timeout:1500});};art.src=(globalThis.KIBASE||'')+READY_ART;
-   document.fonts?.load('72px KIArcade','PLAYER 1 WINS').catch(()=>{});   // the result text's font, ahead of the match end
-   this.titleArt={};for(const [kind,src] of Object.entries(TITLE_ART)){const i=this.titleArt[kind]=new Image();i.onload=()=>{i.ok=true;};i.src=(globalThis.KIBASE||'')+src;}
    el=this.readyEl=document.createElement('div');el.className='nt-ready';el.setAttribute('aria-hidden','true');el.innerHTML='<div class="nt-ready-word">'+[...ready].map(c=>'<span>'+c+'</span>').join('')+'</div><i class="nt-ready-slash"></i>';this.root.appendChild(el);this.readyLetters=[...el.querySelectorAll('span')];this.readyWord=el.firstChild;this.readySlash=el.lastChild;}
   el.hidden=!on;if(!on){this.readyFrom=0;return;}
   if(!this.readyFrom||t>this.readyFrom)this.readyFrom=t;
@@ -1540,14 +1785,18 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
  stepTitleFX(){
   const w=this.world,m=w.match,v=w.sceneState.victory,s=w.sceneState,KO_FRAMES=100;
   let el=this.titleEl;
-  if(!el){el=this.titleEl=document.createElement('div');el.className='nt-title';el.setAttribute('aria-hidden','true');el.innerHTML='<div class="nt-ready-word"><span></span></div>';this.root.appendChild(el);this.titleSpan=el.querySelector('span');this.titleWord=el.firstChild;this.titleCache={};}
+  if(!el){
+   this.titleArt={};
+   for(const [kind,src] of Object.entries(TITLE_ART)){const art=this.titleArt[kind]=new Image();art.onload=()=>{art.ok=true;};art.src=(globalThis.KIBASE||'')+src;}
+   el=this.titleEl=document.createElement('div');el.className='nt-title';el.setAttribute('aria-hidden','true');el.innerHTML='<div class="nt-ready-word"><span></span></div>';this.root.appendChild(el);this.titleSpan=el.querySelector('span');this.titleWord=el.firstChild;this.titleCache={};}
   const live=!w.training&&!!v&&['finish','over'].includes(m.phase)&&!this.recordEntry&&!this.menu?.el?.matches('.nt-match-options');
   let kind=null,f=0;
   if(live){
-   const t=v.elapsed,ko=m.reason==='ko',winner=m.winner,a=winner===null?null:w.actors[winner];
-   const result=winner===null?null:s.ultimateCombo?.side===winner?'ultimate':m.reason==='no-mercy'||m.reason==='humiliation'||s.ultra?'awesome':a&&!a.read(0x8F)?'supreme':null;
-   const resultFrom=ko?KO_FRAMES:10;
-   if(ko&&t<KO_FRAMES){kind='ko';f=t;}else if(result&&t>=resultFrom){kind=result;f=t-resultFrom;}
+   const result=this.resultPresentation;
+   if(result?.scene===s){
+    f=1+(performance.now()-result.at)*.06;
+    if(f<90)kind=result.kind;
+   }else if(m.reason==='ko'&&v.elapsed<KO_FRAMES){kind='ko';f=v.elapsed;}
   }
   this.titleShown=kind;el.hidden=!kind;if(!kind)return;
   const art=this.titleArt?.[kind];if(!art?.ok){el.hidden=true;return;}
@@ -1562,6 +1811,8 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
  }
  updateHUD(){
   if(!this.world)return;const m=this.world.match;
+  this.updateMatchHUDMotion(this.world);
+  this.stepPerfectCallout(this.world);
   if(this.t<this.hudFrame||!this.t){this.comboHUD=[{count:0,until:0},{count:0,until:0}];this.inputReadouts=[[],[]];this.lastInputReadout=[0,0];this.panels.forEach(p=>{p.inputHistory=null;p.inputHighlight=null;p.inputs.textContent='';});}this.hudFrame=this.t;
   // A break replaces the interrupted combo's pending name/voice on either side.
   const breakerSerial=this.world.sceneState.breakerSerial||0;
@@ -1577,6 +1828,7 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
      if(!this.app.reduceFlashing)p.airCapture.animate([{transform:'scale(1.18)',opacity:0},{transform:'scale(1)',opacity:1}],{duration:140,easing:'ease-out'});
     }
    }
+   p.easyCombos.hidden=!this.world.options.modifiers?.easyCombos||!!this.world.players[i]?.cpu;
    if(!this.actors[i].read(0x8D)){const v=this.actors[i^1];(this.comboStart||=[])[i]={hp:v.read(0x54,2),second:v.read(0x8F)};}
    const a=this.actors[i],hp=Math.max(0,Math.min(120,a.read(0x54,2)/256)),second=!!a.read(0x8F),count=a.read(0x8D)?Math.min(999,a.comboDisplayCount||a.read(0x8D)):0,combo=this.comboHUD[i];
    // Both source bars trail health through +56; KI2 also has the signed +FA trailing end.
@@ -1630,7 +1882,8 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
     if(p.pass){const cls='nt-pass'+(crossRules?' beside-rules':'')+(passShown?' warn-'+warn:'')+(this.app.reduceFlashing?' steady':'');if(p.pass.className!==cls)p.pass.className=cls;p.pass.hidden=!passShown;
      const label=!passShown?'':warn==='white'?'Incoming projectile: a move passes through it':warn==='yellow'?'Incoming projectile: a move may pass through it':'Incoming projectile: nothing passes through it';if(p.pass.title!==label){p.pass.title=label;p.pass.setAttribute('aria-label',label);}}}
    // Bosses that heal: CPU-run KI1 Eyedol and KI2 Gargos run CPU_HEAL (native-vm.js op 0x4F).
-   this.regenHUD(p,(a.definition.type===11&&!!this.world.players?.[i]?.cpu)||!!this.pick[i]?.overpowered,raw,lagHP,second,!!crossRules,passShown,m.phase);
+   this.regenHUD(p,(a.definition.type===11&&!!this.world.players?.[i]?.cpu&&!this.pick[i]?.normalBoss)||!!this.pick[i]?.overpowered,raw,lagHP,second,!!crossRules,passShown,m.phase);
+   this.instinctHUD(p,a,i);
    const key=game+':'+(pips?pips.count+'/'+pips.max:'')+':'+meterCell+':'+spinal+':'+skullFrame+':'+crossRules+':'+passIcon;
    if(p.meterKey!==key){p.meterKey=key;p.meter.className='nt-meter ki'+game;
     // the icons sit above the health bar at the clock end (their own element: the meter row is filtered during breakers)
@@ -1638,7 +1891,7 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
     rules.className='nt-rules '+crossRules;rules.hidden=!crossRules;rules.title=crossRules==='off'?'Parry and throws are off against KI1 fighters':'Parry and throws available';
     const pass=p.pass||=Object.assign(p.meter.parentElement.appendChild(document.createElement('div')),{innerHTML:KIProjectilePass?.icon()||''});
     pass.className='nt-pass'+(crossRules?' beside-rules':'');pass.hidden=true;   // shown by the projectile warning above
-    p.meter.innerHTML=(game===2?KINativeHUDVectors.meter(p.meterShown,this.t,this.app.reduceFlashing,i):'')+
+    p.meter.innerHTML=(game!==2?'':a.customFighter?.meter.chunks?KINativeHUDVectors.chunks(p.meterShown,a.customFighter.meter.chunks,this.t,this.app.reduceFlashing,i,a.customFighter.meter.name):KINativeHUDVectors.meter(p.meterShown,this.t,this.app.reduceFlashing,i))+
 
      (pips?'<span class="nt-pips'+(spinal&&pips.count>=pips.max?' full':'')+'">'+Array.from({length:pips.max},(_,n)=>'<b class="'+(n<pips.count?'on':'')+(spinal?' skull':'')+'">'+(skullURL?'<img alt="" src="'+skullURL+'">':'')+'</b>').join('')+(spinal?'<strong>'+pips.count+' / '+pips.max+'</strong>':'')+'</span>':'');
     p.meter.setAttribute('aria-label',(game===2?'Super meter '+Math.floor(a.read(-0x1FB)/192*100)+'%':'')+(pips?' '+(spinal?'skulls ':'pips ')+pips.count+' of '+pips.max:''));}
@@ -1671,7 +1924,7 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
     const liveHits=count>=3&&!combo.announced&&!!(v.read(0x2C)&16)&&!['finish','over'].includes(m.phase),el=p.liveCombo;
     if(el.hidden===liveHits){el.hidden=!liveHits;if(!liveHits){p.liveKey=null;const bar=el.lastChild;bar.firstChild.style.width='0%';bar.setAttribute('aria-valuenow','0');}}
     if(liveHits){const cost=Math.min(101,v.read(0x90)),pct=Math.round(cost*100/101),capped=game===2&&v.read(0x54,2)<((v.read(0xFA,2)<<16)>>16),key=count+':'+pct+':'+capped+':'+game;
-     if(p.liveKey!==key){p.liveKey=key;el.className='nt-livecombo ki'+game+(capped?' capped':'')+(pct>=80?' near':'');el.firstChild.innerHTML=NativeTest.glyphs(game,hitLabel(count));const bar=el.lastChild;bar.firstChild.style.width=pct+'%';bar.setAttribute('aria-valuenow',String(pct));bar.setAttribute('aria-label','Combo limit '+pct+'%'+(capped?', damage capped':''));el.setAttribute('aria-label',count+' hits, combo limit '+pct+'%');}}}
+     if(p.liveKey!==key){p.liveKey=key;el.className='nt-livecombo ki'+game+(capped?' capped':'')+(pct>=80?' near':'');el.firstChild.textContent=hitLabel(count);const bar=el.lastChild;bar.firstChild.style.width=pct+'%';bar.setAttribute('aria-valuenow',String(pct));bar.setAttribute('aria-label','Combo limit '+pct+'%'+(capped?', damage capped':''));el.setAttribute('aria-label',count+' hits, combo limit '+pct+'%');}}}
    // KI1 Ultimate (native-finisher-state.js ultimateCombo): ULTIMATE / n HITS for the record's A0 frames and voice
    // 1594 ("Ultimate Combo") when the record timer reaches 58 (8800B63C), in place of the ordinary combo name.
    const ultimate=this.world.sceneState.ultimateCombo;
@@ -1680,7 +1933,7 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
     if(combo.voiceAt&&this.t>=combo.voiceAt){combo.voiceAt=0;this.playComboVoice('FINAL WARNING',{kind:'sound',game:1,id:0x1594,category:'announcer'});globalThis.KINarrator?.comboHits(this,i,ultimate.count,false);}
     if(this.dadAnnouncer){this.showDadCombo(p,i,ultimate.count,'FINAL WARNING',hitLabel(ultimate.count));return;}
     const key='ultimate:'+ultimate.frame+':'+game;
-    if(p.comboKey!==key){p.comboKey=key;p.combo.className='nt-combo ki'+game+(this.app.reduceFlashing?'':' pop');p.combo.innerHTML=this.glyphHTML(game,NativeTest.glyphs(game,'ULTIMATE')+'<br>'+NativeTest.glyphs(game,hitLabel(ultimate.count)));p.combo.setAttribute('aria-label','Ultimate, '+ultimate.count+' hits');}
+    if(p.comboKey!==key){p.comboKey=key;p.combo.className='nt-combo ki'+game+(this.app.reduceFlashing?'':' pop');p.combo.innerHTML=this.glyphHTML(game,NativeTest.glyphs(game,'ULTIMATE'));if(!this.announcers?.has(game))this.appendHitCount(p.combo,hitLabel(ultimate.count));p.combo.setAttribute('aria-label','Ultimate, '+ultimate.count+' hits');}
     return;
    }
    const live=count>=2&&(this.actors[i^1].read(0x2C)&16);
@@ -1701,7 +1954,11 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
    const comboKey=shown+':'+named+':'+a.definition.game+':'+!!combo.ultra;
    if(p.comboKey!==comboKey){p.comboKey=comboKey;p.combo.className='nt-combo ki'+a.definition.game+(named?' pop':'');
     const label=shown?shown+' HITS'+(named?' '+(combo.ultra?'ULTRA':NativeTest.comboName(shown))+' COMBO':''):'';
-    p.combo.innerHTML=!shown?'':this.glyphHTML(a.definition.game,NativeTest.glyphs(a.definition.game,hitLabel(shown))+(named?'<br>'+NativeTest.glyphs(a.definition.game,(combo.ultra?'ULTRA':NativeTest.comboName(shown))+' COMBO'):''));
+    p.combo.replaceChildren();
+    if(shown&&!this.announcers?.has(game)){
+     this.appendHitCount(p.combo,hitLabel(shown));
+     if(named)p.combo.insertAdjacentHTML('beforeend',NativeTest.glyphs(game,(combo.ultra?'ULTRA':NativeTest.comboName(shown))+' COMBO'));
+    }
     if(label)p.combo.setAttribute('aria-label',label);else p.combo.removeAttribute('aria-label');}
   });
   {const state=this.root.querySelector('.nt-match-state'),T=this.world.training;state.querySelector('.nt-clock-label').textContent=T?'Training':String(m.seconds);state.classList.toggle('nt-timer',!T);
@@ -1709,16 +1966,22 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
   const bar=this.root.querySelector('.nt-health');if(bar&&!this.stateAligned){let y=0;for(let e=bar;e&&e!==this.root;e=e.offsetParent)y+=e.offsetTop;if(y){this.stateAligned=true;state.style.top=(y+bar.offsetHeight/2)+'px';state.style.transform='translate(-50%,-50%)';}}}
   this.updateAssistStrengthHUD();
   this.updateBreakerDrill();
-  const banner=this.root.querySelector('.nt-banner'),ready=!this.world.training&&['intro','bar-break'].includes(m.phase),finished=!this.world.training&&['finish','over'].includes(m.phase);
+  this.teamCounts?.forEach((el,side)=>{
+   const remaining=this.pick.teamRemaining[side];
+   const left=m.phase==='over'&&!this.teamContinues()&&side!==m.winner?remaining-1:remaining;
+   const total=this.pick.teamElimination.size,text=left+'/'+total;
+   if(el.textContent!==text){el.textContent=text;el.setAttribute('aria-label','Player '+(side+1)+' · '+left+' of '+total+' fighters left');}
+  });
+  const banner=this.root.querySelector('.nt-banner'),finished=!this.world.training&&!this.teamContinues()&&['finish','over'].includes(m.phase);
   // READY is stepReadyFX's alone (the text banner used to show it too whenever the timer had run out with the round
   // still in its intro / bar-break, flashing the old READY after the new one); the banner keeps the result
   this.stepReadyFX();
   this.stepTitleFX();   // K.O. hides the text; a win banner pushes it down below itself
-  {const result=finished?(m.winner===null?'DRAW':'PLAYER '+(m.winner+1)+' WINS'):'';
+  {const movie=this.victoryMovieSpec(this.world);
+   const result=finished&&!movie?.bossDeath&&(!movie||this.resultPresentation?.scene===this.world.sceneState)?(m.winner===null?'DRAW':'PLAYER '+(m.winner+1)+' WINS'):'';
    banner.toggleAttribute('data-no-i18n',!!globalThis.KILang?.englishFightCallouts);
    const text=globalThis.KILang?.fightCallout(result)??result;
-   if(banner.dataset.text!==text||banner.dataset.metal!=='1'&&text){const art=text&&(this.bannerArt||={})[text]||(text?this.bannerArt[text]=bannerTitle(text):null);
-    banner.dataset.text=text;banner.dataset.metal=art?'1':'';banner.textContent=art?'':text;if(art)banner.append(art);if(text)banner.setAttribute('aria-label',text);else banner.removeAttribute('aria-label');}}
+   if(banner.dataset.text!==text){banner.dataset.text=text;banner.textContent=text;}}
   banner.hidden=!banner.dataset.text||this.titleShown==='ko'||!!this.recordEntry||!!this.menu?.el?.matches('.nt-match-options');banner.classList.toggle('nt-banner-low',!!this.titleShown&&this.titleShown!=='ko');
   this.updatePostFight();
   const error=this.errors.find(Boolean),alert=this.root.querySelector('.nt-alert');alert.hidden=!error;alert.textContent=error||'';
@@ -1758,8 +2021,13 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
  step(pads){
   if(this.netplay){this.stepNetplay(pads);return;}
   if(this.loadError){const B=KIInput.BTN,held=(pads[0]|pads[1])>>>0,now=held&~(this.failedPads??held);this.failedPads=held;if(now&(B.Start|B.A|B.Select))this.leaveFailedLoad();return;}
-  if(this.blitzEntry)this.blitzEntry.step(pads);   // Blitz code entry on the VS screen
+  if(this.blitzEntry?.step(pads)){this.previousStart=KIInput.BTN.Start;return;}   // consume solo Blitz confirmation before the fight
   if(!this.world||!this.loadingComplete||this.stageLoading||this.vsLoading)return;
+  if(this.pick.teamElimination&&this.world.match.phase==='over'&&this.teamContinues()){
+   const team=this.pick.teamElimination;team.complete(this.world.match.winner,this.actors);
+   this.switchTeamFighters(team.pick(this.stageId));return;
+  }
+  if(this.stepVictoryMovie(pads))return;
   // watching a replay (js/ui/replays.js): the recorded controller words stand in for the live ones
   const replayFrame=this.replay?KIReplays.frame(this,pads):null;if(this.replay){if(!replayFrame){this.updateHUD();return;}pads=replayFrame.pads;}
   this.readoutTick++;const word=pads[0]|pads[1],commandMenu=!!globalThis.KICmdList&&this.menu instanceof KICmdList;
@@ -1774,7 +2042,7 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
   const fresh=[0,1].map(i=>pads[i]&KIInput.BTN.Start&&!(this.previousStartPads?.[i]));this.previousStartPads=[0,1].map(i=>pads[i]&KIInput.BTN.Start);
   const sc=this.world.sceneState,winnerSide=sc.finisherWinner;let skipped=false;
   if(this.replay?!!(replayFrame.flags&1):sc.finisherEnding&&!this.world.training&&!this.world.match.paused&&(winnerSide===0||winnerSide===1)&&!this.pick[winnerSide]?.cpu&&fresh[winnerSide]){KINativeFinisherState.skip(this.world);skipped=true;}
-  if(!this.replay&&start&&!this.previousStart&&!skipped&&!commandMenu&&!this.menu?.el?.matches('.nt-match-options'))this.pause();this.previousStart=start;
+  if(!this.replay&&start&&!this.previousStart&&!skipped&&!commandMenu&&!this.menu?.el?.matches('.nt-match-options'))this.pause(fresh[1]&&!fresh[0]?1:0);this.previousStart=start;
   const breakerShortcut=(this.breakerPracticeActive()||this.breakerChord)&&this.breakerPracticeShortcut();
   if(this.world.match.paused&&this.menu&&!commandMenu&&this.pausePage!=null){const B=KIInput.BTN,pad=(pads[0]|pads[1])>>>0,now=pad&~(this.pausePrev||0);this.pausePrev=pad;if(now&(B.PageUp|B.R)){this.turnPausePage(-1);return;}if(now&(B.PageDown|B.L)){this.turnPausePage(1);return;}}
   if(this.world.match.paused&&this.menu){this.simpleInput=null;this.simpleCombatInput=null;this.syncPauseAudio();this.menu.step(commandMenu?pads:pads.map(p=>p&~(KIInput.BTN.Select|(this.recordEntry||this.menu.el?.matches('.nt-match-options')?0:KIInput.BTN.Start))));this.updateHUD();return;}
@@ -1789,12 +2057,12 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
   this.actors.slice(0,2).forEach((a,i)=>{if(!this.pick[i]?.overpowered&&!(this.pick[i]?.fullMeter&&!this.netplay))return;if(a.definition.game===1)a.write(0xBB,1,a.read(0)===3?5:3);else{if(a.read(0)===3)a.write(0xF3,1,6);a.write(-0x1FB,1,192);}});
   if(this.world.options.modifiers?.blitzOvercharged)for(const a of this.actors.slice(0,2)){if(a.definition.game===1)a.write(0xBB,1,a.read(0)===3?5:3);else if(a.read(0)===3)a.write(0xF3,1,6);else a.write(-0x1FB,1,192);}
   if(this.app.easyFinishers()&&!this.cameraStick){this.easy||=new KIEasyFinishers();const gamepads=this.app.input.players();for(let i=0;i<2;i++){
-   if((i===0&&breakerShortcut)||(pads[i]&KIInput.ASSIST_MASK))continue;
+   if((i===0&&breakerShortcut)||(pads[i]&KIInput.ASSIST_MASK)||this.app.input.uses2013?.(i,gamepads[i]))continue;
    const actor=this.world.actors[i],opponent=this.world.actors[i^1],combo=actor.read(0x8D)>0&&!!(opponent.read(0x2C)&16);
    const word=this.easy.frame(i,gamepads[i],actor.definition,(actor.read(0x24)<<24)>>24,!this.pick[i].cpu&&!this.suppressUntilRelease&&(this.world.training||this.world.match.phase==='fight'),combo);if(word>=0)held[i]=word;
   }}else this.easy=null;
   if(breakerShortcut)for(const [key,bit] of mapping){
-   const buttons=this.app.input.pad?.[key];
+   const buttons=this.app.input.padFor(i)[key];
    if(buttons?.includes(6)||buttons?.includes(7))held[0]&=~bit;
   }
   // Training: R3 on a player's pad adds one pip / skull / KI2 meter level (testing; source caps)
@@ -1808,15 +2076,15 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
   if(!this.replay&&KIAccess.simpleCombat)comboOpeners=this.stepSimpleCombat(pads,held,breakerShortcut);
   else this.simpleCombatInput=null;
   // replays: the recorded engine buttons replace this frame's (playback), or this frame is recorded
-  if(this.replay){held[0]=replayFrame.held[0];held[1]=replayFrame.held[1];comboOpeners=replayFrame.comboOpeners;this.replay.advance();}else globalThis.KIReplays?.record(this,pads,held,skipped?1:0,comboOpeners);
+  if(this.replay){held[0]=replayFrame.held[0];held[1]=replayFrame.held[1];comboOpeners=replayFrame.comboOpeners;this.replay.advance();}else if(!this.pick.teamElimination)globalThis.KIReplays?.record(this,pads,held,skipped?1:0,comboOpeners);
   this.stepShadowFinisher();this.world.cpuHold=this.shadowFinish?.map(f=>!!f?.hold);
   this.world.step(held,comboOpeners);this.stepUltraSetup();this.stepShadowSiphon();this.ladderTick?.();   /* Rift Collapse: KIUltimateLadderUI collapseTick */
   if(priorX)this.holidayMotion=priorX.map((x,i)=>(this.actors[i].read(4,4)|0)-x);
   this.stepAnnouncer();this.extraImpacts?.step(this.world.t,this.wind());this.stepProps();if(!this.customMusic&&!this.gameOverMusic){if(this.world.training&&this.music&&!this.music.stagePlaylist){if(this.music.state==='stopped')this.music.restart();}   // training on an arcade stage: the stage's normal loop (1.0.3, player request); its danger / ending cues follow real matches only
-   else this.music?.tick(this.actors,this.music.stagePlaylist?{...this.world.match,paused:this.musicPaused()}:this.world.training?null:this.world.match,this.world.sceneState);}this.stepGameOver();this.stepRecords();if(!this.world.match.paused&&(this.world.training||!this.world.match.freeze)){// 3D stages: a No Mercy or Ultimate finisher (any finisher but Humiliation, 5; Ultras are not finishers) holds the camera
+   else if(!this.teamContinues()||!['finish','over'].includes(this.world.match.phase))this.music?.tick(this.actors,this.music.stagePlaylist?{...this.world.match,paused:this.musicPaused()}:this.world.training?null:this.world.match,this.world.sceneState);}this.stepGameOver();if(!this.teamContinues())this.stepRecords();if(!this.world.match.paused&&(this.world.training||!this.world.match.freeze)){// 3D stages: a No Mercy or Ultimate finisher (any finisher but Humiliation, 5; Ultras are not finishers) holds the camera
   // still from its first frame to the end of the round, so a victim thrown off screen leaves the screen as on a flat stage
-  const fin=this.world.sceneState.finisher;if(fin&&fin!==5)this.stageCameraLock=true;else if(!fin&&!['finisher','over'].includes(this.world.match.phase))this.stageCameraLock=false;
-  if(this.stage)this.stage.cameraLocked=!!this.stageCameraLock;this.stage?.advance(this.actors,this.t);this.world.sceneState.turnDirection=this.stage?.turnDirection||0;}this.props?.stepWeather(this.stage?.view?.(this.actors));this.audio.flush(this.t);this.sideCallout();this.stepProximity();this.stepFightAlerts();this.updateHUD();
+  const fin=this.world.sceneState.finisher;if(fin&&fin!==5)this.stageCameraLock=true;else if(this.world.sceneState.teamFall)this.stageCameraLock=true;else if(!fin&&!['finisher','over'].includes(this.world.match.phase))this.stageCameraLock=false;
+  if(this.stage){this.stage.cameraLocked=!!this.stageCameraLock;this.stage.cameraHeld=!!this.world.sceneState.teamFall;}this.stage?.advance(this.actors,this.t,this.stageAdvanceOptions());this.world.sceneState.turnDirection=this.stage?.turnDirection||0;}this.props?.stepWeather(this.stage?.view?.(this.actors));this.audio.flush(this.t);this.sideCallout();this.stepProximity();this.stepFightAlerts();this.updateHUD();
   if(this.t%6===0||this.world.match.paused){
    this.trainingControls.querySelector('[data-training=danger]').textContent=this.world.trainingOptions.dangerSide===undefined?'Danger / finisher test':'Danger test - Player '+(this.world.trainingOptions.dangerSide+1);
   const trainer=this.world.trainers[1];this.trainingControls.querySelector('[data-training=record]').textContent=trainer.recording?'Stop recording · '+trainer.record.length+' frames':'Record CPU combo · use P1 controls';
@@ -1824,15 +2092,17 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
   }
  }
  // Submit ordinary controller words so the game's normal motion, cancel and meter rules still apply.
- stepSimpleSpecials(pads,held,breakerShortcut){
-  const w=this.world,B=KIInput.BTN,states=this.simpleInput||=[{},{}];
+ // online (netplayAssist): the world to look at (a new copy every frame, so key says which match it is) and the side to help
+ stepSimpleSpecials(pads,held,breakerShortcut,{world:w=this.world,key=w,sides=3}={}){
+  const B=KIInput.BTN,states=this.simpleInput||=[{},{}];
   for(let i=0;i<2;i++){
+   if(!(sides&(1<<i)))continue;
    const actor=w.actors[i],state=states[i],pad=pads[i];
    const down=!!(pad&B.Taunt)&&!(pad&B.Select),pressed=down&&!state.down;state.down=down;
    if(this.pick[i].cpu||actor.customFighter||this.suppressUntilRelease||w.match.paused||(!w.training&&w.match.phase!=='fight')||(i===0&&breakerShortcut)||(actor.read(0x2C)&16)){
     state.queue=null;continue;
    }
-   if(state.world!==w||w.t<state.tick||state.definition!==actor.definition){state.queue=null;state.world=w;}
+   if(state.world!==key||w.t<state.tick||state.definition!==actor.definition){state.queue=null;state.world=key;}
    state.tick=w.t;
    if(pressed){
     if(state.definition!==actor.definition){state.definition=actor.definition;state.moves=new KINativeInputs(actor.definition).list(0).flatMap(entry=>entry.release||entry.hold?[]:entry.motions.filter(motion=>!motion.unavailable&&motion.move>=28&&motion.move<80&&motion.steps.some(step=>step.op>0&&step.op<0x40)&&motion.steps.every(step=>step.op<0x40||step.op===0xE1)).map(motion=>({entry,motion})));}
@@ -1851,15 +2121,18 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
   }
  }
  updateAssistStrengthHUD(){
-  const panel=this.root.querySelector('.nt-assist-strength'),pad=this.app.input.pad,binding=pad.SimpleStrength?.[0];
-  const sides=this.netplay||this.replay||!(pad.SimplePunchSpecial?.length||pad.SimpleKickSpecial?.length)?[]:[0,1].filter(i=>(KIAccess.simpleCombat&(1<<i))&&!this.pick[i]?.cpu);
+  const panel=this.root.querySelector('.nt-assist-strength');
+  const profiles=[0,1].map(i=>this.app.input.padFor(this.netplay?0:i));
+  const bindings=profiles.map(pad=>pad.SimpleStrength?.[0]);
+  const on=this.netplay?(this.netplayAssists()?(KIAccess.simpleCombat&1)<<this.netplay.side:0):KIAccess.simpleCombat;
+  const sides=this.replay?[]:[0,1].filter(i=>(on&(1<<i))&&!this.pick[i]?.cpu&&(profiles[i].SimplePunchSpecial?.length||profiles[i].SimpleKickSpecial?.length));
   panel.hidden=!sides.length;
   if(panel.hidden)return;
-  const values=sides.map(i=>this.assistStrength?.[i]??2),key=[binding,...sides,...values].join(',');
+  const values=sides.map(i=>this.assistStrength?.[i]??2),key=[...bindings,...sides,...values].join(',');
   if(panel.dataset.strength===key)return;
   panel.dataset.strength=key;
-  const label=binding===undefined?'Unmapped':binding===10?'L3':binding===11?'R3':Number.isInteger(binding)?KIInput.padLabel(binding,'xbox'):KIInput.bindingName(binding);
   panel.replaceChildren(...sides.map((side,i)=>{
+   const binding=bindings[side],label=binding===undefined?'Unmapped':binding===10?'L3':binding===11?'R3':KIInput.bindingName(binding);
    const row=document.createElement('span'),strength=values[i],glyph=ASSIST_STRENGTHS[strength];
    row.setAttribute('aria-label',(sides.length>1?'Player '+(side+1)+' · ':'')+ASSIST_STRENGTH_NAMES[strength]+' special strength · '+label+' cycles strength');
    row.innerHTML=(sides.length>1?'<span class="np-who">P'+(side+1)+'</span>':'')+
@@ -1868,8 +2141,8 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
    return row;
   }));
  }
- stepSimpleCombat(pads,held,breakerShortcut){
-  const w=this.world,B=KIInput.BTN,actions=KIInput.ASSIST_MASK&~(B.SimpleStrength|B.BufferedUltra|B.Layer);
+ stepSimpleCombat(pads,held,breakerShortcut,{world:w=this.world,key=w,sides=KIAccess.simpleCombat}={}){
+  const B=KIInput.BTN,actions=KIInput.ASSIST_MASK&~(B.SimpleStrength|B.BufferedUltra|B.Layer);
   const specials=B.SimpleSpecial|B.SimplePower|B.SimplePunchSpecial|B.SimpleKickSpecial|KIInput.PUNCH_CHORDS|KIInput.KICK_CHORDS;
   const states=this.simpleCombatInput||=[{},{}];
   let comboOpeners;
@@ -1878,12 +2151,12 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
    const facing=(actor.read(0x24)<<24)>>24;
    const strengths=this.assistStrength||=[2,2],strengthDown=this.assistStrengthDown||=[false,false];
    const click=!!(pad&B.SimpleStrength);
-   if(click&&!strengthDown[i]&&(KIAccess.simpleCombat&(1<<i))&&!this.pick[i].cpu&&!this.suppressUntilRelease)
+   if(click&&!strengthDown[i]&&(sides&(1<<i))&&!this.pick[i].cpu&&!this.suppressUntilRelease)
     strengths[i]=(strengths[i]+1)%3;
    strengthDown[i]=click;
    let state=states[i];
-   if(state.world!==w||w.t<state.tick||state.definition!==actor.definition){
-    state=states[i]={world:w,definition:actor.definition,down:0};
+   if(state.world!==key||w.t<state.tick||state.definition!==actor.definition){
+    state=states[i]={world:key,definition:actor.definition,down:0};
    }
    state.tick=w.t;
    const down=pad&actions,pressed=down&~state.down;
@@ -1896,7 +2169,7 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
    const second=!!this.app.input.easyReach2;
    // All four face buttons (both schemes): held through a dizzy they mash it off (each new button press shortens it);
    // while being hit they send a combo breaker, tried again every few frames until one is taken.
-   if(pad&B.EasyBreaker&&(KIAccess.simpleCombat&(1<<i))&&!this.pick[i].cpu&&!actor.customFighter&&!this.suppressUntilRelease&&
+   if(pad&B.EasyBreaker&&(sides&(1<<i))&&!this.pick[i].cpu&&!actor.customFighter&&!this.suppressUntilRelease&&
       !w.match.paused&&!w.sceneState.finisher&&!w.sceneState.ultra&&(w.training||w.match.phase==='fight')&&!(i===0&&breakerShortcut)){
     if(actor.read(0x91)&&!(actor.read(0x2C)&16)){held[i]=w.t&1?63:0;state.queue=null;state.combo=0;continue;}
     if(actor.read(0x2C)&16&&!(w.t<state.breakAt)){
@@ -1905,7 +2178,7 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
      if(plan){(comboOpeners||=[null,null])[i]=plan.pads.slice(0,-1);held[i]=plan.pads.at(-2)&63;state.breakAt=w.t+8;state.queue=null;state.combo=0;continue;}
     }
    }
-   if(!(KIAccess.simpleCombat&(1<<i))||this.pick[i].cpu||actor.customFighter||this.suppressUntilRelease||
+   if(!(sides&(1<<i))||this.pick[i].cpu||actor.customFighter||this.suppressUntilRelease||
       this.app.input.focused===false||w.match.paused||w.movementLocked()||w.sceneState.finisher||w.sceneState.ultra||
       (!w.training&&w.match.phase!=='fight')||(i===0&&breakerShortcut)||(actor.read(0x2C)&16)||
       (held[i]&63)||(pad&B.Taunt)){
@@ -1926,8 +2199,8 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
    }
    else state.idle=0;
    if(pressed&B.CustomMove){
-    const move=this.app.input.takeEasyReachMove?.(i);
-    if(move&&KIEasyReachMappings.enabled(this.app.input)){
+    const move=this.app.input.takeEasyReachMove?.(this.netplay?0:i);
+    if(move&&KIEasyReachMappings.enabled(this.app.input,this.netplay?0:i)){
      state.planner||=new KINativeTraining.Opponent(actor.definition);
      const context=w.context(i),probe=this.assistMotionProbe(actor,opponent,context,state.planner.inputs);
      const words=KIEasyReachMappings.words(actor,opponent,move,strengths[i],context,{probe});
@@ -2223,19 +2496,51 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
   const positionsByCue=[pan,projectile?Math.sign((projectile.read(4,4)|0)-x):0,edge===0?-1:1,ledge===0?-1:1];
   ready.forEach((active,i)=>{if(active&&!last[i])this.playFightCue(ctx,bus,[880,580,200,130][i],positionsByCue[i],levels[i],i===0?'sine':'triangle');});
  }
+ rumbleImpact(event){
+  const side=event.victim,session=this.netplay;
+  if(!(event.damage>0)||side>1||this.replay||this.pick[side]?.cpu)return;
+  if(session&&(session.spectating||session.bots||session.side!==side))return;
+  const padSide=session?0:side,input=this.app.input;
+  if(event.strength==null)input.rumbleDamage?.(padSide,event.damage);
+  else input.rumbleHit?.(padSide,event.strength);
+ }
  stepNetplay(pads){
   const session=this.netplay;
+  if(session.resultMoviePending){
+   if(this.stepVictoryMovie(pads))return;
+   if(!this.resultReady(this.world)){this.updateHUD();return;}
+   const {winner}=session.resultMoviePending;session.resultMoviePending=null;
+   session.matchOver(winner,true);this.updateHUD();return;
+  }
   if(session.menu){session.menu.step(pads);return;}   // after a match: Rematch / Character Select / Leave
   if(!session.match||session.ended)return;
-  let held=0;
-  for(const [key,bit] of mapping)if(pads[0]&KIInput.BTN[key])held|=bit;
-  session.sample(held);
+  if(this.suppressUntilRelease&&!(pads[0]&~(KIInput.BTN.Start|KIInput.BTN.Select)))this.suppressUntilRelease=false;
+  session.sample(this.netplayAssists()?()=>this.netplayAssist(pads[0]):this.engineWord(pads[0]));
+ }
+ engineWord(pad){let held=0;for(const [key,bit] of mapping)if(pad&KIInput.BTN[key])held|=bit;return held;}
+ // Simplified Combat / Simplified Specials (Easy Reach) in an online match: this PC works out its own player's move and
+ // sends the finished input (js/netplay/rollback.js), so the opponent's settings never matter. Player 1's assist settings
+ // and controller drive whichever side this player is on. Never for a spectator.
+ netplayAssists(){const s=this.netplay;return !!s&&!s.spectating&&!s.bots&&!!s.match?.ahead&&s.assists[s.side];}
+ netplayAssist(pad){
+  const side=this.netplay.side,B=KIInput.BTN,pads=[0,0],held=[0,0];pads[side]=pad;held[side]=this.engineWord(pad);
+  // the match is only looked ahead while an assist button is held or an assist is still doing something
+  const combat=this.simpleCombatInput?.[side],special=this.simpleInput?.[side];
+  const busy=!!(combat&&(combat.combo||combat.queue||combat.restart||combat.ultraUntil||combat.ki1Motion))||!!special?.queue;
+  const down=!!(pad&(KIInput.ASSIST_MASK|B.Taunt)),needed=down||busy||this.assistWasDown;this.assistWasDown=down;
+  if(!needed)return held[side];
+  const world=this.netplay.match.ahead(),on={world,key:this.netplay.match,sides:1<<side};
+  if(world.match.phase==='over')return held[side];
+  if(KIAccess.simpleSpecials)this.stepSimpleSpecials(pads,held,false,on);else this.simpleInput=null;
+  let words=null;
+  if(KIAccess.simpleCombat&1)words=this.stepSimpleCombat(pads,held,false,on)?.[side];else this.simpleCombatInput=null;
+  return {pad:held[side]&1023,words};
  }
  presentNetplay(){
   this.stepAnnouncer();
   this.extraImpacts?.step(this.world.t,this.wind());
-  this.stage?.advance(this.actors,this.t);
-  this.music?.tick(this.actors,this.world.match,this.world.sceneState);
+  this.stage?.advance(this.actors,this.t,this.stageAdvanceOptions());
+  if(!this.teamContinues()||!['finish','over'].includes(this.world.match.phase))this.music?.tick(this.actors,this.world.match,this.world.sceneState);
   this.audio.flush(this.t);this.audio.updatePan();this.fighterCues?.updatePan();
   this.sideCallout();
   this.stepProximity();
@@ -2299,7 +2604,7 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
   gl.draw(tex,p.flip?fx-(tex.w/artScale-g.x)*scale:fx-g.x*scale,fy-(tex.h/artScale-g.y)*scale,tex.w*scale/artScale,tex.h*scale/artScale,{flip:p.flip,filter:true,add:g.blend==='add',...KICosmetics.appearance(this.pick[i],this.app.metaProfile),...(g.colorIndexed&&!(this.ki2ResolvedPalettes!==false&&g.previewPalette===(ramp))?{palette:this.app.tex.get(KINativeKI2StreamArt.paletteAsset),ramp:ramp,indexDiv:2,indexAlpha:true,fade:0}:g.indexedRamp?{palette:this.additivePalettes.get(2),ramp:a.read(0x8E),fade:a.read(0x97)}:{})});
   return true;
  }
- // Settings > Accessibility > Fighter Shapes (access.js), for low vision: each fighter's body (its hurt shape) as a solid
+ // Developer > Gameplay Tools > Experimental > Fighter Shapes (access.js), for low vision: each fighter's body (its hurt shape) as a solid
  // shape, Player 1 dark blue and Player 2 bright red, and every live attack box filled by the strength of the button
  // that started it (light blue quick, yellow medium, pink-red fierce; white when the move has none, e.g. a throw), all
  // edged in white so they hold against the stage and each other. 'overlay' draws them see-through over the art;
@@ -2407,7 +2712,30 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
   for(const {boxes,origin} of shapes)for(const polygon of boxes.hurt)outline(polygon,origin,hurt);
   for(const {boxes,origin} of shapes)for(const polygon of boxes.hit)outline(polygon,origin,hit);
  }
+ stageAdvanceOptions(){
+  const scene=this.world?.sceneState,ring=scene?.ringOut;
+  if(scene?.teamFall)return {ringOut:{faller:scene.teamFall.side,ownDepth:true}};   // drawn behind the stage's edge; the camera is held
+  return ring&&!ring.screen&&!ring.movie?{ringOut:{faller:ring.side}}:undefined;
+ }
+ drawBlood(gl,place,shake,side){
+  // Sparks / blood particles (original-resolution boot effect art of the emitting game, emitter palette)
+  if(this.world&&this.effects)for(const p of this.world.sparks.particles){if((p.drawRank===1)!==(side===null)||(side!==null&&p.ownerIndex!==side))continue;if(this.actors[p.ownerIndex]?.animationEditPose?.particles==='hide')continue;
+   if(this.sweets&&this.sweetSides.has(p.ownerIndex)){const seen=this.sweetSeen||=new WeakSet();   // sweets instead of blood
+    if(!seen.has(p)){seen.add(p);const d=(p.read(0x7C,2)<<16>>16)||1;this.sweets.spawn(p.read(4,4)|0,p.read(0x0C,4)|0,p.read(8,4)|0,Math.sign(d));}continue;}
+   const list=this.effects.get(p.definition.game)?.get(p.palette)?.get(p.read(0x34,2)),g=KINativeFrames.select(list,p.frame),tex=g?.asset&&this.app.tex.get(g.asset);if(!tex)continue;
+   // Finisher editor blood placement (KIAnimationEdits.blood): rotate the path about the spawn point, offset, scale and
+   // optionally carry it with the victim. Each particle remembers its spawn point and the victim's position then.
+   let px=p.read(4,4)|0,py=p.read(0x0C,4)|0,pz=p.read(8,4)|0,size=1;const owner=this.actors[p.ownerIndex],blood=owner?.animationEditPose?.blood;
+   const tracks=this.bloodTracks||=new WeakMap();let r=tracks.get(p);if(!r&&owner){r={x:px,y:py,ox:owner.read(4,4)|0,oy:owner.read(0x0C,4)|0,oz:owner.read(8,4)|0};tracks.set(p,r);}
+   if(blood&&r){const face=owner.read(0x24)&128?-1:1,a=blood.angle*Math.PI/180*face,c=Math.cos(a),s=Math.sin(a),dx=px-r.x,dy=py-r.y;size=blood.scale;
+    px=Math.round(r.x+(dx*c-dy*s)*size+blood.x*256*face);py=Math.round(r.y+(dx*s+dy*c)*size+blood.y*256);
+    if(blood.track){px+=(owner.read(4,4)|0)-r.ox;py+=(owner.read(0x0C,4)|0)-r.oy;pz+=(owner.read(8,4)|0)-r.oz;}}
+   const at=place(px,py,pz),scale=at.scale*size,fx=at.x,fy=at.y+shake,flip=!!(p.read(0x24)&128);
+   gl.draw(tex,flip?fx-(tex.w-g.x)*scale:fx-g.x*scale,fy-(tex.h-g.y)*scale,tex.w*scale,tex.h*scale,{flip,add:g.blend==='add',filter:true,blood:true});
+  }
+ }
  draw(){
+  if(this.disposed)return;   // its textures are freed; the next screen has not taken over yet
   const predicted=this.netplay?.match?.predicted;
   if(!predicted||this.netplay.match.complete){this.drawFight();return;}
   const confirmed=this.world;
@@ -2416,6 +2744,16 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
  }
  drawFight(){
   const shakeScale=globalThis.KIAccess?.shake??1,hitShake=Math.max(-7,Math.min(7,this.world?.hitShakeY||0))*4.5,shake=((this.shakeTicks?Math.sin(this.t*2.3)*Math.min(4,this.shakeTicks):0)+(this.propShake||0)+hitShake)*shakeScale;   // Settings > Accessibility > Screen Shake
+  const movie=this.victoryMovie;
+  if(movie?.canDraw&&movie.scene===this.world?.sceneState&&movie.player.loaded&&(movie.player.game===1||movie.player.board.movieStarted)&&(!movie.done||movie.player.texture)){
+   if(movie.done){
+    const gl=this.app.gl;gl.begin([1920,1080]);gl.draw(movie.player.texture,240,0,1440,1080);gl.end();
+   }else{
+    movie.player.draw();
+    if(movie.player.presenting&&this.resultPresentation?.scene!==movie.scene){this.beginResultCallout(this.world);this.updateHUD();}
+   }
+   return;
+  }
   const silhouettes=!!globalThis.KIAccess?.silhouettes,gl=this.app.gl,art=!silhouettes&&!!this.world?.options.modifiers?.bloodGrayscale;
   if(this.artFilter!==art){this.artFilter=art;this.root.style.filter=art?'grayscale(1)':'';}
   gl.begin([1920,1080],this.world?.t??this.t,art);gl.rect(240,0,1440,1080,[0.025,0.035,0.06,1]);
@@ -2425,7 +2763,21 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
    gl.clip(null);gl.mode(false);gl.end();return;}
   let view={center:0,scale:4,floor:900};this.wide=false;
   const dojo=!!(this.stageId==='dojo'&&this.dojoTex&&this.actors);
-  if(this.stage&&this.actors&&!dojo){this.stage.shakeY=((this.propShake||0)+hitShake)*shakeScale;if(this.music?.stagePlaylist){this.music.setPaused(this.musicPaused());this.stepGameOver();}this.stage.setPaused?.(!!this.world?.match.paused);this.stage.match=this.world?.training?null:this.world?.match;view=this.stage.draw(gl,this.actors,this.t);this.wide=KINativeStage.widescreen()&&!!this.stage.hasSides?.();if(this.wide){if(!silhouettes)this.stage.drawSides(gl,view);this.app.wideRequest=true;}if(!silhouettes&&this.pick?.toneStage)gl.toneRect(...(view.viewport||[240,0,1440,1080]));gl.clip(this.clipRect(view));if(!silhouettes)this.drawWeather(gl,view.viewport,0,(view.center||0)*(view.scale||4.5));if(this.world&&!this.netplay)this.world.viewCenter=view.center;}
+  if(this.stage&&this.actors&&!dojo){this.stage.shakeY=((this.propShake||0)+hitShake)*shakeScale;if(this.music?.stagePlaylist){this.music.setPaused(this.musicPaused());this.stepGameOver();}this.stage.setPaused?.(!!this.world?.match.paused);this.stage.match=this.world?.training?null:this.world?.match;view=this.stage.draw(gl,this.actors,this.t);const definition=this.stage.definition,live3D=!!(definition?.model||definition?.stage3d&&definition.port!=='ki2-bridge');
+   this.wide=live3D&&KINativeStage.widescreen()&&!!this.stage.hasSides?.();
+   if(!this.app.commandBezelEnabled?.()&&!silhouettes&&!globalThis.KIAccess?.plainStage){
+    if(this.wide)this.app.wideRequest='stage';
+    else if(!live3D){
+     this.app.wideRequest=KINativeStage.sideStyle();
+     if(this.app.wideRequest==='blur'){
+      if(this.stage.drawSides)this.stage.drawSides(gl,view);
+      else KINativeStage.mirrorEdges(gl,this.stage.texture);
+     }
+    }
+   }if(!silhouettes&&this.pick?.toneStage){
+    if(this.wide||this.app.wideRequest==='blur')gl.toneRect(0,0,1920,1080);
+    else gl.toneRect(...(view.viewport||[240,0,1440,1080]));
+   }gl.clip(this.clipRect(view));if(!silhouettes)this.drawWeather(gl,view.viewport,0,(view.center||0)*(view.scale||4.5));if(this.world&&!this.netplay)this.world.viewCenter=view.center;}
   if(dojo){
    // Dojo backdrop at stage zoom: fills the height 1.4x, scrolls with the camera (world x 0 = image centre) and
    // sets the training walls to its width (world.trainingWalls, in arcade units).
@@ -2440,15 +2792,19 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
   // through the arcade rig), else the linear camera; effects use it so they land on the fighters
   this.lastView=view;
   const place=(x,y,z=0)=>{x|=0;y|=0;z|=0;return view.point?view.point(x,y,z):{x:960+(x/256-view.center)*view.scale,y:view.floor-(y/256)*view.scale,scale:view.scale};};
-  // Ultimate: Kim Wu's dragon shrine (KI2 Dojo, native-shrine-ki2.js), behind the fighters at their depth. The
-  // 512px renders put the shrine's 390px-wide body over its 68px world span, base at row 435, centre at column 256.
-  if(this.world?.options.shrine&&this.actors){const S=KINativeShrineKI2,tex=this.app.tex.get('assets/kimwu-shrine/state'+S.frame(this.world.sceneState.shrine)+'.png');
-   if(tex){const z=((this.actors[0].read(8,4)|0)+(this.actors[1].read(8,4)|0))>>1,p=place(S.X,0,z),k=p.scale*(2*S.HALF/256)/390;gl.draw(tex,p.x-256*k,p.y+shake-435*k,tex.w*k,tex.h*k,{filter:true});}}
+  // Ultimate: Kim Wu's dragon shrine (KI2 Dojo, native-shrine-ki2.js), at its fixed spot (stage.fixedPoint), behind the
+  // fighters and behind any fence in front of it: its 3D model, or its pictures while that is missing. The 512px renders put the shrine's 390px-wide body over its 68px world
+  // span, base at row 435, centre at column 256. A knock-off's stage cover paints over it, so it is drawn again after that.
+  const drawShrine=()=>{const p=this.stage?.fixedView;if(!this.world?.options.shrine||!this.actors||!p)return;const S=KINativeShrineKI2;
+   if(this.stage.drawShrine(gl,S.frame(this.world.sceneState.shrine),shake)){this.stage.drawFixedCover(gl);return;}
+   const tex=this.app.tex.get('assets/kimwu-shrine/state'+S.frame(this.world.sceneState.shrine)+'.png');
+   if(tex){const k=p.scale*(2*S.HALF/256)/390;gl.draw(tex,p.x-256*k,p.y+shake-435*k,tex.w*k,tex.h*k,{filter:true});this.stage.drawFixedCover(gl);}};
+  drawShrine();
   const dim=this.world&&KINativeScreenEffects.color(this.world.sceneState),dimAll=(this.world?.sceneState.dimming?.amount||0)>32;
   // screen tints (darkening, red / white pulses): over the whole picture, the Widescreen 16:9 sides included
   const tintRect=this.wide?[0,0,1920,1080]:view.viewport||[240,0,1440,1080];
   if(dim&&!dimAll)gl.subtractRect(...tintRect,dim);
-  const plain=!!(this.actors&&(silhouettes||globalThis.KIAccess?.plainStage));   // Settings > Accessibility > Plain Stage
+  const plain=!!(this.actors&&(silhouettes||globalThis.KIAccess?.plainStage));   // Developer > Gameplay Tools > Experimental > Plain Stage
   if(plain){gl.mode(false);gl.rect(...((silhouettes?this.clipRect(view):view.viewport)||[240,0,1440,1080]),[0,0,0,1]);if(!silhouettes)this.drawStageGuides(gl,view,place,shake);}
   else if(this.actors&&globalThis.KIAccess?.shapes==='blocks'){gl.mode(false);gl.rect(...(view.viewport||[240,0,1440,1080]),[0,0,0,.72]);}   // Fighter Shapes · Blocks: the stage dimmed behind the shapes
   // KI2 DrawActors 880028D4 does not hide +F8 projectiles: that byte marks
@@ -2458,19 +2814,29 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
    const count=this.stage.definition.game===1?32:40,queue=Array.from(this.drawOrder.indices).filter(i=>i<count),fighters=this.actors.slice(0,2).map((a,i)=>({depth:view.project?.(i)?.depth??(a.read(0x70,4)||4096)})),extra=this.actors.flatMap((a,i)=>i>=2&&i<count&&a?.read(0)?[{slot:i,read:(o,n)=>a.read(o,n)}]:[]),resolved=KINativeStageDrawOrderKI2.resolve(fighters,extra,queue);
    this.drawOrder.indices.set([...resolved.queue,...Array.from(this.drawOrder.indices).filter(i=>i>=count)]);actorOrder=resolved.list.map(e=>e.kind==='fighter'?e.index:extra[e.index].slot);this.drawOrder.requests.length=0;
   }
-  if(this.actors)actorOrder.filter(i=>this.actors[i]?.read(0)&&this.actors[i].read(0)!==19).forEach(i=>{
+  const faller=!plain&&this.stage?.coverActive?this.stageAdvanceOptions()?.ringOut.faller:null;
+  // A KI1-stage knock-off, in the arcade's order: both fighters at their place in the stage's own draw list (88014CF4), the
+  // rest of the stage over them, and once the faller is below the floor the faller again over it all (88001E78). So the
+  // building covers the attacker as the camera follows the fall, never the faller. On KI2 stages it can hide the faller.
+  const ringOut=this.world?.sceneState.ringOut,stageOverBoth=ringOut?.game===1&&!ringOut.screen,overStage=stageOverBoth&&ringOut.level===2?ringOut.side:null;
+  const drawCover=()=>{if(plain)return;gl.forceTone=!!this.pick?.toneStage;this.stage.drawKnockoffCover(gl);gl.flush();gl.forceTone=false;};
+  if(overStage!=null)actorOrder=[...actorOrder.filter(i=>i!==overStage),overStage];
+  else if(faller!=null&&!stageOverBoth)actorOrder=[faller,...actorOrder.filter(i=>i!==faller)];
+  if(this.actors)KINativeDrawOrder.betweenFighters(actorOrder,this.actors).filter(i=>this.actors[i]?.read(0)&&this.actors[i].read(0)!==19&&i!==overStage).concat(overStage??[]).forEach(i=>{
+   if(i===overStage)drawCover();
    if(this.props&&!dojo&&!plain){gl.forceTone=!!this.pick?.toneStage;this.props.draw(gl,view,'before'+i,shake);gl.flush();gl.forceTone=false;}   // props at their shared fighter/projectile queue position
-   if(i<2){this.drawSkulls(gl,place,shake,'behind',i);this.drawParticlePool(gl,place,shake,'behind',i);}
+   if(i<2){this.drawBlood(gl,place,shake,i);this.drawSkulls(gl,place,shake,'behind',i);this.drawParticlePool(gl,place,shake,'behind',i);}
+   if(this.actors[i].finishHidden||(i<2&&this.world.sceneState.teamFall?.gone&&this.world.sceneState.teamFall.side===i))return;
    if(this.actors[i].read(0)===33){const side=this.actors[i].read(0x54);this.beams.draw(this.actors[i],this.actors,view,shake,(side===0||side===1)&&this.pick[side]?.rival?RIVAL_SHOT:null,place);return;}
    // KI1 hit-flare ghost (type 1A, native-hit-flare-ki1.js): child 12's indexed art in ramp +8E, scale +58 across / +5A up
    if(this.actors[i].flareGhost){const c=this.actors[i],g=KINativeFrames.select(this.hitArt?.get(1)?.get(c.read(0x34,2)),c.frame),tex=g?.asset&&this.app.tex.get(g.asset);if(!tex)return;
     const point=view.point?.(c.read(4,4)|0,c.read(12,4)|0,c.read(8,4)|0),base=point?.scale||view.scale,sx=base*c.read(0x58,2)/4096,sy=base*c.read(0x5A,2)/4096,fx=point?point.x:960+((c.read(4,4)|0)/256-view.center)*base,fy=point?point.y+shake:view.floor+shake-((c.read(0x0C,4)|0)/256)*base;
     const variant=this.particleColoursEnabled===false?null:this.particleColours?.get(1,g.asset,c.read(0x8E),c.read(0x97)),options={add:true,filter:true,palette:this.additivePalettes.get(1),ramp:c.read(0x8E),fade:c.read(0x97)};const sprite=this.particleColours?.apply(options,variant,this.additivePalettes.get(1),c.read(0x8E),c.read(0x97))||tex;this.app.gl.draw(sprite,fx-g.x*sx,fy-(tex.h-g.y)*sy,tex.w*sx,tex.h*sy,options);this.flareGhostDraws=(this.flareGhostDraws||0)+1;return;}
    // KI2 shared-bank child (type 20, child 122: Orchid / Sabrewulf burst): boot effect art, ramp +8E, additive
-   if(this.actors[i].read(0)===20||this.actors[i].read(0)===21){const c=this.actors[i];if(c.hitEffect&&!KIExtraImpactParticles.originalOn())return;const g=KINativeFrames.select(c.hitEffect?this.hitArt?.get(c.definition.game)?.get(c.read(0x34,2)):this.effects?.get(c.definition.game)?.get(c.read(0x8E))?.get(c.read(0x34,2)),c.frame),tex=g?.asset&&this.app.tex.get(g.asset);if(!tex)return;
+   if(this.actors[i].read(0)===20||this.actors[i].read(0)===21){const c=this.actors[i];if(c.hitEffect&&!KIExtraImpactParticles.hitSparksOn())return;const g=KINativeFrames.select(c.hitEffect?this.hitArt?.get(c.definition.game)?.get(c.read(0x34,2)):this.effects?.get(c.definition.game)?.get(c.read(0x8E))?.get(c.read(0x34,2)),c.frame),tex=g?.asset&&this.app.tex.get(g.asset);if(!tex)return;
     const point=view.point?.(c.read(4,4)|0,c.read(12,4)|0,c.read(8,4)|0),scale=(point?.scale||view.scale)*(c.hitEffect&&c.read(0x58,2)?c.read(0x58,2)/4096:1),fx=point?point.x:960+((c.read(4,4)|0)/256-view.center)*scale,fy=point?point.y+shake:view.floor+shake-((c.read(0x0C,4)|0)/256)*scale,flip=!!(c.read(0x24)&128);
     const fade=c.read(0)===21?Math.max(0,1-c.read(0x97)/48):1;   // type 21 fades out over its fade count (+97 to 48)
-    this.app.gl.draw(tex,flip?fx-(tex.w-g.x)*scale:fx-g.x*scale,fy-(tex.h-g.y)*scale,tex.w*scale,tex.h*scale,{flip,add:g.indexed||g.blend==='add'||!c.hitEffect,filter:true,...(()=>{const k=c.hitEffect&&c.hitStrength!=null&&KIExtraImpactParticles.strengthColors()?KIExtraImpactParticles.strengthColor(c.hitStrength):null;return k?{gray:true,tint:[k[0]*1.5,k[1]*1.5,k[2]*1.5,g.indexed?1:fade]}:{tint:[1,1,1,g.indexed?1:fade]};})(),...(g.indexed?{palette:this.additivePalettes.get(c.definition.game),ramp:c.read(0x8E),fade:c.read(0x97)}:{})});return;}
+    this.app.gl.draw(tex,flip?fx-(tex.w-g.x)*scale:fx-g.x*scale,fy-(tex.h-g.y)*scale,tex.w*scale,tex.h*scale,{flip,add:g.indexed||g.blend==='add'||!c.hitEffect,filter:true,tint:[1,1,1,g.indexed?1:fade],...(g.indexed?{palette:this.additivePalettes.get(c.definition.game),ramp:c.read(0x8E),fade:c.read(0x97)}:{})});return;}
    // KI2 last-chance revival (Jago's Spirit, native-revival.js): his body stays on the floor in the pose he fell in
    // (the arcade's type-49 frozen copy), drawn first; the fighter who gets up is drawn see-through, as a spirit.
    const drawPose=pose=>{
@@ -2492,14 +2858,24 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
    // on camera stages sits ~15-19 arcade px above the projected feet (y 900 vs 967-986), so KI1 projectiles drew too high
    // and off to the side. On flat stages place() is that same flat formula.
    const placement=i>=2?place(a.read(4,4),a.read(12,4),a.read(8,4)):null;
-   const scale=fall?.scale??((projected?projected.scale:placement?.scale||view.scale)*(a.bat?a.read(0x58,2)/4096:1)),artScale=g.sourceScale||(original?1:4),fx=placement?placement.x:projected?projected.x+wobble*scale:fall?fall.x:960+((a.read(4,4)|0)/256-view.center+wobble)*scale,fy=placement?placement.y+shake:projected?projected.y+shake:fall?fall.y+shake:view.floor+shake-((a.read(0x0C,4)|0)/256)*scale,flip=!!(a.read(0x24)&128);
+   const scale=fall?.scale??((projected?projected.scale:placement?.scale||view.scale)*(a.bat||(i===overStage&&ringOut.pose)?a.read(0x58,2)/4096:1)),artScale=g.sourceScale||(original?1:4);let fx=placement?placement.x:projected?projected.x+wobble*scale:fall?fall.x:960+((a.read(4,4)|0)/256-view.center+wobble)*scale,fy=placement?placement.y+shake:projected?projected.y+shake:fall?fall.y+shake:view.floor+shake-((a.read(0x0C,4)|0)/256)*scale;const flip=!!(a.read(0x24)&128);
+   if(i<2&&!pose&&this.world.match.phase==='intro'&&this.teamHandoff?.[i]){
+    const progress=Math.max(0,Math.min(1,(TEAM_READY_FRAMES-this.world.match.wait-5)/47));
+    const viewport=view.viewport?this.clipRect(view):[240,0,1440,1080];
+    const edge=i?viewport[0]+viewport[2]+280:viewport[0]-280;
+    fx=edge+(fx-edge)*progress;
+    fy-=Math.sin(Math.PI*progress)*210;
+   }
    if(i<2&&this.audio)this.audio.screenX[i]=fx;   // where its sounds pan (native-audio.js spatial mix)
    if(i<2){const lock=this.world.sceneState.lockouts?.[i],active=lock&&this.world.t<lock.until;const marker=this.panels[i].lockMarker||(this.panels[i].lockMarker=this.root.appendChild(Object.assign(document.createElement('div'),{className:'nt-lockout-marker',textContent:'✕'})));marker.hidden=!active;if(active){marker.style.left=(fx/1920*100)+'%';marker.style.top=((fy-100*scale)/1080*100)+'%';marker.classList.toggle('timing',lock.reason==='timing');}}
    const mirage=a.definition.game===1&&a.read(0)===7&&a.read(0x95)===9;
    // Original shadow geometry includes world-X skew and the blitter's extra
    // row halving; the source airborne anchor is separate from the body.
    // StageFall sets +95 & 2 on impact to suppress the shadow, while the splatted body stays visible.
-   const hidden=!fall&&!!(a.read(0x95)&2)&&(a.definition.game===1||(i<2&&a.read(0)===6&&!!(a.read(0x95)&16)))||(i<2&&!!globalThis.KINativeSantaTeleport?.vanished(a));   // + Santa Jago mid-teleport
+   // A KI2-stage knock-off sets the same bit: KI2's draw pass (880029C8) reads it as "no shadow" and still draws the body,
+   // so a KI1 fighter falling off a KI2 stage must not take KI1's meaning of it (body hidden).
+   const knockedOff=i<2&&this.world.sceneState.ringOut?.game===2&&this.world.sceneState.ringOut.side===i;
+   const hidden=!fall&&!knockedOff&&!!(a.read(0x95)&2)&&(a.definition.game===1||(i<2&&a.read(0)===6&&!!(a.read(0x95)&16)))||(i<2&&!!globalThis.KINativeSantaTeleport?.vanished(a));   // + Santa Jago mid-teleport
    // Finisher editor "swallowed by a hole" exit (native-launch.js): a dark hole on the floor under the victim; the body is
    // masked at the floor line (scissor below), so whatever has sunk under it disappears.
    const swallow=i<2&&globalThis.KINativeLaunch?.hole(a),floorY=swallow?fy+(a.read(0x0C,4)|0)/256*scale:0;
@@ -2514,7 +2890,7 @@ if(!this.world||!this.loadingComplete||this.stageLoading||this.recordEntry||this
    else if(model&&!hidden&&!modelFrame){model.flipped=flip;modelFrame=model.frame({animation,frame:a.frame,bank:a.finisherBank,tick:this.world.fighterT??this.world.t,   // fighter clock: stops in hitstop
 read:o=>a.read(o),...(globalThis.KINativeSantaOrchid?.pose(this.world,i)||globalThis.KINativeSantaTeleport?.pose(a)||globalThis.KINativeSantaSack?.pose(a,this.world.t)||{}),height:(a.read(0x0C,4)|0)/256});if(pose&&modelFrame)modelFrame=pose.modelFrame=model.canvas?{...modelFrame,texture:gl.texture(model.canvas)}:modelFrame;}
    const trailCopy=!!pose?.shadowTrailCopy;   // KI1 shadow trail copy: no floor shadow (type 1F is the body only)
-   if(i<2&&!silhouettes&&!fall&&!hidden&&g.blend!=='add'&&!swallow&&!trailCopy){
+   if(i<2&&!this.world.sceneState.flyCarry&&!silhouettes&&!fall&&!hidden&&!knockedOff&&i!==overStage&&g.blend!=='add'&&!swallow&&!trailCopy){
     const game=this.stage?.definition.game||a.definition.game,n=this.stage?.definition.n??-1,depth=Math.round((projected?.scale||view.scale)/4.5*4096),origin=this.stage?.definition.camera?KINativeCamera.origin(this.stage.definition.camera):400*256;
     // a model fighter casts its own render's silhouette (not the KI2 sprite's), through the same floor geometry; its frameY is
     // measured like a sprite's (feet to the frame's bottom edge: the render's feet sit top-10 px below its top)
@@ -2545,10 +2921,15 @@ read:o=>a.read(o),...(globalThis.KINativeSantaOrchid?.pose(this.world,i)||global
     if(hidden||(layers&&!layers.body))return;
     const fill=silhouettes&&i<2?{flash:KIAccess.silhouetteColor(i)[2],tint:[1,1,1,1],frost:0,add:false}:null;
     if(model){
-     model.blit(modelFrame,fx,fy,scale,flip,{...look,...(a.reactionFrozen?{flash:[0.35,0.65,1,0.55]}:{}),...(frost?{frost}:{}),...fill});
+     const options={...look,...(a.reactionFrozen?{flash:[0.35,0.65,1,0.55]}:{}),...(frost?{frost}:{}),...fill};
+     model.blit(modelFrame,fx,fy,scale,flip,options);
+     if(this.teamBodies&&i<2&&!pose&&modelFrame)this.teamBodies[i]=effect=>model.blit(modelFrame,fx,fy,scale,flip,{...options,...effect});
      return;
     }
-    gl.draw(replacement?.image||tex,bodyLeft-padding,bodyTop-padding,tex.w*scale/artScale+2*padding,tex.h*scale/artScale+2*padding,{flip,add:mirage?false:g.blend==='add',filter:true,...look,...(colorIndexed?{palette:this.app.tex.get(KINativeKI2StreamArt.paletteAsset),ramp:paletteId,indexDiv:2,indexAlpha:true,fade:0}:indexed?{palette:this.additivePalettes.get(a.definition.game),ramp:a.read(0x8E),fade:a.read(0x97)}:{}),...(mirage?{tint:[0,0,0,0.5]}:{}),...(a.reactionFrozen?{flash:[0.35,0.65,1,0.55]}:{}),...(skin&&(a.read(0x8C)&128)?{gray:true}:{}),...(trailCopy?{gray:true,flash:undefined}:{}),...(frost&&g.blend!=='add'?{frost}:{}),...fill});
+    const options={flip,add:mirage?false:g.blend==='add',filter:true,...look,...(colorIndexed?{palette:this.app.tex.get(KINativeKI2StreamArt.paletteAsset),ramp:paletteId,indexDiv:2,indexAlpha:true,fade:0}:indexed?{palette:this.additivePalettes.get(a.definition.game),ramp:a.read(0x8E),fade:a.read(0x97)}:{}),...(mirage?{tint:[0,0,0,0.5]}:{}),...(a.reactionFrozen?{flash:[0.35,0.65,1,0.55]}:{}),...(skin&&(a.read(0x8C)&128)?{gray:true}:{}),...(trailCopy?{gray:true,flash:undefined}:{}),...(frost&&g.blend!=='add'?{frost}:{}),...fill};
+    const sprite=[replacement?.image||tex,bodyLeft-padding,bodyTop-padding,tex.w*scale/artScale+2*padding,tex.h*scale/artScale+2*padding];
+    gl.draw(...sprite,options);
+    if(this.teamBodies&&i<2&&!pose)this.teamBodies[i]=effect=>gl.draw(...sprite,{...options,...effect,tint:options.tint?.map((value,k)=>k===3?value*effect.tint[3]:value)||effect.tint});
     if(holiday&&!silhouettes)KIHolidayCosmetics.drawHat(gl,this.app.tex,ch,g,bodyLeft,bodyTop,tex.w*scale/artScale,scale,flip,{frame:this.world.t,tex,speed:this.holidayMotion?.[i],tint:this.stage?.definition.fighterTint,track:(frame.asset&&a.finisherBank!=null?a.finisherBank+':':'')+animation+'/'+a.frame});
    };
    if(!layers?.overlayFirst)drawBody();
@@ -2577,7 +2958,19 @@ read:o=>a.read(o),...(globalThis.KINativeSantaOrchid?.pose(this.world,i)||global
    // KI1 shadow trail (native-shadow-trail-ki1.js): the grey copies, oldest first, behind their fighter
    if(i<2&&this.actors[i].shadowTrail)for(const c of this.actors[i].shadowTrail){c.body.shadowTrailCopy=true;drawPose(c.body);}
    drawPose(null);
+   if(i===faller&&!stageOverBoth){
+    drawCover();
+    if(!(view.project?.(i)?.scale>this.stage.fixedView?.scale&&(this.actors[i].read(0x0C,4)|0)>=0))drawShrine();   // not over a fighter still in the air on the near side
+   }
   });
+  if(stageOverBoth&&overStage==null)drawCover();
+  if(this.teamHandoff&&this.world.match.phase==='intro'){
+   const age=TEAM_READY_FRAMES-this.world.match.wait;
+   if(age<28){
+    const opacity=Math.max(0,1-age/28),pulse=!this.app.reduceFlashing&&Math.floor(age/4)%2===0;
+    for(const entry of this.teamHandoff)entry?.outgoing?.({tint:[1,1,1,opacity],flash:pulse?[1,1,1,.65]:undefined});
+   }
+  }
   for(const shot of this.world?.customShots||[]){
    if(shot.spent)continue;
    const model=this.fighterModels[shot.side],p=place(shot.x,shot.y,shot.z);
@@ -2587,21 +2980,7 @@ read:o=>a.read(o),...(globalThis.KINativeSantaOrchid?.pose(this.world,i)||global
   if(this.stage&&this.actors&&!dojo&&!plain){gl.forceTone=!!this.pick?.toneStage;this.stage.drawFront?.(gl);this.props?.draw(gl,view,'front',shake);gl.flush();gl.forceTone=false;}
   if(this.world?.training&&this.importedCollisionOverlay)this.drawCollisionOverlay(gl,view,place,shake);
   if(this.world&&!silhouettes&&globalThis.KIAccess&&KIAccess.shapes!=='off')this.drawShapeView(gl,view,place,shake,KIAccess.shapes);
-  // Sparks / blood particles (original-resolution boot effect art of the emitting game, emitter palette)
-  if(this.world&&this.effects)for(const p of this.world.sparks.particles){if(this.actors[p.ownerIndex]?.animationEditPose?.particles==='hide')continue;
-   if(this.sweets&&this.sweetSides.has(p.ownerIndex)){const seen=this.sweetSeen||=new WeakSet();   // sweets instead of blood
-    if(!seen.has(p)){seen.add(p);const d=(p.read(0x7C,2)<<16>>16)||1;this.sweets.spawn(p.read(4,4)|0,p.read(0x0C,4)|0,p.read(8,4)|0,Math.sign(d));}continue;}
-   const list=this.effects.get(p.definition.game)?.get(p.palette)?.get(p.read(0x34,2)),g=KINativeFrames.select(list,p.frame),tex=g?.asset&&this.app.tex.get(g.asset);if(!tex)continue;
-   // Finisher editor blood placement (KIAnimationEdits.blood): rotate the path about the spawn point, offset, scale and
-   // optionally carry it with the victim. Each particle remembers its spawn point and the victim's position then.
-   let px=p.read(4,4)|0,py=p.read(0x0C,4)|0,pz=p.read(8,4)|0,size=1;const owner=this.actors[p.ownerIndex],blood=owner?.animationEditPose?.blood;
-   const tracks=this.bloodTracks||=new WeakMap();let r=tracks.get(p);if(!r&&owner){r={x:px,y:py,ox:owner.read(4,4)|0,oy:owner.read(0x0C,4)|0,oz:owner.read(8,4)|0};tracks.set(p,r);}
-   if(blood&&r){const face=owner.read(0x24)&128?-1:1,a=blood.angle*Math.PI/180*face,c=Math.cos(a),s=Math.sin(a),dx=px-r.x,dy=py-r.y;size=blood.scale;
-    px=Math.round(r.x+(dx*c-dy*s)*size+blood.x*256*face);py=Math.round(r.y+(dx*s+dy*c)*size+blood.y*256);
-    if(blood.track){px+=(owner.read(4,4)|0)-r.ox;py+=(owner.read(0x0C,4)|0)-r.oy;pz+=(owner.read(8,4)|0)-r.oz;}}
-   const at=place(px,py,pz),scale=at.scale*size,fx=at.x,fy=at.y+shake,flip=!!(p.read(0x24)&128);
-   gl.draw(tex,flip?fx-(tex.w-g.x)*scale:fx-g.x*scale,fy-(tex.h-g.y)*scale,tex.w*scale,tex.h*scale,{flip,add:g.blend==='add',filter:true,blood:true});
-  }
+  this.drawBlood(gl,place,shake,null);
   if(this.sweets&&this.world)this.sweets.draw(gl,place,this.world.t,shake);
   // Santa's sack: each swallowed projectile plays his gulp sound (roster sackSound; KI2 sound 301 until that file exists),
   // then the sack burps a puff of soft white smoke out of its mouth: six blobs that billow out forward, rise, grow and fade
@@ -2622,7 +3001,7 @@ read:o=>a.read(o),...(globalThis.KINativeSantaOrchid?.pose(this.world,i)||global
    const g=this.teleportCloud[c.frame],tex=g?.asset&&this.app.tex.get(g.asset);if(!tex)continue;
    const p=place(c.x,0,c.z),s=p.scale*1.25;gl.draw(tex,p.x-g.x*s,p.y+shake-(tex.h-g.y)*s,tex.w*s,tex.h*s,{filter:true});
   }
-  // READY: the Ultimate engine's own KInifed animation (stepReadyFX), in place of the KI2 bar-break art (88014D4C,
+  // READY: the Ultimate engine's own READY overlay (stepReadyFX), in place of the KI2 bar-break art (88014D4C,
   // boot chunk 31 frame 2, palette 76), on the same timer (887F56F0, shown below 50)
   // KI2 TIME OUT (88014BE0): chunk 31 frame 5 (0-based, v0 = 5), palette 76, origin at arcade (160, 64), full size; steady for 24 frames after the
   // clock runs out, then the round timer 887F7A3B restarts at EF and the banner shows while its bit 10 is clear (16 on, 16 off)
@@ -2713,12 +3092,12 @@ read:o=>a.read(o),...(globalThis.KINativeSantaOrchid?.pose(this.world,i)||global
   const job=fetch(url).then(r=>r.blob()).then(createImageBitmap).then(b=>{if(this.disposed)return null;const c=document.createElement('canvas');c.width=b.width;c.height=b.height;const x=c.getContext('2d');x.drawImage(b,0,0);const img=x.getImageData(0,0,c.width,c.height),d=img.data;
    for(let i=0;i<d.length;i+=4){const v=Math.max(d[i],d[i+1],d[i+2])*d[i+3]/255,a=Math.min(255,v*1.35);d[i]=d[i+1]=d[i+2]=255;d[i+3]=a<24?0:a;}const t=this.app.gl.texture(img);cache.set(url,t);return t;}).catch(()=>null).finally(()=>pending.delete(url));
   pending.set(url,job);return job;}
- prepareEmbers(){const jobs=[];for(const p of this.pick)if(p.char.game===1&&p.char.type===7){const frames=this.effects?.get(1)?.get(6*6+(p.color||0)+1)?.get(200)||[];for(const g of frames)if(g?.asset)jobs.push(this.emberBuild(g.asset));}return Promise.all(jobs);}
+ prepareEmbers(roster=this.pick){const jobs=[];for(const p of roster)if(p.char.game===1&&p.char.type===7){const frames=this.effects?.get(1)?.get(6*6+(p.color||0)+1)?.get(200)||[];for(const g of frames)if(g?.asset)jobs.push(this.emberBuild(g.asset));}return Promise.all(jobs);}
  // KI2 particle pool (88003928): chunk 6 / 10 index art, ramp +3, fade over the last 16 frames. which: 'front' (everything
  // but tracker particles behind their fighter) or 'behind' (owner's tracker ring far side, drawn before that fighter)
  drawParticlePool(gl,place,shake,which,owner){
   if(!(this.world&&(this.particleArt||this.hitArt?.get(1))))return;
-   const queue=this.particleDrawQueue;queue.length=0;const extraOnly=!KIExtraImpactParticles.originalOn();   // Extra or Off: the arcade's impact particles are not drawn
+   const queue=this.particleDrawQueue;queue.length=0;const extraOnly=!KIExtraImpactParticles.originalOn(),originalColor=KIExtraImpactParticles.colorMode('original');   // Extra or Off: the arcade's impact particles are not drawn
    for(const p of this.world.particles.list){if(p.type>=3&&p.type<=6||p.impact&&extraOnly)continue;
     // Fulgore's tracker ring (track = marked fighter): its far side is drawn before that fighter (drawParticlePool 'behind')
     if(p.track!==undefined){const t=this.actors[p.track],behind=!!t&&(p.z|0)>(t.read(8,4)|0);if(which==='behind'?(p.track!==owner||!behind):behind)continue;}else if(which==='behind')continue;
@@ -2730,7 +3109,7 @@ read:o=>a.read(o),...(globalThis.KINativeSantaOrchid?.pose(this.world,i)||global
    if(this.particleDrawBatching!==false)queue.sort((a,b)=>a.key-b.key);
    for(const item of queue){const p=item.p,g=item.g,tex=this.app.tex.get(g.asset);if(!tex)continue;
     const at=place(p.x,p.y,p.z||0),scale=at.scale,fx=at.x,fy=at.y+shake;
-    const palette=this.additivePalettes.get(item.game);if(!palette)continue;const variant=this.particleColoursEnabled===false?null:this.particleColours?.get(item.game,g.asset,p.ramp,item.fade),sprite=this.particleColours?.apply(item.options,variant,palette,p.ramp,item.fade)||tex;gl.draw(sprite,fx-g.x*scale,fy-(tex.h-g.y)*scale,tex.w*scale,tex.h*scale,item.options);
+    const palette=this.additivePalettes.get(item.game);if(!palette)continue;const variant=this.particleColoursEnabled===false?null:this.particleColours?.get(item.game,g.asset,p.ramp,item.fade),sprite=this.particleColours?.apply(item.options,variant,palette,p.ramp,item.fade)||tex;const tint=p.impact?KIExtraImpactParticles.layerTint('original',p.hitStrength,originalColor):null;item.options.gray=!!tint;item.options.tint=tint?[...tint,1]:null;gl.draw(sprite,fx-g.x*scale,fy-(tex.h-g.y)*scale,tex.w*scale,tex.h*scale,item.options);
    }
 
  }
@@ -2759,6 +3138,9 @@ read:o=>a.read(o),...(globalThis.KINativeSantaOrchid?.pose(this.world,i)||global
    const at=view.point?place(p.x,p.y,p.z):place(p.x,lift,0),scale=at.scale,fx=at.x,fy=at.y+shake;
    gl.draw(tex,fx-g.x*scale,fy-(tex.h/artScale-g.y)*scale,tex.w*scale/artScale,tex.h*scale/artScale,{filter:true,tint:p.ramp===0xA5?[1,.2,.2,1]:[1,1,1,1]});
   }
+ }
+ appendHitCount(parent,text){
+  const count=document.createElement('span');count.className='nt-hitcount';count.textContent=text;parent.appendChild(count);
  }
  glyphHTML(game,html){return this.announcers?.has(game)?'':html;}
  // One original announcer frame per world frame: queued records start on the attacker's game, every record advances.

@@ -16,17 +16,22 @@ const CASH=5,CASH_BILLS=[1,5,10,20,50];
 const credits=dollars=>Math.min(99,Math.max(0,Math.round(dollars*2))),money=n=>'$'+(n%2?(n/2).toFixed(2):String(n/2)),CREDITS=credits(CASH);
 const defaults=()=>({difficulty:2,earned:false,freeplayEnabled:false,blood:true,ruleset:'arcade',wins:{medium:false,hard:false,extraHard:false}});
 // ultimate: the Ultimate Ladder's settings (difficulty 0..9 = KIUltimateLadder.LEVELS, 6..9 once unlocked; free play on by default, off = the $5 Challenge)
-const fresh=()=>({games:{1:defaults(),2:defaults()},ultimate:{difficulty:2,freeplay:true,survival:false,collapse:false,finisherRule:false,survivalBest:{}},cash:CASH,animationTools:true,hitResolution:true,finisherShortcuts:true,modifiers:{infiniteJuggles:false}});
+const fresh=()=>({games:{1:defaults(),2:defaults()},ultimate:{difficulty:2,freeplay:true,survival:false,collapse:false,finisherRule:false,survivalStart:0,survivalUnlocked:0,survivalBest:{}},cash:CASH,animationTools:true,hitResolution:true,finisherShortcuts:true,modifiers:{infiniteJuggles:false}});
 function unlocked(game,p,level){return level<3||(level===3?(p.wins.medium||p.wins.hard||p.wins.extraHard):(p.wins.hard||p.wins.extraHard));}
 function clean(raw){const out=fresh();for(const game of [1,2]){const p=raw?.games?.[game];if(!p)continue;const next=out.games[game];for(const [key,max]of [['difficulty',4]])if(Number.isInteger(p[key])&&p[key]>=0&&p[key]<=max)next[key]=p[key];for(const key of ['medium','hard','extraHard'])next.wins[key]=p.wins?.[key]===true;if(p.earned===true&&!p.wins)next.wins.hard=true;next.earned=next.wins.hard||next.wins.extraHard;next.freeplayEnabled=next.earned&&p.freeplayEnabled===true;next.blood=p.blood!==false;next.ruleset=game===1&&p.ruleset==='snes'?'snes':'arcade';if(!unlocked(game,next,next.difficulty))next.difficulty=2;}if(CASH_BILLS.includes(raw?.cash))out.cash=raw.cash;if(typeof raw?.animationTools==='boolean')out.animationTools=raw.animationTools;if(typeof raw?.hitResolution==='boolean')out.hitResolution=raw.hitResolution;for(const key of Object.keys(out.modifiers))out.modifiers[key]=raw?.modifiers?.[key]===true;out.finisherShortcuts=raw?.finisherShortcuts!==false;const u=raw?.ultimate;if(Number.isInteger(u?.difficulty)&&u.difficulty>=0&&u.difficulty<=9)out.ultimate.difficulty=u.difficulty;out.ultimate.freeplay=u?.freeplay!==false;out.ultimate.survival=u?.survival===true;out.ultimate.collapse=u?.collapse===true&&!out.ultimate.survival;   /* Rift Collapse (KIUltimateLadder.Collapse) */   // Survival: best wins per fighter id
  if(typeof u?.finisherRule==='boolean')out.ultimate.finisherRule=u.finisherRule;   // Challenge: Ultra or Ultimate Only (GitHub #8)
+ for(const key of ['survivalStart','survivalUnlocked'])if(Number.isInteger(u?.[key])&&u[key]>=0&&u[key]<=7)out.ultimate[key]=u[key];
+ out.ultimate.survivalStart=Math.min(out.ultimate.survivalStart,out.ultimate.survivalUnlocked);
  if(u?.survivalBest&&typeof u.survivalBest==='object')for(const [id,n]of Object.entries(u.survivalBest))if(/^[a-z0-9_]+$/.test(id)&&Number.isInteger(n)&&n>0)out.ultimate.survivalBest[id]=n;return out;}
 class Profile {
  constructor(storage){this.storage=storage;try{this.state=clean(JSON.parse(storage?.getItem(KEY)));}catch{this.state=fresh();}}
  save(){try{this.storage?.setItem(KEY,JSON.stringify(this.state));}catch{} }
  game(game){if(!cabinet[game])throw Error('Unknown arcade game');const p=this.state.games[game];return {...p,wins:{...p.wins}};}
  set(game,values){if(!cabinet[game])throw Error('Unknown arcade game');const previous=this.game(game);if('earned'in values&&!values.wins)values={...values,wins:{...previous.wins,hard:values.earned===true,extraHard:values.earned===true&&previous.wins.extraHard}};this.state=clean({...this.state,games:{...this.state.games,[game]:{...previous,...values}}});this.save();return this.game(game);}
- earn(game,level=3){const p=this.game(game),key=level===2?'medium':level===3?'hard':level===4?'extraHard':null;if(!key||p.wins[key])return false;this.set(game,{wins:{...p.wins,[key]:true}});return true;}
+ earn(game,level=3){const p=this.game(game),key=level===2?'medium':level===3?'hard':level===4?'extraHard':null;if(!key||p.wins[key])return false;const next=this.set(game,{wins:{...p.wins,[key]:true}});
+  for(const difficulty of [3,4])if(!unlocked(game,p,difficulty)&&unlocked(game,next,difficulty))this.onUnlock?.('arcadeLevel:'+game+':'+difficulty);
+  if(!p.earned&&next.earned)this.onUnlock?.('arcadeFreeplay:'+game);
+  return true;}
  // dollars on you for a Classic run: $5, or the Cash cheat's amount once it is unlocked (cheat: meta-profile has('startingCash'))
  cashFor(cheat){return cheat?this.state.cash:CASH;}
  setCash(dollars){if(!CASH_BILLS.includes(dollars))throw Error('Unknown cash amount');this.state.cash=dollars;this.save();}

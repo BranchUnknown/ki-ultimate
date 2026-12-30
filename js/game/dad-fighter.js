@@ -40,6 +40,7 @@
           this.voices[Number(playerTwo)].play(cue, undefined, {bank, lowerPitch: playerTwo}),
         resetVoices: () => this.stopVoices(),
         sfx: (url, volume, playerTwo) => this.play(url, volume, playerTwo),
+        rumbleHit: strength => app.input.rumbleHit?.(0,strength),
         musicState: state => this.musicState(state),
         menuMove: () => globalThis.KIMenu?.onMove?.(),
         menuPick: () => globalThis.KIMenu?.onPick?.(),
@@ -140,24 +141,29 @@
       hint.hidden = !end; if (end && !hint.textContent) hint.textContent = 'START: REMATCH  ·  SELECT: CHOOSE AGAIN'; if (!end) hint.textContent = '';
     }
     // ---- pause (Start / Esc during a fight): KI Ultimate's menu ----
-    pause() {
+    pause(side=this.game.paused?this.pauseSide:0) {
       if (this.menu || this.cmd || ['select', 'matchEnd'].includes(this.game.phase)) return;
+      this.pauseSide=side;
       this.game.paused = true; this.music?.setPaused(true); this.loop?.gain && (this.loop.gain.gain.value = 0);
       const go = fn => () => { this.closeMenu(); fn(); };
       this.menu = new KIMenu(this.app.ui, 'PAUSED', [
         { label: 'Resume', act: () => this.resume() },
         { label: 'Command List', act: () => this.openCommands() },
+        KIOptions.pauseOptions(this, (title, items, back, opts) => {
+          this.menu.close();
+          this.menu = new KIMenu(this.app.ui, title, items, { ...opts, onCancel: back, cls: 'dad-pause '+(opts.cls||'') });
+        }, () => { this.menu.close(); this.menu = null; this.pause(); }, {allowSpeed:false}),
         { label: 'Restart Match', act: go(() => this.game.restart()) },
         { label: 'Choose Dads', act: go(() => this.game.toSelect()) },
         { label: 'Main Menu', act: go(() => this.app.toMainMenu()) },
-      ], { onCancel: () => this.resume(), cls: 'dad-pause' });
+      ], { onCancel: () => this.resume(), cls: 'dad-pause', pauseSide:this.pauseSide });
     }
     // ---- command list: one dad per page, Left / Right to switch, any back or pick button returns to the pause menu ----
     openCommands() {
       this.menu?.close(); this.menu = null;
       const lists = this.game.moveList();
       this.cmd = { lists, page: Math.max(0, lists.findIndex(l => l.type === this.game.player)), el: document.createElement('div') };
-      this.cmd.el.className = 'dad-commands';
+      this.cmd.el.className = 'dad-commands'+(this.pauseSide===1?' pause-p2':'');
       this.root.appendChild(this.cmd.el);
       this.drawCommands();
     }
@@ -172,7 +178,7 @@
       if (hit(B.Left) || hit(B.Right)) { this.cmd.page = 1 - this.cmd.page; this.drawCommands(); globalThis.KIMenu?.onMove?.(); }
       else if (hit(B.A | B.B | B.Start | B.Select)) this.closeCommands();
     }
-    closeCommands() { this.cmd.el.remove(); this.cmd = null; this.pause(true); }
+    closeCommands() { this.cmd.el.remove(); this.cmd = null; this.pause(this.pauseSide); }
     closeMenu() { this.menu?.close(); this.menu = null; this.game.paused = false; this.music?.setPaused(false); if (this.loop?.gain) this.loop.gain.gain.value = MUSIC; }
     resume() { this.closeMenu(); }
     step(pads) {
@@ -186,10 +192,15 @@
       this.heldFinishers = held;
       if (this.cmd) { this.stepCommands(); return; }
       if (this.menu) { this.menu.step(pads); return; }
-      if ((this.pads[0] & ~this.prev[0] & KIInput.BTN.Start) && !['select', 'matchEnd'].includes(this.game.phase)) { this.pause(); return; }
+      const pauseSide=this.pads.findIndex((pad,side)=>pad&~this.prev[side]&KIInput.BTN.Start);
+      if(pauseSide>=0&&!['select','matchEnd'].includes(this.game.phase)){this.pause(pauseSide);return;}
       this.game.update();
     }
-    draw() { const gl = this.app.gl; gl.begin([1920, 1080]); gl.end(); this.game.render(); this.updateHUD(); }
+    draw() {
+      const gl = this.app.gl; gl.begin([1920, 1080]); gl.end();
+      this.canvas.classList.toggle('fight-menu-backdrop', !!(this.menu || this.cmd) || this.game.phase === 'matchEnd');
+      this.game.render(); this.updateHUD();
+    }
     // ---- sound: one-shots into the sfx bus (Options › Sound › Effects) ----
     buffer(url) {
       if (!this.buffers.has(url)) {

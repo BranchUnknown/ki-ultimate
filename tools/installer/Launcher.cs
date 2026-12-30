@@ -35,6 +35,8 @@ static class KILauncher
         string serve = Path.Combine(root, "serve.ps1");
         if (!File.Exists(serve)) { Fail("serve.ps1 was not found next to KI Ultimate.exe. Repair the installation."); return 1; }
         string url = "http://localhost:" + port + "/";
+        if (page == "index.html" && File.Exists(Path.Combine(root, "classic-setup.pending")))
+            page = "index.html?classicSetup=1";
 
         // 1. the server: reuse one already running on this port only when it is THIS copy's (the game opened twice, or
         // Play KI Ultimate.bat), else start it hidden. Another copy left running (an older version, or a copy since moved
@@ -109,7 +111,7 @@ static class KILauncher
         });
         // the graphics card and drawing API chosen in the game (Options > Graphics > Hardware Settings), saved by the
         // game's server in launcher.json: they are browser switches, so they take effect when the window next opens
-        flags += GpuFlags(settings);
+        flags += GpuFlags(settings, url);
         // the profile is the game's alone: leftovers from an earlier session (Edge kept running in the background) are
         // closed, then the profile is marked as past Edge's first run before the browser reads it
         var leftovers = ProfilePids(profile);
@@ -264,7 +266,25 @@ static class KILauncher
         object v; return settings != null && settings.TryGetValue("fullscreen", out v) && v is bool && (bool)v;
     }
 
-    static string GpuFlags(Dictionary<string, object> settings)
+    // The chosen card's id for this Windows session ("high,low"), from the game's server, which lists the cards (serve.ps1
+    // GpuCards). Null when no card is chosen, it is no longer in the PC, or the server is too old to say.
+    static string CardLuid(string url)
+    {
+        try
+        {
+            var r = (HttpWebRequest)WebRequest.Create(url + "api/launcher/settings"); r.Timeout = 5000; r.ReadWriteTimeout = 5000; r.Proxy = null;
+            using (var res = r.GetResponse())
+            using (var text = new StreamReader(res.GetResponseStream()))
+            {
+                var answer = new JavaScriptSerializer().DeserializeObject(text.ReadToEnd()) as Dictionary<string, object>;
+                object v; string luid = answer != null && answer.TryGetValue("gpuLuid", out v) ? v as string : null;
+                return luid != null && System.Text.RegularExpressions.Regex.IsMatch(luid, @"^-?[0-9]{1,10},[0-9]{1,10}$") ? luid : null;
+            }
+        }
+        catch { return null; }
+    }
+
+    static string GpuFlags(Dictionary<string, object> settings, string url)
     {
         object v; string flags = "";
         string gpu = settings != null && settings.TryGetValue("gpu", out v) ? v as string : null;
@@ -273,7 +293,12 @@ static class KILauncher
         // passed --force_high_performance_gpu, which Chromium may not match, so the choice could do nothing (Bug Forum #122:
         // an RTX 5070 Ti laptop at 40 FPS). Both spellings now; an unknown switch is ignored. Chromium has no low-power
         // switch, so "low" (saved by older builds) sends nothing, like auto: Windows decides.
-        if (gpu == null || gpu == "high") flags += " --force-high-performance-gpu --force_high_performance_gpu";
+        // card:...: one card picked by name. Only Direct3D takes the switch: Vulkan ignores it and OpenGL falls back to
+        // software drawing, so those two (and a card no longer in the PC) get the high-performance card as usual.
+        bool card = gpu != null && gpu.StartsWith("card:");
+        string luid = card && angle != "vulkan" && angle != "gl" ? CardLuid(url) : null;
+        if (luid != null) flags += " --use-adapter-luid=" + luid;
+        else if (gpu == null || gpu == "high" || card) flags += " --force-high-performance-gpu --force_high_performance_gpu";
         if (angle == "d3d11" || angle == "d3d11on12" || angle == "vulkan" || angle == "gl") flags += " --use-angle=" + angle;
         return flags;
     }

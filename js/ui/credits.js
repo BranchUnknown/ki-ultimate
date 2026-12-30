@@ -16,10 +16,21 @@ const PAGES=[
    [['Project Direction, Gameplay & Interface Design,','Audio Editing, Quality Assurance'],['BranchUnknown']],
    ['AI-Assisted Programming',['Claude Code and OpenAI Codex']],
    ['Spanish Translation Contributions',['Jerikrowley']],
+   ['Russian Translation Contributions',['𝓜𝓪𝓼𝓽𝓮𝓻_𝓢𝓬𝓸𝓻𝓹𝓲𝓸𝓷']],
+   ['Accessibility Features Development & Testing',['Aiman','Simone Corfini']],
+   ['Online Multiplayer Testing',['Stephen I.','Master_Scorpion','PaltaMoxley','Gavlar85']],
+   ['Difficulty & Balance Testing',['MasterMEL','The_Real_Ki4Life']],
+   ['Testing & Gameplay Design Contributions',['DJ T ROC','kyakyun64']],
+   ['Inclusive Gaming Supporters',['xFULFOREx Noriega','Andrew L.','Shane M.']]
+  ],quote:'“Thank you for giving everyone a chance to fight on!”'},
+  {section:'',roles:[
+   ['Additional Testing & Bug Reporting',['GitHub & Discord Community']],
    ['Original Programming, Enemy AI, Etc.',['Mark Betteridge','Chris Tilston','Martin Hollis','Robert Harrison','Richard Wilson','Malcolm McLean','Tony Wong','See original game credits']],
    ['Original Visuals',['Kevin Bayliss','Chris Seavor','Tim Stamper','Lee Musgrave','See original game credits']],
-   ['Additional Visual Assets',['Sketchfab']]
+   ['Additional Visual Assets',['Sketchfab']],
+   ['Retro Computer Setup',[{text:'Model by Dr. Badass',url:'https://sketchfab.com/3d-models/retro-computer-setup-free-82eaf2047e0447a1bfea22482f1d1404'},{text:'Dr. Badass on Sketchfab',url:'https://sketchfab.com/dr.badass2142'}]]
   ],attributions:[
+   {title:'PROJECT 07 - Metric Lab',url:'https://skfb.ly/pRAK9',author:'Bilal Erraji'},
    {title:'Xbox Controller',url:'https://skfb.ly/6VtqJ',author:'umkhero'},
    {title:'Snes PAL Controller',url:'https://skfb.ly/6WwBA',author:'kwstasg'},
    {title:'ARIA_v0',url:'https://skfb.ly/pNBYS',author:'Vasian-Digital3D'},
@@ -34,7 +45,8 @@ const PAGES=[
     {text:'KI2 / Gold + KI 2013 Season 2',url:'https://music.apple.com/us/album/killer-instinct-original-game-soundtrack-season-2/1023612704'},
     {text:'KI 2013 Season 3',url:'https://music.apple.com/us/album/killer-instinct-season-3-original-soundtrack/1160003416'}
    ]],
-   ['Additional Music & Sound Effects',[{text:'Trey Dieterich',url:'https://treydieterich.com'}]]
+   ['Additional Music & Sound Effects',[{text:'Trey Dieterich',url:'https://treydieterich.com'}]],
+   ['Special Thanks',['MIDIMan369']]
   ],close:[
    'No generative AI was used in the creation of audio assets.',
    'Contributions are welcomed.',
@@ -58,7 +70,7 @@ class View {
   [...this.tabs.children].forEach((t,i)=>t.classList.toggle('on',i===this.page));
   this.body.innerHTML='<h2>'+esc(pg.title)+'</h2>'+(pg.subtitle?'<p class="cr-sub">'+esc(pg.subtitle)+'</p>':'')+pg.sections.map(s=>(s.section?'<h3>'+esc(s.section)+'</h3>':'')+
    s.roles.map(([role,names])=>'<div class="cr-role"><b>'+(Array.isArray(role)?role.map(esc).join('<br>'):esc(role))+'</b>'+names.map(n=>'<span>'+(typeof n==='string'?esc(n):'<a href="'+esc(n.url)+'" target="_blank" rel="noopener noreferrer">'+esc(n.text)+'</a>')+'</span>').join('')+'</div>').join('')+
-   (s.attributions||[]).map(asset=>'<p class="cr-attribution">&quot;<a href="'+esc(asset.url)+'" target="_blank" rel="noopener noreferrer">'+esc(asset.title)+'</a>&quot; by '+esc(asset.author)+' is licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">Creative Commons Attribution 4.0</a>.</p>').join('')+
+   (s.quote?'<p class="cr-close" style="margin:-8px 0 18px">'+esc(s.quote)+'</p>':'')+(s.attributions||[]).map(asset=>'<p class="cr-attribution">&quot;<a href="'+esc(asset.url)+'" target="_blank" rel="noopener noreferrer">'+esc(asset.title)+'</a>&quot; by '+esc(asset.author)+' is licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">Creative Commons Attribution 4.0</a>.</p>').join('')+
    (s.notes||[]).map(n=>'<p class="cr-attribution">'+esc(n.text)+'<a href="'+esc(n.url)+'" target="_blank" rel="noopener noreferrer">'+esc(n.url)+'</a></p>').join('')+
    (s.close||[]).map(c=>'<p class="cr-close">'+esc(c)+'</p>').join('')).join('');
   this.body.scrollTop=0;this.mark();}

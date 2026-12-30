@@ -113,7 +113,7 @@ class ClassicCombatAssist {
   state.facing=facing;
   if(pressed&B.CustomMove&&!(flags&16)){
    const move=screen.app.input.takeEasyReachMove?.(side);
-   if(move&&KIEasyReachMappings.enabled(screen.app.input)){
+   if(move&&KIEasyReachMappings.enabled(screen.app.input,side)){
     const actor=ClassicCombatAssist.actor(m,definition,p),opponent=ClassicCombatAssist.actor(m,other,q);
     const words=KIEasyReachMappings.words(actor,opponent,move,this.strength[side],{frameCounter:now});
     if(words){
@@ -271,18 +271,48 @@ class Arcade {
   this.loading=document.createElement('div');this.loading.className='arcade-loading';this.loading.textContent='Loading KI'+game+' Arcade…';app.ui.appendChild(this.loading);this.ready=this.load(true);
   this.notice=document.createElement('div');this.notice.className='arcade-notice';this.notice.hidden=true;app.ui.appendChild(this.notice);
   this.pauseFoot=KIMenu.footer(app.ui,[{key:'start',label:'Pause',act:()=>this.pause()}],'fight-foot');   // mouse players' Start
+  this.startFoot=KIMenu.footer(app.ui,[{key:'select',label:'Start',act:()=>this.cabinetStart()}],'classic-start');
+  this.creditsHud=app.ui.appendChild(Object.assign(document.createElement('div'),{className:'classic-cash'}));
+  this.hiVisHud=app.ui.appendChild(Object.assign(document.createElement('div'),{className:'classic-hivis',hidden:true}));
+  this.hiVisHud.innerHTML='<div class="classic-life"><i></i></div><strong></strong><div class="classic-life"><i></i></div>';
+  this.giveUpHud=app.ui.appendChild(Object.assign(document.createElement('div'),{className:'classic-game-over',hidden:true}));
+  this.giveUpHud.innerHTML='<strong>GAME OVER</strong><span></span>';
  }
- async load(start,{newRun=false}={}){
+ cabinetStart(){
+  if(this.bootCredits!==null&&this.bootCredits!==undefined){
+   this.ready=this.load(true,{credits:this.bootCredits});
+  }else if(this.loaded&&!this.menu&&!this.paused)this.startPulse=true;
+ }
+ async load(start,{newRun=false,cold=false,credits}={}){
+  this.dcs?.stopAll();
+  this.pictureFrame=null;
+  this.loading.textContent=cold?'Restarting KI'+this.game+' Arcade…':'Loading KI'+this.game+' Arcade…';
+  this.loading.hidden=false;
+  this.noCreditsAt=null;this.gameOverFrames=0;this.shakeUntil=0;this.startPulse=false;
+  if(this.giveUpHud)this.giveUpHud.hidden=true;
   if(this.loaded&&this.records)this.records.capture(this.board,this.game);
   if(newRun){this.settings=this.app.arcadeProfile.game(this.game);this.cash=this.app.arcadeProfile.cashFor(!!this.app.metaProfile?.has('startingCash'));this.balance=KIArcadeProfile.credits(this.cash);this.unlocked=false;this.run=new KIArcadeProfile.Run();}
-  else if(this.loaded&&this.board)this.balance=this.board.m.rd32(this.g.credits);
+  else if(this.loaded&&this.board)this.balance=this.bootCredits??this.board.m.rd32(this.g.credits);
+  if(credits!==undefined)this.balance=credits;
+  this.bootCredits=cold?this.balance:null;
+  if(cold){
+   this.balance=0;
+   this.unlocked=false;
+   this.run=new KIArcadeProfile.Run();
+   this.noticeUntil=0;
+   if(this.notice)this.notice.hidden=true;
+  }
   this.combatAssist=null;this.accessDifficulty=null;
   this.run.streak=0;this.run.resultActive=false;this.poweredDown=false;
   const serial=++this.serial;this.loaded=false;this.waitDisk=false;this.failed=null;this.menu?.close();this.menu=null;
-  try{const result=await KIBoot.openArcade(this.game);if(this.disposed||serial!==this.serial)return;Object.assign(this,result);this.dcs=await this.app.sfxReady(this.game);if(this.disposed||serial!==this.serial)return;this.placeSounds();
-   KIArcadeProfile.configure(this.board.m,this.game,{...this.settings,credits:this.freeplay?0:this.balance,freeplay:this.freeplay});   // Freeplay ignores your cash
-   KIArcadeProfile.seed(this.board.m,this.game);
-   if(this.game===1)KIEyedolFinishers.install(this.board.m,KIEyedolFinishers.build((await KIBoot.prepare(1)).image));
+  try{const result=await KIBoot.openArcade(this.game,{cold});if(this.disposed||serial!==this.serial)return;Object.assign(this,result);this.dcs=await this.app.sfxReady(this.game);if(this.disposed||serial!==this.serial)return;this.placeSounds();
+   if(this.coldStart)this.installBootCredits();
+   else{this.configureCabinet(this.bootCredits??this.balance);this.bootCredits=null;}
+   if(this.game===1){
+    const source=await KIBoot.prepare(1);
+    if(this.disposed||serial!==this.serial)return;
+    KIEyedolFinishers.install(this.board.m,KIEyedolFinishers.build(source.image));
+   }
    this.vsInputs=this.game===1?new KIArcadeVSInputs(this.board):null;
    this.assistCabinetInput=new KIEasyReachKI1.CabinetInput(this.board);
    this.shapes?.dispose();this.shapes=globalThis.KIClassicShapes?new KIClassicShapes(this):null;   // Fighter Shapes / Plain Stage (classic-shapes.js)
@@ -300,9 +330,48 @@ class Arcade {
     const level=m.rd8(0x88086230),side=m.rd32(0x88086204);
     if(level&&(side===1||side===2)&&m.rd16(side===1?0x8808F326:0x8808F38E)===1){const slot=m.rd16(side===1?0x8808F314:0x8808F37C)+1;if(slot>=1&&slot<=11)this.app.metaProfile?.recordVictory(1,KIMetaProfile.SLOT_TYPES[1][slot-1],Math.min(level,2));}
     return original();};}
+   if(this.game===1)this.installWinnerAudioTransitions();
    globalThis.KIArcadeHints?.install(this);   // KI1: the cut lose-screen hints, restored (js/ui/arcade-hints.js)
    this.dcs?.stopAll();this.t=0;this.prev=0xFFFF;this.autoStart=!!start&&(this.freeplay||this.balance>0);this.startCredits=this.balance;this.paused=false;this.loaded=true;this.loading.hidden=true;
   }catch(error){if(this.disposed||serial!==this.serial)return;this.failed=String(error.message||error);this.loading.hidden=false;this.loading.textContent=this.failed;}
+ }
+ configureCabinet(credits){
+  KIArcadeProfile.configure(this.board.m,this.game,{...this.settings,credits:this.freeplay?0:credits,freeplay:this.freeplay});
+  KIArcadeProfile.seed(this.board.m,this.game);
+ }
+ installBootCredits(){
+  const m=this.board.m;
+  m.dip=(m.dip&~3)|(this.settings.blood?3:0);
+  const address=this.game===1?0x88023420:0x8802C7D0;
+  const index=(address-m.base)>>>2,original=m.T[index];
+  if(typeof original!=='function')throw new Error('Cabinet title screen entry not found');
+  m.T[index]=()=>{
+   m.T[index]=original;
+   this.configureCabinet(this.bootCredits);
+   this.bootCredits=null;
+   return original();
+  };
+ }
+ installWinnerAudioTransitions(){
+  const board=this.board,m=board.m;
+  // KI1 starts $000E in MatchEndReset. Keep it alive on the score/initials
+  // screens, then stop it at the entry to the next front-end screen or fight.
+  for(const address of [
+   0x8802C2E0, // next opponent / ladder
+   0x8802419C, // versus portraits
+   0x88022C48, // character select
+   0x88023420, // attract sequence
+   0x88000398, // fight setup
+  ]){
+   const index=(address-m.base)>>>2,original=m.T[index];
+   if(typeof original!=='function')continue;
+   m.T[index]=()=>{
+    this.dcs?.bytes(board.sound);
+    board.sound.length=0;
+    this.dcs?.stopCue(3,0x000E);
+    return original();
+   };
+  }
  }
  get assistActive(){
   return this.loaded&&!this.paused&&!this.menu&&!this.poweredDown&&!this.disposed&&!!this.shapes?.fighting();
@@ -315,10 +384,10 @@ class Arcade {
   if(!this.assistActive||this.waitDisk||!this.g.cpu.some(address=>m.rd8(address)===0))return 1;
   let speed=KIAccess.gameSpeed;
   const [finisher,ultra]=this.game===1?[0x88089F10,0x88089F12]:[0x887F9828,0x887F982A];
-  if(!this.combatAssist||!this.app.input.pad.SimpleTapCombo?.length||m.rd16(finisher)||m.rd16(ultra))return speed;
+  if(!this.combatAssist||m.rd16(finisher)||m.rd16(ultra))return speed;
   for(let side=0;side<2;side++){
    const p=this.g.P[side],q=this.g.P[side^1];
-   if(!this.assistSide(side)||!m.rd8(p+0x8D)||!(m.rd8(q+0x2C)&16))continue;
+   if(!this.assistSide(side)||!this.app.input.padFor(side).SimpleTapCombo?.length||!m.rd8(p+0x8D)||!(m.rd8(q+0x2C)&16))continue;
    const ultraWindow=this.app.easyFinishers()&&m.rd8(q+0x8F)&&m.rd16(q+0x54)<=(this.game===1?0x2000:0x1800);
    const state=this.combatAssist?.sides[side];
    if(ultraWindow)speed=Math.min(speed,.5);
@@ -327,17 +396,17 @@ class Arcade {
   return speed;
  }
  updateStrengthHUD(){
-  const binding=this.app.input.pad.SimpleStrength?.[0];
-  const sides=binding===undefined?[]:[0,1].filter(side=>this.assistSide(side));
+  const bindings=[0,1].map(side=>this.app.input.padFor(side).SimpleStrength?.[0]);
+  const sides=[0,1].filter(side=>bindings[side]!==undefined&&this.assistSide(side));
   if(!sides.length){if(this.strengthHUD)this.strengthHUD.hidden=true;return;}
   const panel=this.strengthHUD||=this.app.ui.appendChild(document.createElement('div'));
   panel.className='nt-practice nt-assist-strength classic-assist-strength';panel.setAttribute('role','status');panel.hidden=false;
   const values=sides.map(i=>this.combatAssist?.strength[i]??2);
-  const key=[binding,...sides,...values].join(',');
+  const key=[...bindings,...sides,...values].join(',');
   if(panel.dataset.strength===key)return;
   panel.dataset.strength=key;
-  const label=binding===10?'L3':binding===11?'R3':Number.isInteger(binding)?KIInput.padLabel(binding,'xbox'):KIInput.bindingName(binding);
   panel.replaceChildren(...sides.map((side,i)=>{
+   const binding=bindings[side],label=binding===10?'L3':binding===11?'R3':KIInput.bindingName(binding);
    const row=document.createElement('span'),strength=values[i],glyph=['Q','M','F'][strength];
    row.setAttribute('aria-label',(sides.length>1?'Player '+(side+1)+' · ':'')+['Quick / Light','Medium','Fierce / Heavy'][strength]+' special strength · '+label+' cycles strength');
    row.innerHTML=KIMoveIcons.button('P',glyph)+KIMoveIcons.button('K',glyph);
@@ -345,23 +414,24 @@ class Arcade {
    return row;
   }));
  }
- pause(){if(!this.loaded||this.poweredDown)return;if(this.menu){this.resume();return;}this.paused=true;this.menu=new KIMenu(this.app.ui,'Paused',[
+ pause(side=this.paused?this.pauseSide:0){if(!this.loaded||this.poweredDown)return;if(this.menu){this.resume();return;}this.pauseSide=side;this.paused=true;this.menu=new KIMenu(this.app.ui,'Paused',[
   {label:'Resume',act:()=>this.resume()},
   {label:'Command List',act:()=>this.commands()},
-  {label:'CPU Difficulty · '+KIArcadeProfile.LEVELS[this.settings.difficulty],act:()=>this.difficultyMenu()},
-  {label:'Arcade Title Screen / Attract',act:()=>{this.ready=this.load(false);}},
-  KIOptions.gameSpeedItem(()=>this.menu.paint()),
+  KIOptions.pauseOptions(this,(title,items,back,opts)=>{
+   this.menu.close();this.menu=new KIMenu(this.app.ui,title,items,{onCancel:back,...opts});
+  },()=>{this.menu.close();this.menu=null;this.pause();},{difficulty:(back,show)=>this.difficultyMenu(back,show)}),
+  {label:'Restart',act:()=>{this.ready=this.load(false,{cold:true});}},
   {label:'Exit To Main Menu',act:()=>this.app.toMainMenu()}
- ],{onCancel:()=>this.resume(),subtitle:(this.unlocked?this.unlockMessage:this.freeplay?'Freeplay · KI'+this.game+' cleared':KIArcadeProfile.money(this.board.m.rd32(this.g.credits))+' left · '+this.board.m.rd32(this.g.credits)+' credits · 50¢ per start / continue')+' · To “Press Start” on the arcade machine, press Select / View.'});}
- difficultyMenu(){this.menu.close();this.menu=new KIMenu(this.app.ui,'CPU Difficulty · Restart Ladder',KIArcadeProfile.LEVELS.map((label,level)=>({label:label+(level===this.settings.difficulty?' · Current':''),disabled:!KIArcadeProfile.unlocked(this.game,this.app.arcadeProfile.game(this.game),level),act:()=>{
-  if(level===this.settings.difficulty){this.menu.close();this.menu=null;this.pause();return;}
+ ],{onCancel:()=>this.resume(),pauseSide:this.pauseSide,subtitle:this.unlocked?this.unlockMessage:undefined});}
+ difficultyMenu(back,show){show('CPU Difficulty · Restart Ladder',KIArcadeProfile.LEVELS.map((label,level)=>({label:label+(level===this.settings.difficulty?' · Current':''),disabled:!KIArcadeProfile.unlocked(this.game,this.app.arcadeProfile.game(this.game),level),act:()=>{
+  if(level===this.settings.difficulty){back();return;}
   this.app.arcadeProfile.set(this.game,{difficulty:level});this.ready=this.load(true,{newRun:true});
- }})).concat({label:'Back',act:()=>{this.menu.close();this.menu=null;this.pause();}}),{onCancel:()=>{this.menu.close();this.menu=null;this.pause();},subtitle:'Uses the arcade difficulty setting. CPU strength still rises as you advance.'+' On Very Easy, the CPU reacts to the fight without checking which controls you are holding'+(this.game===1?' and uses the SNES damage rules.':'.')+' Changing difficulty restarts the entire ladder from character select with your cash back. Your current ladder progress is lost.'});}
+ }})).concat({label:'Back',act:back}),back,'Uses the arcade difficulty setting. CPU strength still rises as you advance.'+' On Very Easy, the CPU reacts to the fight without checking which controls you are holding'+(this.game===1?' and uses the SNES damage rules.':'.')+' Changing difficulty restarts the entire ladder from character select with your cash back. Your current ladder progress is lost.');}
  easyReachFighter(side){
   if(!this.loaded||!this.assistSide(side))return null;
   return KIEasyFinishers.definition(this.game,this.board.m.rd8(this.g.P[side]),this.game===1);
  }
- commands(){this.menu.close();const chars=this.g.P.map(p=>KIRoster.cast.find(c=>c.game===this.game&&c.type===this.board.m.rd8(p))||KIRoster.cast.find(c=>c.game===this.game&&c.type===1));this.menu=new KICmdList(this.app.ui,chars,{shortcuts:{input:this.app.input,definition:side=>KIEasyFinishers.definition(this.game,chars[side].type,this.game===1)||this.shapes?.def(chars[side].type)},onCancel:()=>{this.menu.close();this.menu=null;this.pause();}});}
+ commands(){this.menu.close();const chars=this.g.P.map(p=>KIRoster.cast.find(c=>c.game===this.game&&c.type===this.board.m.rd8(p))||KIRoster.cast.find(c=>c.game===this.game&&c.type===1));this.menu=new KICmdList(this.app.ui,chars,{pauseSide:this.pauseSide,shortcuts:{input:this.app.input,definition:side=>KIEasyFinishers.definition(this.game,chars[side].type,this.game===1)||this.shapes?.def(chars[side].type)},onCancel:()=>{this.menu.close();this.menu=null;this.pause();}});}
  resume(){if(this.poweredDown)return;this.menu?.close();this.menu=null;this.paused=false;this.prev=0xFFFF;}
  message(text){this.notice.textContent=text;this.notice.hidden=false;this.noticeUntil=this.t+240;}
  award(credits){const m=this.board.m;m.wr32(this.g.credits,Math.min(99,m.rd32(this.g.credits)+credits));this.balance=m.rd32(this.g.credits);}
@@ -372,19 +442,37 @@ class Arcade {
  // and the coin return spits the cash out as bills; the menu then opens over that scene. The last picture stays drawn until
  // the scene is ready (poweredDown already blocks the pause menu).
  gameOver(){this.paused=true;this.poweredDown=true;this.dcs?.stopAll();this.menu?.close();const cash=this.cash;
-  this.powerDown?.close();const picture=this.fb?new Uint8Array(this.fb):null;
+  this.powerDown?.close();
+  let picture=this.fb?new Uint8Array(this.fb):null;
+  if(picture){
+   const canvas=Object.assign(document.createElement('canvas'),{width:320,height:240}),ctx=canvas.getContext('2d');
+   ctx.putImageData(new ImageData(new Uint8ClampedArray(picture),320,240),0,0);
+   ctx.fillStyle='#000b';ctx.fillRect(0,0,320,240);
+   ctx.fillStyle='#ffe693';ctx.font='bold 21px sans-serif';ctx.textAlign='center';ctx.fillText('GAME OVER',160,114);
+   picture=new Uint8Array(ctx.getImageData(0,0,320,240).data);
+  }
   const menu=()=>{if(!this.poweredDown||this.menu)return;
   this.menu=new KIMenu(this.app.ui,'GAME OVER',[
    {label:'Start Over · $'+cash,act:()=>{this.menu?.close();this.menu=null;this.powerDown?.close();this.powerDown=null;this.poweredDown=false;this.ready=this.load(true,{newRun:true});}},
    {label:'Exit To Main Menu',act:()=>{this.powerDown?.close();this.powerDown=null;this.app.toMainMenu();}}
   ],{subtitle:'Out of credits. The machine whirs at random, spits your $'+cash+' bill back out, and powers down. This run is lost. Start over from the beginning with the same $'+cash+'.'});};
-  this.powerDown=globalThis.KIPowerDown?.play({app:this.app,game:this.game,cash,picture,onDone:menu})||null;if(!this.powerDown)menu();}
- observeResult(){const result=KIArcadeProfile.result(this.board.m,this.game),reward=this.run.observe(result);if(!reward)return;
+  const hideCountdown=()=>{this.giveUpHud.hidden=true;};
+  this.powerDown=globalThis.KIPowerDown?.play({app:this.app,game:this.game,cash,picture,onReady:hideCountdown,onDone:()=>{hideCountdown();menu();}})||null;
+  if(!this.powerDown){hideCountdown();menu();}}
+ observeResult(result){const reward=this.run.observe(result);if(!reward)return;
   // per-fighter wins / streaks for the workbook video unlocks (VS poses, bios): the human's fighter type at P +0
-  if(result&&(result.win||result.loss)&&result.human!==undefined)this.app.metaProfile?.recordMatch(this.game,this.board.m.rd8(this.g.P[result.human]),{win:result.win,loss:result.loss});if(reward.completed&&this.app.arcadeProfile.earn(this.game,this.settings.difficulty)){this.unlocked=true;this.unlockMessage=this.settings.difficulty>=3?'Freeplay and Extra Hard unlocked!':this.settings.difficulty===2?'Hard difficulty unlocked!':'Arcade clear recorded.';this.message(this.unlockMessage);}if(reward.loss&&!this.freeplay&&!this.board.m.rd32(this.g.credits))this.gameOver();}
+  if(result&&(result.win||result.loss)&&result.human!==undefined)this.app.metaProfile?.recordMatch(this.game,this.board.m.rd8(this.g.P[result.human]),{win:result.win,loss:result.loss});if(reward.completed&&this.app.arcadeProfile.earn(this.game,this.settings.difficulty)){this.unlocked=true;this.unlockMessage=this.settings.difficulty>=3?'Freeplay and Extra Hard unlocked!':this.settings.difficulty===2?'Hard difficulty unlocked!':'Arcade clear recorded.';this.message(this.unlockMessage);}if(reward.loss&&!this.freeplay&&!this.balance)this.noCreditsAt=this.t;}
  step(pads){
-  if(!this.loaded||this.disposed||this.failed)return;const w=pads[0]|pads[1],pressed=w&~this.prev;this.prev=w;
-  if(this.menu){this.menu.step(pads);return;}if(pressed&B.Start){this.pause();return;}if(this.paused)return;
+  if(this.disposed||this.failed)return;
+  const w=pads[0]|pads[1],pressed=w&~this.prev;this.prev=w;
+  if((pressed&B.Select)&&this.bootCredits!==null&&this.bootCredits!==undefined){this.cabinetStart();return;}
+  if(!this.loaded)return;
+  if(this.gameOverFrames){
+   if(--this.gameOverFrames===0){this.giveUpHud.lastElementChild.textContent='';this.gameOver();}
+   else this.giveUpHud.lastElementChild.textContent=Math.ceil(this.gameOverFrames/60);
+   return;
+  }
+  if(this.menu){this.menu.step(pads);return;}if(pressed&B.Start){this.pause(pads[0]&B.Start?0:1);return;}if(this.paused)return;
   const physical=pads.map(word=>MAP.reduce((input,[key,bit])=>input|((word&B[key])?bit:0),0));this.vsInputs?.sample(physical);if(this.waitDisk)return;
   const m=this.board.m,p=this.g.P[0];if(this.autoStart&&(m.rd32(this.g.credits)<this.startCredits||(this.freeplay&&m.rd8(p)>=1&&m.rd8(p)<=11&&m.rd8(p+3)===0&&m.rd16(p+0x54)>0)))this.autoStart=false;
   this.t++;
@@ -395,15 +483,27 @@ class Arcade {
   if(this.game===2)KIDifficulty.ignoreHeldInputs(m,2,this.settings.difficulty===0);
   for(let i=0;i<2;i++){
    let input=physical[i];
+   if(i===0&&this.startPulse)input|=1024;
    if(this.autoStart&&i===0&&this.t%90>=10&&this.t%90<16)input|=1024;
    if(this.assistActive&&KIAccess.simpleCombat)this.combatAssist||=new ClassicCombatAssist();
-   const finisher=pads[i]&B.CustomMove?input:this.easyInput(i,input,!!(this.assistSide(i)&&this.app.input.pad.SimpleTapCombo?.length));
+   const finisher=pads[i]&B.CustomMove?input:this.easyInput(i,input,!!(this.assistSide(i)&&this.app.input.padFor(i).SimpleTapCombo?.length));
    const assisted=this.combatAssist?.step(this,i,pads[i],input)??input;
    m.in[i]=0xFFFF&~(finisher===input?assisted:finisher);
   }
+  const health=address=>m.rd16(address+0x54)+(m.rd8(address+0x8F)?0:0x7800);
+  this.startPulse=false;
+  const before=this.shapes?.fighting()?this.g.P.map(health):null;
   const start=performance.now();let result;try{if(this.game===1){KIEyedolFinishers.classicTick(this.board,this.g);globalThis.KIRulesetKI1?.apply(this.board.m,this.settings.ruleset,this.settings.difficulty);}else KIBoot.shrineTick(this.board.m);result=this.board.runFrame();if(result!=='disk')this.assistCabinetInput?.finish();}catch(error){this.assistCabinetInput?.finish();this.failed=String(error.message||error);this.loading.hidden=false;this.loading.textContent=this.failed;return;}
-  this.app.perf.board=(this.app.perf.board||0)+performance.now()-start;this.shapes?.step(physical);this.dcs?.bytes(this.board.sound);this.dcs?.updatePan?.();this.narrateSelect();
-  this.balance=this.board.m.rd32(this.g.credits);if(this.t%120===0)this.records?.capture(this.board,this.game);this.observeResult();if(this.noticeUntil&&this.t>this.noticeUntil)this.notice.hidden=true;
+  if(before)before.forEach((hp,i)=>{const loss=hp-health(this.g.P[i]);if(loss<=0)return;
+   if(!m.rd8(this.g.cpu[i]))this.app.input.rumbleDamage?.(i,loss);
+   if(loss>=0x300){this.shakeUntil=this.t+(loss>=0xA00?12:8);this.shakePower=loss>=0xA00?9:5;}
+  });
+  this.app.perf.board=(this.app.perf.board||0)+performance.now()-start;this.shapes?.step(physical);
+  this.dcs?.bytes(this.board.sound);this.dcs?.updatePan?.();this.narrateSelect();
+  this.balance=this.board.m.rd32(this.g.credits);if(this.t%120===0)this.records?.capture(this.board,this.game);this.observeResult(KIArcadeProfile.result(m,this.game));if(this.noticeUntil&&this.t>this.noticeUntil)this.notice.hidden=true;
+  if(this.noCreditsAt!==null&&(!KIArcadeProfile.result(m,this.game)||this.t-this.noCreditsAt>=720)){
+   this.noCreditsAt=null;this.gameOverFrames=600;this.giveUpHud.lastElementChild.textContent='10';this.giveUpHud.hidden=false;
+  }
   if(result==='disk'){this.waitDisk=true;const serial=this.serial;this.disk.load(this.board.waiting).then(()=>{if(!this.disposed&&serial===this.serial){this.board.resume();this.waitDisk=false;}}).catch(error=>{if(this.disposed||serial!==this.serial)return;this.failed=String(error.message||error);this.loading.hidden=false;this.loading.textContent=this.failed;});}
  }
  // Developer option: SNES-port finisher shortcuts for a human fighter in a live fight (KI1 reads the Eyedol extension)
@@ -422,12 +522,47 @@ class Arcade {
     // KI1 VS pose clips fill only the P1 (left) half; mirror it onto the right as a mirror match's VS screen would
     if(this.type?.mirror)for(let y=0;y<240;y++)for(let x=0;x<160;x++){const a=(y*320+x)*4,b=(y*320+319-x)*4;for(let c=0;c<4;c++)this.fb[b+c]=this.fb[a+c];}
     const image=this.image||=new ImageData(this.fb,320,240);if(!this.texture)this.texture=gl.texture(image);else gl.updateTexture(this.texture,image);this.pictureFrame=this.board.frame;}
-   gl.draw(this.texture,240,0,1440,1080,{filter:false});
-   if(!this.poweredDown&&!this.menu)this.shapes?.draw(gl);else this.shapes?.hud(false);
+   const shake=!this.paused&&!this.poweredDown&&this.t<this.shakeUntil?(this.t&1?-1:1)*this.shakePower*KIAccess.shake:0;
+   const classic=this instanceof Arcade,[x,y]=classic?this.app.classicOverscan:[0,0];
+   const cropX=Math.max(0,x)/100,cropY=Math.max(0,y)/100;
+   const insetX=1440*Math.max(0,-x)/100,insetY=1080*Math.max(0,-y)/100;
+   const picture=[240+insetX,insetY+shake,1440-2*insetX,1080-2*insetY];
+   if(classic&&this.app.arcadeFrameMode(true)!=='off'){
+    gl.drawCrtPicture(this.texture,...picture,[cropX,cropY,1-cropX,1-cropY]);
+   }else{
+    gl.draw(this.texture,...picture,{sx:320*cropX,sy:240*cropY,sw:320*(1-2*cropX),sh:240*(1-2*cropY)});
+   }
+   if(this.shapes&&!this.poweredDown&&!this.menu){
+    if(insetX||insetY)gl.clip(picture);
+    this.shapes.draw(gl,picture,cropX,cropY);
+    if(insetX||insetY)gl.clip(null);
+   }else this.shapes?.hud(false);
   }gl.end();
+  this.drawCabinetHud?.();
   this.updateStrengthHUD?.();   // the Ending screen borrows this draw and has no strength box
   paintArcadeCaption(this);
   if(this.hint)KIArcadeHints.update(this);
+ }
+ drawCabinetHud(){
+  const show=this.loaded&&!this.poweredDown&&!this.gameOverFrames;
+  this.startFoot.hidden=!show||!!this.menu;
+  this.pauseFoot.hidden=!show||!!this.menu;
+  this.creditsHud.hidden=!show;
+  if(show){
+   const label=this.freeplay?'Free Play':KIArcadeProfile.money(this.balance)+' remaining / '+this.balance+' credits';
+   if(this.creditsHud.textContent!==label)this.creditsHud.textContent=label;
+  }
+  const hiVis=show&&KIAccess.hudHiVis&&this.shapes?.fighting();
+  this.hiVisHud.hidden=!hiVis;
+  if(hiVis)this.g.P.forEach((address,i)=>{
+   const m=this.board.m,bar=this.hiVisHud.children[i*2],hp=Math.min(100,Math.max(0,m.rd16(address+0x54)/0x7800*100));
+   bar.dataset.lastBar=String(!!m.rd8(address+0x8F));bar.firstElementChild.style.width=hp+'%';
+  });
+  if(hiVis){
+   const m=this.board.m,clock=this.game===1?0x880884F8:0x887F7A10,tens=m.rd8(clock+2),units=m.rd8(clock+1);
+   const display=tens<10&&units<10?String(tens)+String(units):'';
+   if(this.hiVisHud.children[1].textContent!==display)this.hiVisHud.children[1].textContent=display;
+  }
  }
  // Screen reader, in the retro arcade: the fighter under each player's cursor on the select screen. Each player's record
  // holds the slot its cursor is on (KI1 8808F314 / 8808F37C, KI2 887FF15B / 887FF28B; meta-profile SLOT_TYPES gives the
@@ -448,7 +583,7 @@ class Arcade {
    const side=e[3]?1:0,m=this.board.m,wide=mode==='wide'?2.5:1.5;
    return {pan:()=>{if(!m.rd8(P[side]))return 0;const x=(m.rd32(P[side]+0x68)|0)/65536;return Math.max(-1,Math.min(1,(x-160)/160*wide));}};};
   this.unplace=()=>{if(dcs.placeFor)dcs.placeFor=null;};}
- releaseTextures(){this.unplace?.();this.shapes?.dispose();this.strengthHUD?.remove();this.captionEl?.remove();this.pauseFoot?.remove();this.pauseFoot=null;if(this.loaded)this.records?.capture(this.board,this.game);this.disposed=true;this.serial++;this.menu?.close();this.dcs?.stopAll();this.app.gl.free(this.texture);}
+ releaseTextures(){this.unplace?.();this.shapes?.dispose();this.strengthHUD?.remove();this.captionEl?.remove();this.pauseFoot?.remove();this.pauseFoot=null;this.startFoot?.remove();this.creditsHud?.remove();this.hiVisHud?.remove();this.giveUpHud?.remove();if(this.loaded)this.records?.capture(this.board,this.game);this.disposed=true;this.serial++;this.menu?.close();this.dcs?.stopAll();this.app.gl.free(this.texture);}
 }
 function paintArcadeCaption(view){
  const cue=view.loaded&&!view.disposed&&!view.menu&&!view.poweredDown?view.board.m.arcadeCaption:null;
@@ -485,12 +620,12 @@ class Ending {
  // ignored for RECORDS_GUARD frames, and one still down when it ends counts only after release (held mask).
  step(pads){const pad=pads[0]|pads[1],pressed=pad&~this.prev;this.prev=pad;this.held&=pad;if(pressed&KIInput.BTN.Start){this.finish();return;}if(!this.loaded||this.disposed||this.failed||this.waitDisk)return;
   if(this.kind==='records'&&this.game===2&&(this.guard=(this.guard||0)+1)<=Ending.RECORDS_GUARD)this.held|=pad;
-  for(let i=0;i<2;i++)this.board.m.in[i]=this.kind==='records'?0xFFFF&~MAP.slice(0,10).reduce((n,[key,bit])=>n|(pads[i]&~this.held&B[key]?bit:0),0):0xFFFF;try{const r=this.board.runFrame();const gate=this.game===2&&this.kind!=='records'&&(this.type?.part==='movie'||this.type?.part==='ending'||typeof this.type==='number');   // KI2 endings / Video Test start in the Gargos-death scene
+  for(let i=0;i<2;i++)this.board.m.in[i]=this.kind==='records'?0xFFFF&~MAP.slice(0,10).reduce((n,[key,bit])=>n|(pads[i]&~this.held&B[key]?bit:0),0):0xFFFF;try{const r=this.board.runFrame();const gate=this.game===2&&this.kind!=='records'&&(['movie','gargos','ending'].includes(this.type?.part)||typeof this.type==='number');   // KI2 endings / Video Test start in the Gargos-death scene
   // started: the Video Test's own movie (hook), or the ending's movie byte 887FF49A has left Gargos's 1B
-  const started=this.board.movieStarted||(this.type?.part!=='movie'&&this.board.m.rd8(0x887FF49A)!==0x1B);
+  const started=this.board.movieStarted||(!['movie','gargos'].includes(this.type?.part)&&this.board.m.rd8(0x887FF49A)!==0x1B);
   if(gate&&!started)this.board.sound.length=0;else if(gate&&!this.movieSilenced){this.movieSilenced=true;this.dcs?.stopAll();}this.dcs?.bytes(this.board.sound);if(this.board.presentationDone){this.finish();return;}if(r==='disk'){this.waitDisk=true;this.disk.load(this.board.waiting).then(()=>{if(!this.disposed){this.board.resume();this.waitDisk=false;}}).catch(e=>{this.failed=String(e.message||e);this.loading.hidden=false;this.loading.textContent=this.failed;});}}catch(e){this.failed=String(e.message||e);this.loading.hidden=false;this.loading.textContent=this.failed;}}
- // The board starts from a snapshot whose framebuffer still holds an attract frame (Midway logo / Fulgore VS): show
- // black until the presentation has drawn something of its own (the displayed buffer differs from the snapshot's).
+ // Show black until the presentation has drawn something of its own. (The attract picture left in the snapshot, the
+ // Midway card, is blanked when the board is opened: boot.js blankPicture.)
  draw(){
   if(!this.presenting&&this.loaded){const m=this.board.m,flag=m.rd8(this.game===1?0x88086200:0x887F56C0),base=(0x30000+(flag&1)*0x28000)>>1,src=m.r_16;let sig=0;for(let i=0;i<76800;i+=61)sig=(sig*31+src[base+i])|0;
    if(this.snapSig===undefined)this.snapSig=sig;else if(sig!==this.snapSig)this.presenting=true;

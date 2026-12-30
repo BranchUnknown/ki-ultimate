@@ -20,16 +20,16 @@
 
  const CSS = `
  .kibr[hidden]{display:none}
- .kibr{position:fixed;inset:0;z-index:2147483600;display:flex;align-items:center;justify-content:center;background:rgba(4,2,12,.78);font-family:system-ui,Segoe UI,sans-serif}
+ .kibr{position:fixed;inset:0;z-index:2147483600;display:flex;align-items:center;justify-content:center;background:rgba(4,2,12,.78);font-family:var(--ui-font)}
  .kibr-box{width:min(900px,94vw);max-height:92vh;display:flex;flex-direction:column;gap:12px;padding:22px 24px;border:2px solid #7d5cff;border-radius:6px;background:#140d2b;color:#eee;box-shadow:0 0 40px rgba(125,92,255,.45)}
  .kibr h2{margin:0;font-size:26px;letter-spacing:.04em;color:#fff;text-transform:uppercase}
  .kibr p{margin:0;font-size:15px;color:#cfc8ea}
  .kibr label{font-size:14px;color:#cfc8ea}
  .kibr textarea{width:100%;box-sizing:border-box;background:#0b0718;color:#eee;border:1px solid #4d3a99;border-radius:4px;padding:8px;font:13px/1.4 Consolas,monospace;resize:vertical}
- .kibr .kibr-notes{min-height:70px;font-family:system-ui,Segoe UI,sans-serif;font-size:15px}
+ .kibr .kibr-notes{min-height:70px;font-family:var(--ui-font);font-size:15px}
  .kibr .kibr-text{flex:1;min-height:180px;height:34vh}
  .kibr-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
- .kibr button{font:600 16px system-ui,Segoe UI,sans-serif;padding:10px 18px;border-radius:4px;border:2px solid #7d5cff;background:#2a1d5c;color:#fff;cursor:pointer}
+ .kibr button{font:600 16px var(--ui-font);padding:10px 18px;border-radius:4px;border:2px solid #7d5cff;background:#2a1d5c;color:#fff;cursor:pointer}
  .kibr button:focus,.kibr textarea:focus{outline:3px solid #ffd34d;outline-offset:2px}
  .kibr-status{font-size:14px;color:#9effa8;min-height:1.2em}
  .kibr-hint{font-size:13px;color:#a99fd0}`;

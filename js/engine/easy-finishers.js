@@ -36,7 +36,7 @@ class EasyFinishers {
  frame(side,gp,definition,facing,live,comboActive=false,bufferUltra=false){
   if(!live||!definition){this.run[side]=null;this.prev[side]={};this.previousButtons[side]=[];return -1;}
   if(gp){
-   const input=KIInput.current,held=n=>!!input?.finisherHeld(gp,n,this.previousButtons[side],comboActive),state={
+   const input=KIInput.current,held=n=>!!input?.finisherHeld(gp,n,this.previousButtons[side],comboActive,side),state={
     humil:held('Humiliation'),fin1:held('NoMercy1'),fin2:held('NoMercy2'),fin3:held('NoMercy3'),ultra:!bufferUltra&&held('Ultra'),ultimate:held('Ultimate'),
    },previous=this.prev[side];
    if(!this.run[side])for(const k in state)if(state[k]&&!previous[k]){this.start(side,definition,facing,k);break;}

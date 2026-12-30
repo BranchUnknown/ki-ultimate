@@ -7,6 +7,7 @@
 const HUMILIATION_LINES={1:[0x153D,0x153E],2:0x1583,7:0x1540,9:0x1546},KI2_AS_KI1={1:1,2:2,9:9};
 function begin(actor,opponent,kind,context,flags=0){
  if(!opponent||!context.sceneState)throw Error('Native finisher requires an opponent and scene state');
+ if(kind!==5&&(context.teamRemaining?.[((context.side||0)^(flags&1))^1]||0)>1)return;
  // Ultimate custom finisher reactions (Finisher Reaction Editor) run a borrowed source reaction on the victim. Some of those
  // scripts begin a finisher themselves (KI2 reaction 50 on a KI1 Glacius No Mercy 79 victim, tick 236), which would hand the
  // victim the win and zero the real winner's health. The victim of a running finisher never begins another one.
@@ -26,7 +27,9 @@ function begin(actor,opponent,kind,context,flags=0){
   loser.write(0x92,2,200);winner.write(0xA4,1,200);loser.write(0xF4,1,0);
   state.roundTransition=0;state.musicStop=255;if(!state.musicState)state.musicState=1;state.aiScores=side^17;return;
  }
- const state=context.sceneState;state.awesomeVictory=1;state.finisher=kind;
+ const state=context.sceneState;
+ if(actor.definition.type===11&&actor.read(0x1E)===46)state.eyedolGolfHits=actor.moveStartHits??actor.read(0x8D);
+ state.awesomeVictory=1;state.finisher=kind;
  state.finisherWinner=context.side||0;state.finisherStartHits=actor.read(0x8D);
  if(actor.read(0x8D)<3){
   if(kind===5){state.endMusic=100;actor.events.push(Object.freeze({kind:'sound',game:1,id:0x1590}));}
@@ -37,7 +40,9 @@ function begin(actor,opponent,kind,context,flags=0){
 }
 function end(actor,parameter,context,flags=0){
  if(!context.sceneState)throw Error('Native finisher ending requires scene state');
- const state=context.sceneState;state.finisherEndTimer=state.finisher===5?250:Math.max(30,parameter-90);
+ const state=context.sceneState;
+ if(!state.finisher&&(context.teamRemaining?.[((context.side||0)^(flags&1))^1]||0)>1)return;
+ state.finisherEndTimer=state.finisher===5?250:Math.max(30,parameter-90);
  if(state.finisher!==5)globalThis.KINativeFinisherDeath?.finish(flags&1?actor:context.opponent,flags&1?context.opponent:actor);
  if(state.finisherEnding&&actor.definition.game===2)return;   // KI2: only the first end sets the result (887F7A3A)
  state.finisherEnding=true;state.matchEndTimer=230;state.finisherEndFrame=context.frameCounter;
@@ -60,8 +65,8 @@ function advance(world){
   // KI2's Ultimate Combo gate (script op E2) only asks for a combo in progress (Glacius: 2 hits), so there it is the hits
   // landed before the finisher move began (finisherComboHits): a No Mercy starts outside a combo, though its own first hit
   // can land before it begins the finisher.
-  if(!state.finisherEndTimer){const ki2=world.actors[state.finisherWinner]?.definition.game===2,raw=world.actors[state.finisherWinner]?.read(0x8D)||0,count=ki2&&state.finisherComboHits&&raw<state.finisherComboHits?state.finisherComboHits+raw:raw;   // a KI1 victim stands up during a KI2 Ultimate's wind-up, so its hit restarts the count: the combo before it, plus that hit
- if(count>=3&&(world.actors[state.finisherWinner]?.definition.game===2?(state.finisherComboHits??count)>=1:(state.finisherStartHits??count)>=3)){KINativeCombo.finisherBonus(world.actors[state.finisherWinner],world.actors[state.finisherWinner^1],state,state.finisherWinner);state.ultimateCombo={side:state.finisherWinner,count,frame:world.t};}}
+  if(!state.finisherEndTimer){const ki2=world.actors[state.finisherWinner]?.definition.game===2,raw=world.actors[state.finisherWinner]?.read(0x8D)||0,eyedolGolf=state.eyedolGolfHits>=2,count=eyedolGolf?Math.max(raw,state.eyedolGolfHits+1):ki2&&state.finisherComboHits&&raw<state.finisherComboHits?state.finisherComboHits+raw:raw;   // a KI1 victim stands up during a KI2 Ultimate's wind-up, so its hit restarts the count: the combo before it, plus that hit
+ if(count>=3&&(world.actors[state.finisherWinner]?.definition.game===2?(state.finisherComboHits??count)>=1:(eyedolGolf||(state.finisherStartHits??count)>=3))){KINativeCombo.finisherBonus(world.actors[state.finisherWinner],world.actors[state.finisherWinner^1],state,state.finisherWinner);state.ultimateCombo={side:state.finisherWinner,count,frame:world.t};}}
  }
  if(state.finisherSkip)state.matchEndTimer=Math.min(state.matchEndTimer,1);
  if(--state.matchEndTimer>0)return false;

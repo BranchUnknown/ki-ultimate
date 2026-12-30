@@ -1,7 +1,7 @@
 // Ultimate Ladder: sequencing, run state and reward rules (docs/ultimate-ladder.md). No DOM; needs KIRoster.
 (function () {
 'use strict';
-const RUNGS = 10, REGULAR = 7, RIVAL_RUNG = 7;   // zero-based: rungs 0..6 regular, 7 rival, 8 Eyedol, 9 Gargos
+const RUNGS = 10, REGULAR = 5, RIVAL_RUNG = 5;
 // Identities: the same character in both games counts once (T.J. Combo / Combo too).
 const identity = (id) => { const key = id.replace(/^ki[12]_/, ''); return key === 'tjcombo' ? 'combo' : key; };
 const TIERS = Object.freeze([
@@ -103,7 +103,7 @@ function difficulty(base, rung) {
   if (!Number.isInteger(base) || base < 0 || base > TOP) throw new Error('Invalid ladder difficulty');
   base = Math.min(EXTREME, base);   // above Extreme the CPU stays at Extreme; edge() adds the rest
   const step = (r) => r < 3 ? 0 : r < 6 ? 1 : 2, regular = (r) => Math.max(base, Math.min(4, base + step(r)));
-  return rung >= 8 ? Math.min(5, regular(RIVAL_RUNG) + 1) : regular(rung);
+  return rung >= 8 ? Math.min(5, regular(7) + 1) : regular(rung);
 }
 function shuffle(list, rng) { const a = list.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 // One run's 10 rungs. player: a KIRoster cast entry (or its id). rng: () => [0, 1).
@@ -121,9 +121,9 @@ function plan(player, { rng = Math.random, difficulty: base = 2, color = player?
   }
   const away = me.game === 1 ? 2 : 1;
   if (cross && rival && rival.game !== away) rival = versions(identity(rival.id)).find((c) => c.game === away) || null;
-  const used = new Set([myKey, rival && identity(rival.id)].filter(Boolean));
+  const used = new Set([myKey, rival && identity(rival.id), ...(!cross?['spinal','fulgore']:[])].filter(Boolean));
   const pools = TIERS.map((tier) => shuffle(tier.filter((k) => !used.has(k) && (!cross || versions(k).some((c) => c.game === away))), rng));
-  const wanted = me.boss || (cross && !rival) ? [...RUNG_TIERS, 2] : RUNG_TIERS;
+  const wanted = cross ? me.boss || !rival ? [...RUNG_TIERS, 2] : RUNG_TIERS : [0,0,1,1,2];
   const keys = wanted.map((t) => {
     // nearest tier with someone left: early rungs look later first, late rungs earlier first
     const order = [t, ...[1, 2].flatMap((d) => t === 2 ? [t - d, t + d] : [t + d, t - d])].filter((x) => x >= 0 && x < TIERS.length);
@@ -141,12 +141,9 @@ function plan(player, { rng = Math.random, difficulty: base = 2, color = player?
   if (cross) {
     if (rival) rungs.push({ kind: 'rival', char: rival });
     rungs.push({ kind: 'boss', char: byId(BOSSES[away]) });
-  } else if (me.boss) {
-    rungs.push({ kind: 'mirror', char: me });
-    rungs.push({ kind: 'boss', char: byId(BOSSES[me.game === 1 ? 2 : 1]) });
   } else {
-    rungs.push({ kind: 'rival', char: rival });
-    rungs.push({ kind: 'boss', char: byId(BOSSES[1]) }, { kind: 'boss', char: byId(BOSSES[2]) });
+    rungs.push({kind:'rival',char:rival||me}, {kind:'sub-boss',char:byId('ki1_spinal')},
+      {kind:'sub-boss',char:byId('ki2_fulgore')}, {kind:'boss',char:byId(BOSSES[1])}, {kind:'boss',char:byId(BOSSES[2])});
   }
   if (rungs.length !== (cross ? RUNGS - 1 : RUNGS)) throw new Error('Ladder must have ' + RUNGS + ' rungs');
   return Object.freeze(rungs.map((r, rung) => {
@@ -294,39 +291,104 @@ class Collapse extends Run {
 }
 // Survival (Ultimate Ladder mode): one fight after another until the player loses once. Opponents are drawn from the
 // ladder's own pool (both games), never the same identity twice running; every 10th fight is Eyedol or Gargos. The CPU
-// climbs one level every 5 wins (to Extreme). The player's health carries over between fights (the screen stores it in
-// `health` and adds a third of a bar after each win: js/ui/ultimate-ladder.js). Blitz codes open on every VS screen.
+// climbs one tier every ten wins. The player carries health into the next fight
+// and recovers 15% of the current bar after a win. Blitz codes open on every VS screen.
+const SURVIVAL_LEVELS=Object.freeze(['Very Easy','Easy','Medium','Hard','Extra Hard','Extreme','Extreme+','Extreme++']);
+// The five Time Crystal fragments (art: js/ui/time-crystal.js, same order). rewind: the chance that spending the piece by
+// itself sends you back one match; otherwise it heals. Pieces spent together multiply
+// their chances, so each one added makes health likelier, and heal more.
+const FRAGMENTS=Object.freeze([
+  {name:'Crown',rewind:.1},{name:'Left Edge',rewind:.4},{name:'Heart',rewind:.75},{name:'Right Edge',rewind:.55},{name:'Root',rewind:.2},
+].map(Object.freeze));
 class Survival {
-  constructor(player, { rng = Math.random, difficulty: base = 2, now = Date.now() } = {}) {
-    if (!Number.isInteger(base) || base < 0 || base > TOP) throw new Error('Invalid ladder difficulty');
-    base = Math.min(EXTREME, base);   // Survival tops out at Extreme (Extreme+ and above are the ladder's own)
-    this.player = player; this.difficulty = base; this.survival = true; this.freeplay = true; this.rng = rng;
-    this.wins = 0; this.losses = 0; this.health = null; this.startedAt = now; this.finishedAt = null; this.over = false; this.lastKey = null;
-    this.beaten = []; this.ahead = [];   // the opponents beaten (oldest first) and the rest of this set of 10 after current
+  constructor(player, { rng = Math.random, difficulty = 0, unlocked = 0, now = Date.now() } = {}) {
+    const base=Math.min(difficulty,unlocked,SURVIVAL_LEVELS.length-1);
+    if(!Number.isInteger(base)||base<0)throw Error('Invalid Survival difficulty');
+    this.player=player;this.difficulty=base;this.survival=true;this.freeplay=true;this.rng=rng;
+    this.wins=this.startWins=base*10;this.highest=this.wins;this.losses=0;this.health=null;this.full=0x7800;
+    this.startedAt=now;this.finishedAt=null;this.over=false;this.lastKey=null;
+    this.beaten=[];this.ahead=[];this.pieces=[];this.crystals=0;this.award=null;this.attempts=new Map();this.freeRolls=new Set();
     this.draw();
   }
-  // the next opponent, with the rest of its set of 10 drawn ahead (through the boss) for the VS screen's row of portraits
-  draw() {
-    const queue = [...this.ahead];
-    const end = Math.ceil((this.wins + 1) / 10) * 10;
-    for (let fight = this.wins + 1 + queue.length; fight <= end; fight++) queue.push(this.make(fight));
-    this.current = queue.shift(); this.ahead = queue;
+  tier(fight=this.wins+1){return Math.floor((fight-1)/10);}
+  get level(){return Math.min(SURVIVAL_LEVELS.length-1,this.tier());}
+  draw(){
+    const queue=[...this.ahead],end=Math.ceil((this.wins+1)/10)*10;
+    for(let fight=this.wins+1+queue.length;fight<=end;fight++)queue.push(this.make(fight));
+    this.current=queue.shift();this.ahead=queue;
   }
-  // fight number `fight` (1-based): every 10th is Eyedol or Gargos; the CPU's level climbs one every 5 wins (to Extreme)
-  make(fight) {
-    const me = this.player.char, boss = fight % 10 === 0;
-    const pool = boss ? Object.values(BOSSES).map(byId) : TIERS.flat().filter((k) => k !== this.lastKey).flatMap(versions);
-    const ch = pool[Math.floor(this.rng() * pool.length)];
-    let c = (globalThis.KIPreferredColors?.color(ch) ?? (ch.defaultColor || 0)), skin = null; if (ch.id === me.id && c === this.player.color) c = (c + 1) % 6;
-    let recolor = null; const look = boss && rivalLook(ch.id); if (look) { ({ skin, recolor } = look); c = look.color; }   // shadow lords, as on the ladder
-    this.lastKey = ch.boss ? null : identity(ch.id);
-    return Object.freeze({ rung: fight - 1, kind: boss ? 'boss' : 'regular', id: ch.id, game: ch.game, type: ch.type, name: ch.name,
-      color: c, skin, recolor, stageId: homeStage(ch), difficulty: Math.min(5, this.difficulty + Math.floor((fight - 1) / 5)) });
+  make(fight){
+    const me=this.player.char,tier=this.tier(fight),boss=fight%10===0,slot=tier%7;
+    const rival=versions(identity(me.id)).find(c=>c.game!==me.game)||versions(RIVALS[identity(me.id)])[0]||byId(CUSTOM_RIVAL);
+    const ids=['ki1_spinal','ki2_fulgore',rival.id,'ki2_gargos','ki1_eyedol','ki2_gargos','ki1_eyedol'];
+    const pool=TIERS.flat().filter(k=>k!==this.lastKey).flatMap(versions);
+    const ch=boss?byId(ids[slot]):pool[Math.floor(this.rng()*pool.length)];
+    const empowered=boss&&(slot===2||slot===5||slot===6),look=empowered?rivalLook(ch.id):null;
+    let color=look?.color??globalThis.KIPreferredColors?.color(ch)??ch.defaultColor??0;
+    if(ch.id===me.id&&color===this.player.color)color=(color+1)%6;
+    this.lastKey=identity(ch.id);
+    return Object.freeze({rung:fight-1,kind:boss?'boss':'regular',id:ch.id,game:ch.game,type:ch.type,name:ch.name,
+      color,skin:look?.skin||null,recolor:look?.recolor||null,astral:empowered&&slot>=5,stageId:homeStage(ch),
+      difficulty:Math.min(EXTREME,tier)});
   }
-  pick() {
-    const r = this.current; if (this.over) throw new Error('Survival is over');
-    const p = [{ ...this.player, cpu: false }, { char: byId(r.id), color: r.color, cpu: true, difficulty: r.difficulty, finish: null, skin: r.skin, recolor: r.recolor || null, rival: !!r.skin }];
-    p.nativeStage = r.stageId; if (r.kind === 'boss') p.weather = riftWeather(3); p.toneStage = r.kind === 'boss'; return p;
+  pick(){
+    const r=this.current;if(this.over)throw Error('Survival is over');
+    const p=[{...this.player,cpu:false},{char:byId(r.id),color:r.color,cpu:true,difficulty:r.difficulty,finish:null,
+      skin:r.skin,recolor:r.recolor,rival:!!r.skin,siphon:!!r.skin,overpowered:r.astral,normalBoss:r.kind==='boss'&&!r.astral&&byId(r.id).boss}];
+    p.nativeStage=r.stageId;if(r.astral)p.weather=riftWeather(3);p.toneStage=r.astral;
+    if(this.level===7)handicap(p,edge(7,r.rung%10,r.kind));
+    return p;
+  }
+  beginFight(health){
+    if(!this.attempts.has(this.wins))this.attempts.set(this.wins,{opponent:this.current,health:{...health}});
+  }
+  heal(amount){
+    const {bar,hp}=this.health||{bar:0,hp:this.full};
+    if(bar&&this.level===7){this.health={bar,hp:Math.min(this.full,hp+amount)};return;}
+    const total=Math.min(this.full*2,hp+(bar?0:this.full)+amount);
+    this.health=total>this.full?{bar:0,hp:total-this.full}:{bar:1,hp:total};
+  }
+  useCrystal(){
+    if(!this.crystals||this.healthFull)return false;
+    this.crystals--;this.heal(this.full);this.revive();return true;
+  }
+  get fragments(){return this.pieces.length;}
+  get healthFull(){return !this.health||(!this.health.bar&&this.health.hp>=this.full);}
+  // both bars, 0..1
+  get healthLeft(){return this.health?(this.health.hp+(this.health.bar?0:this.full))/(this.full*2):1;}
+  // after a loss, healing or going back carries the run on
+  revive(){this.over=false;this.finishedAt=null;}
+  get canRewind(){return this.wins>this.startWins&&this.attempts.has(this.wins-1);}
+  rewind(){
+    const previous=this.attempts.get(this.wins-1);
+    this.ahead.unshift(this.current);this.current=previous.opponent;this.wins--;this.beaten.pop();
+    this.health={...previous.health};this.revive();return 'rewound';
+  }
+  // what spending these fragments (FRAGMENTS indexes) can do: chances that add up to 1, and the usual heal in bars
+  fragmentOdds(pieces){
+    const n=pieces.length;if(!n)return {rewind:0,full:0,heal:0,amount:0};
+    const rewind=this.canRewind?pieces.reduce((chance,i)=>chance*FRAGMENTS[i].rewind,1):0,full=(1-rewind)*(.1+n*.1);
+    return {rewind,full,heal:1-rewind-full,amount:.15+.15*n};
+  }
+  // before a match, after a win or after a loss. Returns 'rewound', 'restored' (both bars), 'healed', or null if not held
+  useFragments(pieces){
+    if(!pieces.length||new Set(pieces).size!==pieces.length||!pieces.every(i=>this.pieces.includes(i)))return null;
+    const odds=this.fragmentOdds(pieces),value=this.rng();
+    this.pieces=this.pieces.filter(i=>!pieces.includes(i));
+    if(value>=1-odds.rewind)return this.rewind();
+    const restored=value<odds.full;
+    this.heal(restored?this.full*2:Math.round(this.full*odds.amount));this.revive();
+    return restored?'restored':'healed';
+  }
+  // the free roll: once per difficulty tier, only after a loss
+  canRoll(){
+    return this.over&&!this.freeRolls.has(this.tier());
+  }
+  roll(){
+    if(!this.canRoll())return null;
+    this.freeRolls.add(this.tier());
+    if(this.rng()>=.8&&this.canRewind)return this.rewind();
+    this.heal(Math.round(this.full*.15));this.revive();return 'healed';
   }
   // a CPU rift invader at Survival's VS screen (js/netplay/rift.js tower): a Shadow-costumed original fighter one level
   // above the next opponent, on the rift's own stage. Health is not carried into it.
@@ -339,10 +401,23 @@ class Survival {
   // a win draws the next opponent; a loss or a draw ends the run
   result(winner, now = Date.now()) {
     if (this.over) throw new Error('Survival is over');
-    if (winner === 0) { this.beaten.push(this.current); this.wins++; this.draw(); return 'won'; }
-    this.losses++; this.over = true; this.finishedAt = now; return 'over';
+    if(winner===0){
+      const boss=this.current.kind==='boss',refill=boss&&this.level<=EXTREME;
+      this.beaten.push(this.current);this.wins++;
+      this.lastNewWin=this.wins>this.highest;this.highest=Math.max(this.highest,this.wins);
+      this.award=null;
+      if(this.lastNewWin){   // a piece you do not hold yet; the fifth completes a crystal
+        const missing=FRAGMENTS.map((_,i)=>i).filter(i=>!this.pieces.includes(i)),piece=missing[Math.floor(this.rng()*missing.length)];
+        this.pieces.push(piece);this.award={piece,crystal:missing.length===1};
+        if(this.award.crystal){this.pieces=[];this.crystals++;}
+      }
+      if(refill)this.health={bar:0,hp:this.full};
+      else if(this.health)this.health={bar:this.health.bar,hp:Math.min(this.full,this.health.hp+Math.round(this.full*.15))};
+      this.draw();return 'won';
+    }
+    this.losses++;this.over=true;this.finishedAt=now;return 'over';
   }
   get seconds() { return Math.round(((this.finishedAt ?? Date.now()) - this.startedAt) / 1000); }
 }
-globalThis.KIUltimateLadder = Object.freeze({ GAUGE, Collapse, RUNGS, REGULAR, TIERS, RIVALS, SANTA_RIVALS, WORKSHOP, LEVELS, EXTREME, TOP, CPU_DAMAGE, PLAYER_DAMAGE, edge, handicap, RIVAL_LOOKS, RIFT, SKULL_ROOM, SKULL_CHANCE, identity, homeStage, stageVariants, difficulty, plan, rewards, finishedOff, endingSlot, Run, Survival });
+globalThis.KIUltimateLadder = Object.freeze({ GAUGE, Collapse, RUNGS, REGULAR, TIERS, RIVALS, SANTA_RIVALS, WORKSHOP, LEVELS, EXTREME, TOP, CPU_DAMAGE, PLAYER_DAMAGE, edge, handicap, SURVIVAL_LEVELS, FRAGMENTS, RIVAL_LOOKS, RIFT, SKULL_ROOM, SKULL_CHANCE, identity, homeStage, stageVariants, difficulty, plan, rewards, finishedOff, endingSlot, Run, Survival });
 })();

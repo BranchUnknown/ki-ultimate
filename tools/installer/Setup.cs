@@ -40,6 +40,7 @@ namespace KIUltimateSetup
         public string Dir, KinstZip, Kinst2Zip, KinstChd, Kinst2Chd, Chdman;
         public bool PrivateRuntime;
         public string GameDir { get { return Path.Combine(Dir, "ki-ultimate"); } }
+        public string ClassicSetupMarker { get { return Path.Combine(GameDir, "classic-setup.pending"); } }
         public string DataDir { get { return Path.Combine(Dir, "ki-arcade"); } }
         public string RuntimeDir { get { return Path.Combine(Dir, "runtime"); } }
     }
@@ -76,9 +77,22 @@ namespace KIUltimateSetup
                 Progress(0.08);
                 if (GameFiles.Bundled) { Status("Unpacking the bundled arcade files"); GameFiles.ExtractBundled(inp, Log); }
                 if (cancelled) return Fail("Cancelled.");
-                if (!Build(inp)) return false;
+                // The Classic boards read their own arcade art and audio, so they can run while Ultimate assets build.
+                if (!File.Exists(inp.ClassicSetupMarker) && !File.Exists(Path.Combine(inp.GameDir, "classic-setup.complete")))
+                {
+                    Status("Preparing KI1 and KI2 Arcade");
+                    if (!Build(inp, true)) return false;
+                    File.WriteAllText(inp.ClassicSetupMarker, "");
+                }
+                if (!Build(inp, false)) return false;
                 Status("Checking the result"); Progress(0.96);
                 if (!Verify(inp)) return false;
+                string complete = Path.Combine(inp.GameDir, "classic-setup.complete");
+                if (File.Exists(inp.ClassicSetupMarker))
+                {
+                    if (File.Exists(complete)) File.Delete(complete);
+                    File.Move(inp.ClassicSetupMarker, complete);
+                }
                 if (GameFiles.Bundled) { try { Directory.Delete(Path.Combine(inp.Dir, "bundled-mame"), true); } catch { } }
                 Progress(1.0); Status("Done");
                 return true;
@@ -290,7 +304,7 @@ namespace KIUltimateSetup
             b.Append('\\', slashes * 2); b.Append('"'); return b.ToString();
         }
 
-        bool Build(Inputs inp)
+        bool Build(Inputs inp, bool classicOnly)
         {
             string script = Path.Combine(inp.GameDir, "tools", "release", "build-data.js");
             string list = Capture(NodeExe, Q(script) + " --list", 120000) ?? "";
@@ -310,6 +324,7 @@ namespace KIUltimateSetup
             if (inp.KinstChd != null) args += " --kinst-chd " + Q(inp.KinstChd);
             if (inp.Kinst2Chd != null) args += " --kinst2-chd " + Q(inp.Kinst2Chd);
             if (inp.Chdman != null) args += " --chdman " + Q(inp.Chdman);
+            if (classicOnly) args += " --only tools,roms,disk,unpack,attract,recomp,dcs";
             Log("Building the game data (" + total + " steps; " + done.Count + " already done). The first install takes 30 to 90 minutes.");
             string failure = null;
             Action<string> onLine = line =>
@@ -319,9 +334,10 @@ namespace KIUltimateSetup
                 if (m.Success)
                 {
                     int n = int.Parse(m.Groups[1].Value), of = Math.Max(1, int.Parse(m.Groups[2].Value));
-                    Progress(0.08 + 0.88 * n / of);
+                    Progress(classicOnly ? 0.08 : 0.08 + 0.88 * n / of);
                     string[] now = m.Groups[3].Success ? m.Groups[3].Value.Split(new[] { ", " }, StringSplitOptions.RemoveEmptyEntries) : new string[0];
                     string first = now.Length == 0 ? null : (titles.ContainsKey(now[0]) ? titles[now[0]] : now[0]);
+                    if (classicOnly) { Status("Preparing KI1 and KI2 Arcade" + (first == null ? "" : ": " + first)); return; }
                     Status(n + " of " + of + " steps done" + (first == null ? "" : ": " + first + (now.Length > 1 ? " and " + (now.Length - 1) + " more" : "")));
                 }
                 if (line.StartsWith("!! ") && failure == null) failure = line.Substring(3);
@@ -605,7 +621,8 @@ namespace KIUltimateSetup
         readonly string[] fileErrors = new string[5];
         ProgressBar bar; Label stepLabel, timeLabel; TextBox logBox;
         CheckBox desktopBox, startBox, launchBox, dadBox;
-        Button dadButton, installErrorButton;
+        Button dadButton, classicButton, installErrorButton;
+        Process classicPlayer;
         readonly ConcurrentQueue<string> lines = new ConcurrentQueue<string>();
         string status = ""; double progress; DateTime started;
         System.Windows.Forms.Timer timer;
@@ -834,7 +851,18 @@ namespace KIUltimateSetup
             // the game files are copied first: Dad Fighter needs none of the data still being built
             dadButton = new Button { Text = "Play Dad Fighter while you wait", Enabled = false }; dadButton.SetBounds(24, 362, 260, 30); body.Controls.Add(dadButton);
             dadButton.Click += (s, e) => { try { System2.PlayDadFighter(inp); } catch (Exception x) { ShowError("Dad Fighter could not start", x.Message); } };
-            Label dadNote = Text1("Opens in your browser; the install keeps going.", 367, 34); dadNote.Left = 296; dadNote.Width = 290; dadNote.ForeColor = Color.DimGray;
+            classicButton = new Button { Text = "Play KI1 or KI2 Arcade", Enabled = false };
+            classicButton.SetBounds(296, 362, 270, 30); body.Controls.Add(classicButton);
+            classicButton.Click += (s, e) =>
+            {
+                try
+                {
+                    string exe = System2.Player(inp);
+                    classicPlayer = Process.Start(new ProcessStartInfo(exe) { WorkingDirectory = inp.GameDir, UseShellExecute = true });
+                    classicButton.Enabled = false;
+                }
+                catch (Exception x) { ShowError("KI Ultimate could not start", x.Message); }
+            };
             installErrorButton = new Button { Text = "View setup error", Visible = false };
             installErrorButton.SetBounds(598, 362, 130, 30);
             installErrorButton.Click += (s, e) => ShowInstallError();
@@ -876,6 +904,8 @@ namespace KIUltimateSetup
             if (bar != null && !bar.IsDisposed) bar.Value = Math.Max(0, Math.Min(1000, (int)(progress * 1000)));
             if (stepLabel != null && !stepLabel.IsDisposed) stepLabel.Text = status;
             if (dadButton != null && !dadButton.IsDisposed && !dadButton.Enabled && File.Exists(System2.DadLauncher(inp)) && (File.Exists(Path.Combine(inp.GameDir, "index.html")) || File.Exists(Path.Combine(inp.GameDir, "packages", "packages.json")))) dadButton.Enabled = true;
+            if (classicButton != null && !classicButton.IsDisposed)
+                classicButton.Enabled = File.Exists(inp.ClassicSetupMarker) && File.Exists(Path.Combine(inp.GameDir, "KI Ultimate.exe")) && (classicPlayer == null || classicPlayer.HasExited);
             if (timeLabel != null && !timeLabel.IsDisposed && installing) timeLabel.Text = "Elapsed " + (DateTime.Now - started).ToString(@"h\:mm\:ss") + "   ·   you can leave this running; closing it pauses the install";
         }
 
@@ -884,7 +914,7 @@ namespace KIUltimateSetup
             installing = false; Pump(); timer.Stop();
             if (ok)
             {
-                installed = true; stepLabel.Text = "Installation complete."; stepLabel.ForeColor = Color.ForestGreen; bar.Value = 1000;
+                installed = true; stepLabel.Text = "Setup complete. Relaunch KI Ultimate to apply." ; stepLabel.ForeColor = Color.ForestGreen; bar.Value = 1000;
                 timeLabel.Text = "Finished in " + (DateTime.Now - started).ToString(@"h\:mm\:ss") + ".";
                 next.Enabled = true; next.Text = "Next >";
             }
@@ -912,7 +942,7 @@ namespace KIUltimateSetup
             desktopBox = new CheckBox { Text = "Create a desktop shortcut", Checked = true }; desktopBox.SetBounds(24, 70, 400, 26); body.Controls.Add(desktopBox);
             startBox = new CheckBox { Text = "Create a Start menu shortcut", Checked = true }; startBox.SetBounds(24, 98, 400, 26); body.Controls.Add(startBox);
             dadBox = new CheckBox { Text = "Also add Dad Fighter shortcuts (its own launcher)", Checked = true }; dadBox.SetBounds(24, 154, 500, 26); body.Controls.Add(dadBox);
-            launchBox = new CheckBox { Text = "Play KI Ultimate now", Checked = true }; launchBox.SetBounds(24, 126, 400, 26); body.Controls.Add(launchBox);
+            launchBox = new CheckBox { Text = "Play KI Ultimate now", Checked = classicPlayer == null || classicPlayer.HasExited }; launchBox.SetBounds(24, 126, 400, 26); body.Controls.Add(launchBox);
             Text1("Installed to", 190, 22).ForeColor = Color.DimGray;
             var installedPath = new TextBox { Text = inp.Dir, ReadOnly = true, Multiline = true, WordWrap = true, ScrollBars = ScrollBars.Vertical };
             installedPath.SetBounds(24, 215, 704, 65);

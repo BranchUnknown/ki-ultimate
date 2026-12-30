@@ -23,7 +23,10 @@
    for(let i=0;i<n;i++)pads.push(bits(step.op));
   }
   if(!pads.length)pads.push(0);
-  if(motion.steps.at(-1)?.op>=0xE0)pads.push((pads[pads.length-1]&0x300)|entry.mask);
+  if(motion.steps.at(-1)?.op>=0xE0){
+   const bossDown=definition.type===11&&motion.move===(definition.game===1?42:130)&&motion.steps.at(-1)?.max===5;
+   pads.push((pads[pads.length-1]&(bossDown?0x3C0:0x300))|entry.mask);
+  }
   else pads[pads.length-1]|=entry.mask;
   pads.push(0);return pads;
  }

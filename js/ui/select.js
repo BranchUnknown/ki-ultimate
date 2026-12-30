@@ -25,6 +25,7 @@
     2: { 1: 0x14F4, 2: 0x14F6, 3: 0x14FA, 4: 0x1502, 5: 0x14FC, 6: 0x1504, 7: 0x14FF, 8: 0x1501, 9: 0x1503, 10: 0x1500, 11: 0x1505 },
   };
   const HEX_DX = 118, ROW_DY = 96, GRID_TOP = 0;
+  const ROW_FITS = 15, ROW_SHOWS = 13;                  // custom fighters side by side on the screen; at a time in a longer row
   const SCALE = 4.5;                                    // arcade pixel -> screen pixel for the big renders
   const FEET = [[500, 700], [1420, 700]];
   const THEME = {
@@ -63,11 +64,16 @@
       if(app.keepP2Joined&&!this.solo)this.side[1].active=true;app.keepP2Joined=false;
       // Online room (js/netplay/versus.js): this PC steers its own side (host P1, guest P2) with player 1's controls; the
       // other side follows the opponent's messages. Custom fighters stay offline (the other PC may not have them).
-      this.net=app.netplay||null;
+      this.net=app.netplay||null;this.team=this.net?.team||app.teamElimination||null;
       if(this.net){this.local=this.net.side;this.side[this.local].active=true;this.side[this.local^1].active=!!this.net.peer;this.rows[2]=[];}
       if(app.riftInvade)this.rows[2]=[];   // Rift Invasion: the original KI1 and KI2 fighters only (custom fighters would break the other PC's match)
       this.fx = { glow: this.gl.texture(KIFx.glow(512)), hexes: this.gl.texture(KIFx.hexes(960, 540, 46)), beams: this.gl.texture(KIFx.beams(1024, 512)), fog: this.gl.texture(KIFx.fog(768, 256)) };
       this.build();
+      if(this.team){
+        this.teamStatus=el('div','team-draft-status',this.root);
+        this.teamStatus.setAttribute('aria-live','polite');
+        this.refreshTeamDraft();
+      }
       if(this.net){const remote=this.net.remoteSel;if(remote)this.netRemote(remote);this.netSend();}
       KIRoster.ready?.then(() => {
         if (this.net || this.app.riftInvade || !this.root.isConnected || this.rows[2].length === this.bottomRow().length) return;
@@ -90,6 +96,7 @@
     // games' select themes. Falls back to a random original theme when MX_Select.ogg is missing.
     music() {
       if (this.musicGame) return;
+      if (!this.classicGame) this.app.preloadCustom?.('SelectEnd');   // the sting for when this music ends (main.js selectMusicEnd)
       if (this.app.menuMusic) { this.musicGame = this.app.menuMusic; this.updateMusicHint(); return; }      // already playing (back from the stage select)
       // Versus Mode: Classic opens on that game's own select theme; the Character Select Theme option (custom by
       // default) is Ultimate's
@@ -128,7 +135,19 @@
       this.welcome = null; w.el.remove(); this.rebuildBottomRow(); this.announcerCall();
     }
     rebuildBottomRow() { this.rows[2] = this.bottomRow(); this.grid.replaceChildren(); this.buildGrid(); this.refresh(); }
-    nameCall(ch) { if(ch.standalone||ch.announcer)return;const n = NAMECALL[ch.game][ch.type], p = n && this.dcs(ch.game); if (p) p.command(n, 'announcer'); }
+    nameCall(ch) { if(ch.nameCall)return this.packCall(ch.nameCall);if(ch.standalone||ch.announcer)return;const n = NAMECALL[ch.game][ch.type], p = n && this.dcs(ch.game); if (p) p.command(n, 'announcer'); }
+    // An imported fighter's own call, a sound file in its pack, through the announcer's volume.
+    async packCall(url) {
+      const player = this.dcs(2) || await this.app.sfxReady?.(2), ctx = player?.ctx;
+      if (!ctx) return;
+      try {
+        const calls = this.packCalls ||= new Map();
+        if (!calls.has(url)) calls.set(url, fetch(encodeURI(url)).then(r => { if (!r.ok) throw Error('HTTP ' + r.status); return r.arrayBuffer(); }).then(data => ctx.decodeAudioData(data)));
+        const buffer = await calls.get(url);
+        if (!this.root?.isConnected) return;
+        const source = ctx.createBufferSource(); source.buffer = buffer; source.connect(player.bus.announcer); source.onended = () => source.disconnect(); source.start();
+      } catch (error) { this.packCalls.delete(url); console.warn('Announcer call unavailable:', url, error); }
+    }
 
 
     // ---- DOM ----
@@ -142,7 +161,7 @@
         const tr = text => globalThis.KILang?.t ? KILang.t(text) : text, b = el('div', 'sel-rift', this.root);
         el('div', 'tag', b).textContent = tr('Rift Invasion');
         el('div', 'who', b).textContent = [rift.name || tr('A player'), rift.shard ? tr('Rift Shard') + ' ' + rift.shard : '', globalThis.KIUltimateLadder?.LEVELS?.[rift.level] || '', rift.rung ? tr('Fight') + ' ' + rift.rung : ''].filter(Boolean).join(' · ');
-        el('div', 'how', b).textContent = tr(rift.shard ? 'Choose your fighter. Beat them to take their Rift Shard. You step through at their next VS screen.' : 'Choose your fighter. You step through at their next VS screen.');
+        el('div', 'how', b).textContent = tr(rift.open === false ? 'Choose your fighter to queue. You step through as soon as their rift opens.' : rift.shard ? 'Choose your fighter. Beat them to take their Rift Shard. You step through at their next VS screen.' : 'Choose your fighter. You step through at their next VS screen.');
       }
       this.name = [el('div', 'sel-name p1', this.root), el('div', 'sel-name p2', this.root)];
       this.sub = [el('div', 'sel-sub p1', this.root), el('div', 'sel-sub p2', this.root)];
@@ -197,11 +216,30 @@
           this.hexEl[r].push(h);
         }
       });
+      if (this.hexEl[2].length <= ROW_FITS) return;
+      this.rowFirst ??= Math.floor((this.hexEl[2].length - ROW_SHOWS) / 2);
+      this.rowArrows = [-1, 1].map(way => {
+        const b = el('button', 'row-turn', grid, way < 0 ? '\u2039' : '\u203A'); b.type = 'button'; b.setAttribute('aria-label', way < 0 ? 'Previous' : 'Next');
+        Object.assign(b.style, { position: 'absolute', left: (way < 0 ? 112 : 1748) + 'px', top: GRID_TOP + 2 * ROW_DY + 'px', width: '60px', height: '102px', padding: '0', border: '0',
+          background: 'none', color: '#cfc4dd', font: '900 84px/84px "Segoe UI", sans-serif', pointerEvents: 'auto', cursor: 'pointer' });
+        b.onclick = () => { this.rowTurned = true; this.rowFirst += way * (ROW_SHOWS - 1); this.slideBottomRow(); };
+        return b;
+      });
+    }
+    // More custom fighters than the screen is wide: the row shows some of them and slides along with the cursor that moved
+    // last. Its arrows turn it for the mouse, until a cursor moves again.
+    slideBottomRow() {
+      const row = this.hexEl[2]; if (row.length <= ROW_FITS) return;
+      if (!this.rowTurned) for (const s of [...this.side].sort((a, b) => (a === this.rowMover) - (b === this.rowMover)))
+        if (s.cur.r === 2) this.rowFirst = Math.max(s.cur.c - ROW_SHOWS + 1, Math.min(s.cur.c, this.rowFirst));
+      const last = row.length - ROW_SHOWS, first = this.rowFirst = Math.max(0, Math.min(last, this.rowFirst));
+      row.forEach((h, c) => { h.style.left = 894 + (c - first - (ROW_SHOWS - 1) / 2) * HEX_DX + 'px'; h.hidden = c < first || c >= first + ROW_SHOWS; });
+      this.rowArrows.forEach((b, i) => { b.disabled = first === (i ? last : 0); b.style.opacity = b.disabled ? '.2' : '1'; });
     }
     musicLabel() { const m = this.musicGame || this.themeGame; return m === 'custom' ? 'Custom · MX_Select.ogg' : m==='2013'?'KI 2013 character select': m ? 'KI' + m + ' select theme' : '…'; }
     updateOptionsHint() {
       if (!this.optionsHint) return;
-      this.optionsHint.innerHTML = 'Press ' + badge('Y') + ' for options. <small>' + (this.app.riftInvade ? '' : (this.solo ? KIUltimateLadder.LEVELS[(u => u.survival ? Math.min(KIUltimateLadder.EXTREME, u.difficulty) : u.difficulty)(this.app.arcadeProfile.ultimate())] : this.levels[this.cpuDifficulty]) + ' · ') + KIArtSources.label[this.app.artSource()] + ' · ' + this.musicLabel() + (this.watchable() && this.app.cpuVsCpu ? ' · CPU vs CPU' : '') + '</small>';
+      this.optionsHint.innerHTML = 'Press ' + badge('Y') + ' for options. <small>' + (this.app.riftInvade ? '' : (this.solo ? (this.app.ultimateLadderMode==='survival'?KIUltimateLadder.SURVIVAL_LEVELS[this.app.arcadeProfile.ultimate().survivalStart]:KIUltimateLadder.LEVELS[this.app.arcadeProfile.ultimate().difficulty]) : this.levels[this.cpuDifficulty]) + ' · ') + KIArtSources.label[this.app.artSource()] + ' · ' + this.musicLabel() + (this.watchable() && this.app.cpuVsCpu ? ' · CPU vs CPU' : '') + '</small>';
     }
     updateCostumesHint() {
       if (!this.costumesHint) return;
@@ -272,14 +310,46 @@
       this.difficultyMenu.i = this.cpuDifficulty; this.difficultyMenu.paint();
       el('p', 'difficulty-controls', this.difficultyMenu.el.querySelector('.mbox'), '↑ / ↓ select &nbsp; ' + badge('A') + ' confirm &nbsp; ' + badge('B') + ' cancel');
     }
+    // Confirming a KI (2013) fighter with a controller: their fights use that game's layout (ui/input.js PAD_2013), which
+    // the player is told here and can turn down. Arcade sticks keep their own buttons and a keyboard has no pad: not asked.
+    askLayout(i, controller, confirm) {
+      const s = this.side[i], ch = this.charAt(s.cur), input = this.app.input, pad = input.players?.()[controller];
+      s.pad2013 = undefined;
+      if (this.layoutMenu || KIRoster.gameTag(ch) !== 'KI3' || !pad || KIInput.fightStick(pad.id) || (i === 1 && !this.net && !s.active) || (i === 0 && this.watchable() && this.app.cpuVsCpu)) return false;
+      const close = () => { this.layoutMenu.close(); this.layoutMenu = null; this.layoutPad = undefined; };
+      const choose = own => () => { close(); s.pad2013 = !own; confirm(); this.refresh(); };
+      const name = button => KIInput.promptLabel(button, i);
+      this.layoutPad = controller;
+      this.layoutMenu = new KIMenu(this.root, 'KI (2013) Controls', [
+        {label: 'Use the modern controls', act: choose(false)},
+        {label: 'Keep my own buttons', act: choose(true)},
+      ], {onCancel: close, cls: 'sel-layout-menu', subtitle: 'KI (2013) fighters need the modern control scheme. It only lasts while you play as one of them.'});
+      const list = el('dl', 'layout-2013', null);
+      for (const [buttons, action] of [
+        [name('x') + ' / ' + name('y') + ' / ' + name('rb'), 'Punches: quick, medium, fierce'],
+        [name('a') + ' / ' + name('b') + ' / ' + name('rt'), 'Kicks: quick, medium, fierce'],
+        [name('lb'), 'All three punches: shadow moves and Ultras'],
+        [name('lt'), 'All three kicks: shadow moves and Ultras'],
+        [name('x') + ' + ' + name('a'), 'Throw (also escapes a throw)'],
+        [name('y') + ' + ' + name('b'), 'Counter breaker, or shadow counter while blocking'],
+        [name('rb') + ' + ' + name('rt'), 'Instinct mode'],
+        ['Right Stick', 'Combo breakers: down quick, sideways medium, up fierce'],
+      ]) { const key = el('dt', '', list, buttons); if (buttons !== 'Right Stick') key.dataset.noI18n = ''; el('dd', '', list, action); }
+      this.layoutMenu.el.querySelector('.mbox').insertBefore(list, this.layoutMenu.el.querySelector('.mi'));
+      return true;
+    }
     charAt(cur) { return cur.r === -1 ? null : (this.rows[cur.r] || [])[cur.c] || null; }
     // Eyedol / Gargos join Versus and Training once unlocked (workbook: Hard / Extra Hard ladder clear as the boss, or the cheat)
     bossLocked(ch) { if(this.classicGame&&ch&&(ch.game!==this.classicGame||ch.ultimateOnly))return true;return !!ch?.boss && !this.app.metaProfile?.has('boss:' + ch.game); }
+    sideShowing(i) {
+      return this.side[i].active || (i===1&&!this.solo&&!this.net&&(this.side[0].locked||this.team?.draftSide===1));
+    }
     refresh() {
+      this.slideBottomRow();
       for (const row of this.hexEl) for (const h of row) { h.classList.remove('cur1', 'cur2', 'picked1', 'picked2'); h.querySelectorAll('.tag').forEach(t => t.remove()); }
       this.random.classList.remove('cur1', 'cur2');
       this.side.forEach((s, i) => {
-        const showing = s.active || (i === 1 && this.side[0].locked && !this.solo && !this.net);
+        const showing = this.sideShowing(i);
         if (!showing) { this.name[i].textContent = ''; this.sub[i].textContent = ''; return; }
         if (s.cur.r === -1) this.random.classList.add('cur' + (i + 1));
         else {
@@ -287,13 +357,13 @@
           el('span', 'tag p' + (i + 1), h, i === 1 && !s.active ? 'CPU' : this.net ? (i === this.local ? 'YOU' : (i + 1) + 'P') : (i + 1) + 'P');
         }
         const ch = this.charAt(s.cur);
-        this.name[i].textContent = ch ? ch.name : 'Random';
+        this.name[i].textContent = ch ? ch.name.toUpperCase() : 'Random';
         if (ch?.announcer) { this.name[i].style.fontSize = '70px'; const face = el('img', 'sel-announcer-face', null); face.src = ch.portraitUrl; face.alt = '';
           Object.assign(face.style, { height: '1.15em', width: '1.15em', objectFit: 'cover', objectPosition: 'center 35%', borderRadius: '50%', verticalAlign: 'middle', marginRight: '.25em', border: '4px solid currentColor' });
           this.name[i].prepend(face); } else this.name[i].style.fontSize = '';
-        this.sub[i].textContent = (this.net?.names[i] ? this.net.names[i] + ' · ' : '') + (this.bossLocked(ch) ? 'Locked' : ch?.announcer ? 'Secret · Killer Instinct announcer' : ch ? (ch.ultimateOnly ? 'Ultimate' : ch.game === 1 ? 'Killer Instinct' : 'Killer Instinct 2') : 'any fighter');
+        this.sub[i].textContent = (this.net?.names[i] ? this.net.names[i] + ' · ' : '') + (this.bossLocked(ch) ? 'Locked' : ch?.announcer ? 'Secret · Killer Instinct announcer' : ch ? (ch.ultimateOnly ? KIRoster.gameTag(ch) : ch.game === 1 ? 'Killer Instinct' : 'Killer Instinct 2') : 'any fighter');
         if(ch?.boss&&!this.classicGame&&this.bossLocked(ch))el('span','boss-hint',this.sub[i]).textContent=' · '+KIMetaProfile.bossHint(ch.game);
-        if(ch&&s.stage&&colorCount(ch)>1&&!this.bossLocked(ch)){const b=el('b',this.empowered(i)?'empowered':'',this.sub[i]);b.textContent=' · '+(s.label||KIRoster.colorName(ch,s.color));}
+        if(ch&&s.stage&&colorCount(ch)>1&&!this.bossLocked(ch)){const b=el('b',this.empowered(i)?'empowered':'',this.sub[i]);b.textContent=' · '+(s.label||KIRoster.colorName(ch,ch.model?.paletteNames?this.modelColor(i):s.color));}
       });
       this.side.forEach((s, i) => {
         const d = this.colEl[i], ch=this.charAt(s.cur), banks=ch?this.banks(i):[], bank=banks[s.bank||0];
@@ -370,7 +440,11 @@
     // while his sprite costume (shownColor, the art's fighters_c1..c6 folders and palettes) stays Color 1.
     modelColor(i) {
       const s = this.side[i], ch = this.charAt(s.cur), c = this.shownColor(i);
-      if(ch?.model?.paletteNames)return s.stage?s.color:0;
+      if(ch?.model?.paletteNames){
+        const c=s.stage?s.color:0,o=this.side[0],count=ch.model.colors?.length||1;
+        // the same fighter in the same color on both sides: P2 gets the next one
+        return i===1&&count>1&&this.charAt(o.cur)?.id===ch.id&&c===this.modelColor(0)?(c+1)%count:c;
+      }
       if (!ownColors(ch) || !s.stage || (s.color !== 6 && s.color !== 7)) return c;
       if (i === 1) { const o = this.side[0]; if (this.charAt(o.cur)?.id === ch.id && this.modelColor(0) === s.color) return c; }   // same fighter and colour: P2's next colour
       return s.color;
@@ -380,8 +454,8 @@
     step(pads) {
       if (this.welcome) { this.t++; this.welcomeStep(); this.side[0].prev = pads[0]; this.side[1].prev = pads[1]; return; }   // the WELCOME screen takes no input
       // Consume modal input before fighter selection and P2 joining.
-      if (this.difficultyMenu || this.textureMenu || this.optionsMenu) {
-        (this.difficultyMenu || this.textureMenu || this.optionsMenu).step(pads);
+      if (this.difficultyMenu || this.textureMenu || this.optionsMenu || this.layoutMenu) {
+        (this.difficultyMenu || this.textureMenu || this.optionsMenu || this.layoutMenu).step(this.layoutMenu ? pads.map((pad, i) => i === this.layoutPad ? pad : 0) : pads);
         this.side[0].prev = pads[0]; this.side[1].prev = pads[1];
         return;
       }
@@ -392,11 +466,12 @@
       if ((pads[0] & ~this.side[0].prev & COSTUMES) || (pads[1] & ~this.side[1].prev & COSTUMES)) this.toggleCostumes();
       // a mouse action (hex / colour / random / footer button) steers whichever cursor P1 steers and presses for one frame
       if (this.mouse) {
-        const m = this.mouse, s = this.net ? this.side[this.local] : this.side[0].locked && !this.side[1].active ? this.side[1] : this.side[0]; this.mouse = null;
+        const m = this.mouse, s = this.team ? this.side[this.team.draftSide] : this.net ? this.side[this.local] : this.side[0].locked && !this.side[1].active ? this.side[1] : this.side[0]; this.mouse = null;
         let bits = m.bits;
         if (m.cur) { if (s.stage === 0 && !s.locked) { s.cur = { ...m.cur }; this.refresh(); } else bits = 0; }
         if (m.color !== undefined) { const i=this.side.indexOf(s),e=this.banks(i)[s.bank||0]?.entries[m.color]; if (s.stage === 1&&e&&!e.locked) { s.slot = m.color; this.entry(i); this.refresh(); } else bits = 0; }
-        pads = [pads[0] | bits, pads[1]];
+        if(this.team&&!this.net&&this.team.draftSide===1&&this.side[1].active)pads=[pads[0],pads[1]|bits];
+        else pads = [pads[0] | bits, pads[1]];
         if (this.net) pads = [pads[0], pads[1]];
       }
       this.t++;
@@ -406,15 +481,22 @@
       if (sound && sound.load && !this.navSoundWarm) { this.navSoundWarm = true; sound.load('097d'); }
       const p1 = pads[0], p2 = pads[1];
       if(this.net)return this.netStep(p1);
-      if((p1&~this.side[0].prev&BACK)&&!this.side[0].stage){const rift=!!this.app.riftInvade;this.app.toMainMenu();if(rift)globalThis.KIRift?.openInvadeMenu(this.app.screen);return;}   // a rift invader goes back to the list of open rifts
-      if (!this.solo && !this.side[1].active && (p2 & ~this.side[1].prev & B.Start)) {
-        const side=this.side[1];side.active=true;side.prev=p2;side.locked=false;side.stage=0;delete side.cpu;
+      if((p1&~this.side[0].prev&BACK)&&!this.side[0].stage&&(!this.team||this.team.draftSide===0)){const rift=!!this.app.riftInvade;this.app.toMainMenu();if(rift)globalThis.KIRift?.openInvadeMenu(this.app.screen);return;}   // a rift invader goes back to the list of open rifts
+      const p2Press=p2&~this.side[1].prev;
+      const draftJoin=this.team?.draftSide===1&&p2Press&(B.Up|B.Down|B.Left|B.Right|B.B);
+      if (!this.solo && !this.side[1].active && (p2Press&B.Start||draftJoin)) {
+        const side=this.side[1];side.active=true;delete side.cpu;
+        if(this.team){
+          for(const pick of this.team.teams[1])pick.cpu=false;
+          side.prev|=p2&B.Start;
+        }else{side.prev=p2;side.locked=false;side.stage=0;}
         // Joining takes over the CPU cursor, including during its confirmation
         // countdown. Consume Start so the join does not also confirm a fighter.
         this.vsAt=0;this.vsEl?.remove();this.vsEl=null;this.refresh();this.welcomeJoin();
       }
       // who steers which cursor: P1 steers P2's (the CPU) once P1 is locked and P2 never joined
-      const ctl = [p1, this.side[1].active ? p2 : (this.side[0].locked ? p1 : 0)];
+      const ctl = [p1, this.side[1].active ? p2 : (this.side[0].locked||this.team?.draftSide===1 ? p1 : 0)];
+      if(this.team)ctl[this.team.draftSide^1]=0;
       const prevs = [this.side[0].prev, this.side[1].active ? this.side[1].prev : this.side[0].prev];
       if (this.secretHold?.armed) {   // the Announcer secret: Select held on KI1 Spinal (grid cursor), 13 seconds unbroken
         const spinal = globalThis.KIAnnouncerSecret.SPINAL;
@@ -427,7 +509,7 @@
         // P1 locked and steering the CPU's cursor: Back on the CPU's grid returns to P1's colour list
         if (i === 0 && this.side[0].locked && !this.side[1].active) { if ((nw & BACK) && this.side[1].stage === 0) back(s); continue; }
         if (s.locked) { if (nw & BACK) back(s); continue; }
-        if (!(i === 0 || this.side[1].active || this.side[0].locked)) continue;
+        if (!(i === 0 || this.side[1].active || this.side[0].locked || this.team?.draftSide===1)) continue;
         if (s.stage === 1) {                                     // colour list
           let ch = false;
           // up / down: the colour in the bank; left / right: the bank (Classic: the arcade's six colours only, one bank)
@@ -437,6 +519,7 @@
           if (nw & B.Right) ch = this.moveBank(i,1) || ch;
           if ((w & B.R) && (w & B.L) && (nw & (B.R | B.L))) ch = this.saveDefault(i) || ch;   // LB + RB (L1 + R1): pad LB is the R role, RB the L role
           if ((nw & B.Select) && this.empowerable(i)) { s.empowered = !s.empowered; this.empowerSound(s.empowered); ch = true; }
+          if ((nw & OK) && this.askLayout(i, i, () => { s.stage = 2; s.locked = true; })) { this.side[0].prev = p1; this.side[1].prev = p2; return; }
           if (nw & OK) { s.stage = 2; s.locked = true; if (i === 1 && !this.side[1].active) s.cpu = true; ch = true; }
           else if (nw & BACK) { s.stage = 0; s.skin = s.recolor = s.label = null; s.empowered = false; ch = true; }   // the slot belongs to this fighter
           if (ch) this.refresh();
@@ -458,16 +541,21 @@
       }
       this.warmPicks();
       this.side[0].prev = p1; this.side[1].prev = p2;
+      if(this.team){
+        const side=this.team.draftSide;
+        if(this.side[side].locked)this.commitTeamPick(side);
+        return;
+      }
       if (this.solo && this.side[0].locked && this.app.onPicked) {   // the ladder picks its own opponents
         const s = this.side[0];
-        this.app.onPicked([{ char: this.charAt(s.cur), color: this.shownColor(0), modelColor: this.modelColor(0), finish: KIRoster.colorFinish(this.charAt(s.cur),s.color), skin: s.skin || null, recolor: s.recolor || null, empowered: this.empowered(0), cpu: false, difficulty: this.cpuDifficulty }]);
+        this.app.onPicked([{ char: this.charAt(s.cur), color: this.shownColor(0), modelColor: this.modelColor(0), finish: KIRoster.colorFinish(this.charAt(s.cur),s.color), skin: s.skin || null, recolor: s.recolor || null, empowered: this.empowered(0), pad2013: s.pad2013, cpu: false, difficulty: this.cpuDifficulty }]);
         return;
       }
       if (this.side[0].locked && this.side[1].locked && !this.vsAt) this.vsAt = this.t;
       if (this.vsAt && !(this.side[0].locked && this.side[1].locked)) this.vsAt = 0;
       if (this.vsAt) this.showVs();
       if (this.vsAt && this.t - this.vsAt > 150 && this.app.onPicked) {
-        const pick = (i) => ({ char: this.charAt(this.side[i].cur), color: this.shownColor(i),modelColor:this.modelColor(i),finish:this.classicGame?null:KIRoster.colorFinish(this.charAt(this.side[i].cur),this.side[i].color),skin:this.classicGame?null:this.side[i].skin||null,recolor:this.classicGame?null:this.side[i].recolor||null,empowered:this.empowered(i), cpu: (this.watchable() && !!this.app.cpuVsCpu) || (i === 1 && !this.side[1].active), difficulty: this.cpuDifficulty });
+        const pick = (i) => ({ char: this.charAt(this.side[i].cur), color: this.shownColor(i),modelColor:this.modelColor(i),finish:this.classicGame?null:KIRoster.colorFinish(this.charAt(this.side[i].cur),this.side[i].color),skin:this.classicGame?null:this.side[i].skin||null,recolor:this.classicGame?null:this.side[i].recolor||null,empowered:this.empowered(i), pad2013: this.side[i].pad2013, cpu: (this.watchable() && !!this.app.cpuVsCpu) || (i === 1 && !this.side[1].active), difficulty: this.cpuDifficulty });
         const res = [pick(0), pick(1)]; this.vsAt = 0; if (this.vsEl) { this.vsEl.remove(); this.vsEl = null; }
         this.app.onPicked(res);
       }
@@ -489,7 +577,7 @@
     showVs() {
       if (this.vsEl) return;
       const a = this.charAt(this.side[0].cur), b = this.charAt(this.side[1].cur);
-      this.vsEl = el('div', 'vs', this.root, 'VS<small>' + a.name + ' (' + (a.game === 1 ? 'KI' : 'KI2') + ') &mdash; ' + b.name + ' (' + (b.game === 1 ? 'KI' : 'KI2') + ')' + (this.side[1].active ? '' : ' &middot; CPU') + '</small>');
+      this.vsEl = el('div', 'vs', this.root, 'VS<small>' + a.name + ' (' + (a.ultimateOnly ? KIRoster.gameTag(a) : a.game === 1 ? 'KI' : 'KI2') + ') &mdash; ' + b.name + ' (' + (b.ultimateOnly ? KIRoster.gameTag(b) : b.game === 1 ? 'KI' : 'KI2') + ')' + (this.side[1].active ? '' : ' &middot; CPU') + '</small>');
     }
     // ---- online room (js/netplay/versus.js) ----
     // this PC's side only: the grid, the colour list and the lock work as offline; Back never leaves the room (its
@@ -497,7 +585,7 @@
     netStep(p1) {
       const i = this.local, s = this.side[i], nw = p1 & ~s.prev, both = this.side[0].locked && this.side[1].locked;
       s.prev = p1;
-      if (this.net.ended) { this.refresh(); return; }
+      if (this.net.ended || this.team&&(!this.net.peer||this.team.draftSide!==i)) { this.refresh(); return; }
       if (s.locked) { if ((nw & BACK) && !both) { s.stage = 1; s.locked = false; this.refresh(); } }
       else if (s.stage === 1) {
         let ch = false;
@@ -505,6 +593,7 @@
         if (nw & B.Down) ch = this.moveColor(i, 1) || ch;
         if (nw & B.Left) ch = this.moveBank(i, -1) || ch;
         if (nw & B.Right) ch = this.moveBank(i, 1) || ch;
+        if ((nw & OK) && this.askLayout(i, 0, () => { s.stage = 2; s.locked = true; this.netSend(); })) return;
         if (nw & OK) { s.stage = 2; s.locked = true; ch = true; }
         else if (nw & BACK) { s.stage = 0; s.skin = s.recolor = s.label = null; ch = true; }
         if (ch) this.refresh();
@@ -521,20 +610,42 @@
         if (moved) this.refresh();
       }
       this.netSend();
+      if(this.team&&s.locked){this.commitTeamPick(i);return;}
       this.warmPicks();
       const ready = this.side[0].locked && this.side[1].locked && this.side[this.local ^ 1].active;
       if (ready && !this.vsAt) this.vsAt = this.t;
       if (this.vsAt && !ready) { this.vsAt = 0; this.vsEl?.remove(); this.vsEl = null; }
       if (this.vsAt) this.showVs();
       if (this.vsAt && this.t - this.vsAt > 150) {
-        const pick = (k) => ({ char: this.charAt(this.side[k].cur), color: this.shownColor(k), modelColor: this.modelColor(k), finish: KIRoster.colorFinish(this.charAt(this.side[k].cur), this.side[k].color), skin: k === this.local ? this.side[k].skin || null : null, recolor: k === this.local ? this.side[k].recolor || null : null, cpu: false, difficulty: this.cpuDifficulty });
+        const pick = (k) => ({ char: this.charAt(this.side[k].cur), color: this.shownColor(k), modelColor: this.modelColor(k), finish: KIRoster.colorFinish(this.charAt(this.side[k].cur), this.side[k].color), skin: k === this.local ? this.side[k].skin || null : null, recolor: k === this.local ? this.side[k].recolor || null : null, pad2013: this.side[k].pad2013, cpu: false, difficulty: this.cpuDifficulty });
         const res = [pick(0), pick(1)]; this.vsAt = 0; this.vsEl?.remove(); this.vsEl = null;
         this.app.onPicked(res);
       }
     }
+    refreshTeamDraft(){
+      const side=this.team.draftSide,roster=this.team.teams[side];
+      this.teamStatus.textContent='PLAYER '+(side+1)+' · CHOOSE FIGHTER '+(roster.length+1)+' / '+this.team.size+
+        (roster.length?' · '+roster.map(p=>p.char.name).join(' / '):'');
+    }
+    commitTeamPick(i){
+      const s=this.side[i],char=this.charAt(s.cur);
+      if(!char)return;
+      const color=this.net?KIRoster.colorBase(char,s.color):this.shownColor(i);
+      this.team.add(i,{char,color,modelColor:this.net?color:this.modelColor(i),finish:KIRoster.colorFinish(char,s.color),
+        skin:this.net?null:s.skin||null,recolor:this.net?null:s.recolor||null,
+        empowered:!this.net&&this.empowered(i),pad2013:!this.net&&s.pad2013,
+        cpu:!this.net&&i===1&&!s.active,difficulty:this.cpuDifficulty});
+      if(this.team.filled){this.app.onPicked(this.team.pick());return;}
+      Object.assign(s,{stage:0,locked:false,skin:null,recolor:null,label:null,empowered:false,cpu:false});
+      this.refreshTeamDraft();this.refresh();
+    }
     // this side's state to the opponent, when it changed
     netSend() {
       const s = this.side[this.local], ch = this.charAt(s.cur), message = { t: 'sel', id: ch ? ch.id : null, stage: s.stage, color: s.color || 0 };
+      if(this.team){
+        if(this.team.filled||this.team.draftSide!==this.local||!this.net.peer)return;
+        message.draft=this.team.drafted;message.generation=this.net.draftGeneration;
+      }
       const key = JSON.stringify(message); if (key === this.netKey && !this.netResend) return;
       this.netKey = key; this.netResend = false; this.net.lobby(message);
     }
@@ -546,11 +657,13 @@
       if (message.id) for (let r = 0; r < 2; r++) { const c = this.rows[r].findIndex(ch => ch.id === message.id); if (c >= 0) { cur = { r, c }; break; } }
       s.cur = cur; s.stage = Math.max(0, Math.min(2, message.stage | 0)); s.locked = s.stage === 2;
       s.color = message.color | 0; s.skin = s.recolor = s.label = null; s.bank = s.slot = 0;
+      if(this.team&&s.locked){this.commitTeamPick(i);return;}
       if (was === 0 && s.stage >= 1 && this.charAt(cur)) this.nameCall(this.charAt(cur));
       this.refresh();
     }
     netPeerJoined() { this.side[this.local ^ 1].active = !!this.net?.peer; this.netResend = true; if (this.net?.peer) this.welcomeJoin(); this.refresh(); }
     move(s, dx, dy) {
+      this.rowMover = s; this.rowTurned = false;
       const before = s.cur.r + ":" + s.cur.c;
       this.moveCursor(s, dx, dy);
       if (before !== s.cur.r + ":" + s.cur.c) this.navigationSound();
@@ -587,7 +700,7 @@
       return null;
     }
     drawFighter(i) {
-      const s = this.side[i]; if (!(s.active || (i === 1 && this.side[0].locked && !this.net))) return;
+      const s = this.side[i]; if (!this.sideShowing(i)) return;
       const ch = this.charAt(s.cur); if (!ch || ch.announcer) return;
       if(ch.model){
         this.fighterModels ||= [];
@@ -629,7 +742,7 @@
       gl.draw(f.beams, 380, -40, 1160, 560, { tint: [0.55 * pulse, 0.08, 0.6 * pulse, 1] });
       gl.draw(f.glow, 560, 820, 800, 400, { tint: [0.45, 0.05, 0.4, 1] });
       for (let i = 0; i < 2; i++) {
-        const s = this.side[i], ch = (s.active || (i === 1 && this.side[0].locked && !this.net)) ? this.charAt(s.cur) : null;
+        const s = this.side[i], ch = this.sideShowing(i) ? this.charAt(s.cur) : null;
         const c = ch ? THEME[ch.id.slice(4)] || [0.3, 0.8, 0.4] : [0.15, 0.12, 0.2];
         const a = 0.55 + 0.1 * Math.sin(t / 30 + i * 2);
         gl.draw(f.glow, (i ? 1420 : 500) - 620, 60, 1240, 920, { tint: [c[0] * a, c[1] * a, c[2] * a, 1] });

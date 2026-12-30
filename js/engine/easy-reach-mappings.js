@@ -19,8 +19,11 @@
   }catch{}
   return stored;
  }
- const enabled=input=>!!(globalThis.KIAccess?.simpleSpecials&&globalThis.KIAccess.simpleCombat&&
-  input?.pad.SimpleTapCombo?.length&&input.pad.SimplePunchSpecial?.length&&input.pad.SimpleKickSpecial?.length);
+ const enabled=(input,side=0)=>{
+  const pad=input?.padFor?.(side)??input?.pad;
+  return !!(globalThis.KIAccess?.simpleSpecials&&globalThis.KIAccess.simpleCombat&&
+   pad?.SimpleTapCombo?.length&&pad.SimplePunchSpecial?.length&&pad.SimpleKickSpecial?.length);
+ };
  const list=(input,def)=>config()[key(input,def)]||[];
  const sameMove=(a,b)=>a.name===b.name&&a.section===b.section&&JSON.stringify(a.tokens)===JSON.stringify(b.tokens);
  const sameButtons=(a,b)=>a.length===b.length&&a.every(id=>b.includes(id));
@@ -90,8 +93,8 @@
   }
   return null;
  }
- function match(input,def,pad){
-  if(!def||!pad||!enabled(input))return null;
+ function match(input,def,pad,side){
+  if(!def||!pad||!enabled(input,side))return null;
   const pressed=buttons(pad);
   return list(input,def).find(entry=>sameButtons(entry.buttons,pressed))||null;
  }

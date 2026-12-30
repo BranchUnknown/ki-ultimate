@@ -19,7 +19,7 @@ const DIFFICULTIES=['All','Very Easy','Easy','Normal','Hard','Very Hard','Extrem
 const VIEWS=[{id:'current',label:'This Season'},{id:'all',label:'All Time'},{id:'local',label:'This PC'}];
 const VISIBLE=10;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const fighterName=id=>{const c=globalThis.KIRoster?.cast.find(x=>x.id===id);return c?(c.game===1?'KI1 ':c.game===2?'KI2 ':'')+c.name:'';};
+const fighterName=id=>{const c=globalThis.KIRoster?.cast.find(x=>x.id===id);return c?(KIRoster.gameTag?.(c)||'')+' '+c.name.toUpperCase():'';};
 function time(ms){ms=Math.max(0,Math.round(ms/10));const cs=ms%100,s=Math.floor(ms/100)%60,m=Math.floor(ms/6000);return m+':'+String(s).padStart(2,'0')+'.'+String(cs).padStart(2,'0');}
 const value=(board,v)=>board==='ladder-time'?time(v):String(v);
 const day=d=>{if(!d)return '';const t=new Date(typeof d==='number'?d:d+'T12:00:00');return isNaN(t)?'':t.toLocaleDateString(undefined,{month:'short',day:'numeric'});};

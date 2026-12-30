@@ -103,6 +103,15 @@
     code.replace(/^Numpad/, 'Pad ').replace(/^Key|^Digit/g, '');
   const escapePrompt = value => value.replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char]);
 
+  // KI (2013)'s own controller layout, on a side for as long as its fighter comes from that game (KIInput.layout2013, set
+  // by the fight screen). Never saved over the player's mapping. LB / LT press all three punches / kicks at once; RB + RT
+  // is Instinct because they are the two heavy buttons. The right stick is a combo breaker shortcut there, so it has no
+  // finisher shortcuts: up heavy, left / right medium, down light.
+  const PAD_2013 = { R:[2,4], Y:[3,4], X:[5,4], L:[0,6], B:[1,6], A:[7,6] };
+  const STICK_2013 = { Up:['X','A'], Down:['R','L'], Left:['Y','B'], Right:['Y','B'] };
+  // Arcade sticks and hitboxes already have the six buttons where the player wants them: they keep their mapping.
+  const fightStick = id => /arcade|fight(?:ing)?[ _-]?(?:stick|pad|board)|\bstick\b.*(?:hori|qanba|mayflash|razer)|hitbox|hit box|\brap\b|real arcade pro|qanba|panthera|atrox|obsidian|drone|mayflash|victrix pro fs|\bte2?\b|madcatz.*(?:sfiv|tournament)|8bitdo.*arcade|snack ?box|brook/i.test(id || '');
+
   // Saved maps are merged over the defaults one binding at a time; a binding that is not a list of key codes /
   // button indices is dropped (a damaged save used to crash setKey later).
   function load(name, def) {
@@ -140,6 +149,7 @@
       this.promptPlayer = 0;
       this.pad = load('kiu.pad', DEFAULT_PAD);
       try{this.presetName=(localStorage.getItem('kiu.controlPreset')||'SNES').replace(/^"|"$/g,'');}catch{this.presetName='SNES';}
+      if (this.presetName === 'SNES' || this.presetName === 'Modern') { try { localStorage.setItem('kiu.defaultLayout',this.presetName); } catch {} }
       this.fillFinishers();Input.current = this;
       this.sticks = Object.assign({}, DEFAULT_STICKS);
       try { const v = JSON.parse(localStorage.getItem('kiu.sticks')); for (const k in DEFAULT_STICKS) if (STICK_ROLES.includes(v?.[k])) this.sticks[k] = v[k]; } catch {}
@@ -153,6 +163,8 @@
         for(const name of ['NoMercy1','NoMercy2','NoMercy3','Humiliation'])this.pad[name]=[];
         save('kiu.pad',this.pad);
       }
+      this.pad2=load('kiu.pad2',this.pad);
+      save('kiu.pad2',this.pad2);
       this.stickAxes = normalizeStickAxes();
       try { this.stickAxes=normalizeStickAxes(JSON.parse(localStorage.getItem('kiu.stickAxes'))); } catch {}
       this.stickThresholds = stickThresholds();
@@ -190,10 +202,13 @@
     // poll a pending remap capture on gamepads (call every frame while capturing)
     pollCapture() {
       if (!this.capture || !this.capture.pad) return;
-      // previous state per controller (index in pads()), so a second pad doesn't overwrite the first one's
-      if (!Array.isArray(this.capturePrev?.[0])) this.capturePrev = [];
-      this.pads().forEach((gp, n) => {
-        if (!this.capture) return;
+      // Hardware indices stay distinct even when only the second controller is being sampled.
+      if (!Array.isArray(this.capturePrev)) this.capturePrev = [];
+      const side=this.capture.player;
+      const selected=side===undefined?null:this.players()[side];
+      this.pads().forEach(gp => {
+        if (!this.capture||(side!==undefined&&(!selected||gp.index!==selected.index)))return;
+        const n=gp.index;
         const now = gp.buttons.map(b => b.pressed).concat(gp.axes.map(a => Math.abs(a) > (this.capture.axisThreshold??.6))), prev = this.capturePrev[n] || now;
         this.capturePrev[n] = now;
         for (let i = 0; i < gp.buttons.length; i++) {
@@ -212,8 +227,9 @@
       for (const k of FINISHERS) if (reset || !Array.isArray(this.pad[k])) this.pad[k] = fin[k].filter(b => !used.has(b));
     }
     // is a finisher slot held on this controller
-    finisherHeld(gp, name, previousButtons, comboActive) {
+    finisherHeld(gp, name, previousButtons, comboActive, side=0) {
       if (!gp) return false;
+      const pad=this.padFor(side);
       const down = i => !!(gp.buttons[i]?.pressed || gp.buttons[i]?.value > .5);
       const pressed = i => down(i) && !previousButtons?.[i];
       const direction = code => {
@@ -223,7 +239,7 @@
         const threshold=this.stickThresholds?.[stick]??AXIS_ON;
         return (gp.axes[+axis[1]]||0)*(axis[2]==='-'?-1:1)>threshold;
       };
-      return (this.pad[name] || []).some(b => {
+      return (pad[name] || []).some(b => {
         const chord = FINISHER_CHORD.exec(b);
         if (chord) return pressed(+chord[1]) && direction(chord[2]);
         const combo = COMBO_FINISHER.exec(b);
@@ -231,7 +247,7 @@
         if (typeof button === 'number') {
           if ((combo && !comboActive) || !pressed(button)) return false;
           // A direction-specific binding takes priority over the same bare button.
-          return !FINISHERS.some(slot => (this.pad[slot] || []).some(binding => {
+          return !FINISHERS.some(slot => (pad[slot] || []).some(binding => {
             const other = FINISHER_CHORD.exec(binding);
             return other && +other[1] === button && direction(other[2]);
           }));
@@ -269,27 +285,42 @@
       }
       return word;
     }
-    padWord(gp,menu=false,assist=false,menuStick=true) {
+    // which layout this side's controller uses in the fight that is on: true for KI (2013)'s
+    uses2013(side, gp) { return !!gp && !fightStick(gp.id) && !!this.layout2013?.(side); }
+    padWord2013(gp, breaker, side=0) {
+      const held=i=>typeof i==='number'?!!(gp.buttons[i]?.pressed||gp.buttons[i]?.value>.5):axisHeld(gp,i);
+      const bindings=this.padFor(side),pad={...bindings,...PAD_2013};
+      for (const name of ['Up','Down','Left','Right']) pad[name]=DEFAULT_PAD[name];
+      for (const name of ['Start','Select','Taunt']) pad[name]=(bindings[name]||[]).filter(code=>typeof code!=='number'||code>7);
+      if (!pad.Start.length) pad.Start=[9];
+      let w=this.mappedWord(pad,held,false)|stickMovement(gp,'left',this.stickThresholds?.left);
+      if (breaker) {
+        const tilt=stickMovement(gp,'right',.6);
+        for (const name in STICK_2013) if (tilt&BTN[name]) { for (const button of STICK_2013[name]) w|=BTN[button]; break; }
+      }
+      return w;
+    }
+    padWord(gp,menu=false,assist=false,menuStick=true,side=0) {
       if (!gp) return 0;
-      const b = gp.buttons;
+      const b = gp.buttons,pad=this.padFor(side);
       const held=i=>typeof i==='number'?!!(b[i]?.pressed||b[i]?.value>.5):axisHeld(gp,i);
       const locks=this.combatChords||=new Map(),key=gp.index??gp;
       let chord=!menu&&assist?locks.get(key):null;
       if(chord&&!chord.buttons.some(held))chord=null;
       const er2=this.easyReach2;
       if(!menu&&assist&&chord?.word!==BTN.EasyBreaker){
-        const combo=this.pad.Ultimate?.map(code=>COMBO_FINISHER.exec(code)).find(Boolean);
-        const buttons={Ultimate:er2?this.pad.SimpleBlock?.[0]:combo?+combo[1]:this.pad.Ultimate?.find(Number.isInteger),SimpleTapCombo:this.pad.SimpleTapCombo?.[0],
-          SimplePunchSpecial:this.pad.SimplePunchSpecial?.[0],SimpleKickSpecial:this.pad.SimpleKickSpecial?.[0]};
+        const combo=pad.Ultimate?.map(code=>COMBO_FINISHER.exec(code)).find(Boolean);
+        const buttons={Ultimate:er2?pad.SimpleBlock?.[0]:combo?+combo[1]:pad.Ultimate?.find(Number.isInteger),SimpleTapCombo:pad.SimpleTapCombo?.[0],
+          SimplePunchSpecial:pad.SimplePunchSpecial?.[0],SimpleKickSpecial:pad.SimpleKickSpecial?.[0]};
         // all four face buttons: the combo breaker (held through a dizzy, it shakes the fighter out); it replaces a pair
         // that was pressed a moment earlier
         const face=Object.values(buttons);
         if(new Set(face).size===4&&face.every(code=>Number.isInteger(code)&&held(code)))chord={buttons:face,word:BTN.EasyBreaker};
       }
       if(!chord&&!menu&&assist){
-        const combo=this.pad.Ultimate?.map(code=>COMBO_FINISHER.exec(code)).find(Boolean);
-        const buttons={Ultimate:er2?this.pad.SimpleBlock?.[0]:combo?+combo[1]:this.pad.Ultimate?.find(Number.isInteger),SimpleTapCombo:this.pad.SimpleTapCombo?.[0],
-          SimplePunchSpecial:this.pad.SimplePunchSpecial?.[0],SimpleKickSpecial:this.pad.SimpleKickSpecial?.[0]};
+        const combo=pad.Ultimate?.map(code=>COMBO_FINISHER.exec(code)).find(Boolean);
+        const buttons={Ultimate:er2?pad.SimpleBlock?.[0]:combo?+combo[1]:pad.Ultimate?.find(Number.isInteger),SimpleTapCombo:pad.SimpleTapCombo?.[0],
+          SimplePunchSpecial:pad.SimplePunchSpecial?.[0],SimpleKickSpecial:pad.SimpleKickSpecial?.[0]};
         for(const [first,second,name] of COMBAT_CHORDS.slice(0,this.easyReach2?6:4)){
           const pair=[buttons[first],buttons[second]];
           if(pair[0]!==pair[1]&&pair.every(code=>Number.isInteger(code)&&held(code))){
@@ -298,12 +329,12 @@
         }
       }
       if(chord)locks.set(key,chord);else locks.delete(key);
-      const ultra=!menu&&assist&&!chord&&this.pad.SimpleTapCombo?.length&&this.bufferUltra?.()&&this.finisherHeld(gp,'Ultra');
-      let w = this.mappedWord(menu?DEFAULT_PAD:this.pad,i=>!chord?.buttons.includes(i)&&!(ultra&&this.pad.Ultra.includes(i))&&held(i),!menu&&assist);
+      const ultra=!menu&&assist&&!chord&&pad.SimpleTapCombo?.length&&this.bufferUltra?.()&&this.finisherHeld(gp,'Ultra',null,false,side);
+      let w = this.mappedWord(menu?DEFAULT_PAD:pad,i=>!chord?.buttons.includes(i)&&!(ultra&&pad.Ultra.includes(i))&&held(i),!menu&&assist);
       if(chord)w|=chord.word;
       if(ultra)w|=BTN.BufferedUltra;
       // Easy Reach 2: RT held makes the face buttons finishers, extra specials and (in pairs) powered moves
-      if(!menu&&assist&&er2&&this.pad.Ultra?.some(code=>Number.isInteger(code)&&held(code)))w|=BTN.Layer;
+      if(!menu&&assist&&er2&&pad.Ultra?.some(code=>Number.isInteger(code)&&held(code)))w|=BTN.Layer;
       if (menu) { if (b[6] && (b[6].pressed || b[6].value > 0.5)) w |= BTN.PageUp; if (b[7] && (b[7].pressed || b[7].value > 0.5)) w |= BTN.PageDown; }   // LT / RT
       // sticks set to Movement (menus always read the left stick too, so a stick set to Off can still find its way back)
       if (!menu || menuStick) for (const stick of Object.keys(STICK_AXES)) {
@@ -369,6 +400,85 @@
       return out;
     }
     players() { return this.playerEntries().map(e => e.gp); }   // [P1 pad, P2 pad, ...]
+    dualSensePad(pad){return !!pad&&/dualsense|054c.*(?:0ce6|0df2)/i.test(pad.id);}
+    async connectDualSenseRumble(){
+      if(!navigator.hid)return 'This browser does not offer direct DualSense rumble.';
+      const pads=this.players().filter(pad=>this.dualSensePad(pad));
+      if(pads.length!==1)return 'Connect one DualSense controller and press a button on it first.';
+      try{
+        const devices=await navigator.hid.requestDevice({filters:[{vendorId:0x054c,productId:0x0ce6},{vendorId:0x054c,productId:0x0df2}]});
+        const device=devices[0];
+        if(!device)return 'DualSense rumble connection canceled.';
+        if(!device.opened)await device.open();
+        const ids=device.collections.flatMap(collection=>collection.outputReports.map(report=>report.reportId));
+        const reportId=ids.includes(0x31)?0x31:ids.includes(0x02)?0x02:0;
+        if(!reportId)return 'The selected DualSense has no accessible rumble report.';
+        this.dualSenseRumble={device,reportId,padIndex:pads[0].index,sequence:0};
+        return this.testRumble(this.players().findIndex(pad=>pad?.index===pads[0].index));
+      }catch{return 'Could not open DualSense rumble. Check the controller connection and try again.';}
+    }
+    sendDualSenseRumble(link,weak,strong){
+      // DualSense compatible vibration report. Bluetooth adds a sequence, tag and transport CRC.
+      const bluetooth=link.reportId===0x31,offset=bluetooth?2:0;
+      const payload=new Uint8Array(bluetooth?77:62);
+      payload[offset]=3;
+      payload[offset+2]=Math.round(weak*255);
+      payload[offset+3]=Math.round(strong*255);
+      if(bluetooth){
+        payload[0]=(link.sequence++&15)<<4;
+        payload[1]=0x10;
+        let crc=0xffffffff;
+        for(const byte of [0xa2,link.reportId,...payload.subarray(0,-4)]){
+          crc^=byte;
+          for(let bit=0;bit<8;bit++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);
+        }
+        new DataView(payload.buffer).setUint32(payload.length-4,~crc,true);
+      }
+      return link.device.sendReport(link.reportId,payload);
+    }
+    playRumble(pad,duration,weak,strong){
+      const link=this.dualSenseRumble;
+      if(link?.device.opened&&pad.index===link.padIndex&&this.dualSensePad(pad)){
+        clearTimeout(link.stop);
+        link.stop=setTimeout(()=>this.sendDualSenseRumble(link,0,0).catch(()=>{}),duration);
+        return this.sendDualSenseRumble(link,weak,strong);
+      }
+      const actuator=pad.vibrationActuator||pad.hapticActuators?.[0];
+      if(actuator?.playEffect)return actuator.playEffect('dual-rumble',{startDelay:0,duration,weakMagnitude:weak,strongMagnitude:strong});
+      return actuator?.pulse?.(Math.max(weak,strong),duration);
+    }
+    async testRumble(side=0){
+      if(!globalThis.KIAccess?.rumble)return 'Turn on Controller Rumble to test it.';
+      const pad=this.players()[side];
+      if(!pad)return 'Press a button on the assigned controller, then test again.';
+      try{
+        const strength=KIAccess.rumbleStrength;
+        const effect=this.playRumble(pad,300,strength,strength);
+        if(!effect)return this.dualSensePad(pad)?'This connection does not expose gamepad rumble. Try Connect DualSense Rumble.':'This connection does not expose controller rumble.';
+        const result=await effect;
+        if(result===false||typeof result==='string'&&result!=='complete')return 'The controller did not complete the rumble test.';
+        return 'Rumble test sent to Player '+(side+1)+'.';
+      }catch{return 'Controller rumble failed. Check the connection and try again.';}
+    }
+    rumbleHit(side,strength) {
+      const access=globalThis.KIAccess;
+      if(!access?.rumble||this.focused===false||document.hidden)return;
+      const pad=this.players()[side];
+      if(!pad)return;
+      const tier=[0,1,2].includes(strength)?strength:1;
+      const duration=[42,68,95][tier], magnitude=[.16,.36,.68][tier]*access.rumbleStrength;
+      const now=performance.now(),pulses=this.rumblePulses||=new Map(),last=pulses.get(pad.index);
+      if(last&&last.until>now&&last.tier>=tier)return;
+      try{
+        const effect=this.playRumble(pad,duration,magnitude,magnitude*[.25,.6,1][tier]);
+        if(!effect)return;
+        pulses.set(pad.index,{until:now+duration,tier});
+        effect?.catch?.(()=>{});
+      }catch{} // Some controllers expose an actuator without an available effect.
+    }
+    rumbleDamage(side,damage){
+      if(damage>0)this.rumbleHit(side,damage<0x500?0:damage<0xA00?1:2);
+    }
     setButtonStyle(style) {
       if (!Object.hasOwn(BUTTON_STYLES, style)) return;
       this.buttonStyle = style;
@@ -413,17 +523,18 @@
       const pending=this.easyReachPending||=[null,null],locks=this.easyReachLocks||=[null,null];
       const words=[0,1].map(p=>{
         const assistSide=!!(enabled&(1<<p)),gp=gps[p];
-        const word=this.padWord(gp,menu,assistSide,menuStick);
+        if(!menu&&this.uses2013(p,gp)){pending[p]=locks[p]=null;return this.padWord2013(gp,!!this.breaker2013?.(p),p);}
+        const word=this.padWord(gp,menu,assistSide,menuStick,p);
         const fighter=assistSide&&this.easyReachFighter?.(p),mapping=globalThis.KIEasyReachMappings;
         let lock=locks[p];
         const device=gp?.index??gp;
         const queued=pending[p];
         if(!fighter||!gp||queued&&(queued.fighter!==fighter||queued.device!==device||queued.layout!==this.easyReach2))pending[p]=null;
-        if(!fighter||!gp||!mapping?.enabled(this)||
+        if(!fighter||!gp||!mapping?.enabled(this,p)||
             lock&&(lock.fighter!==fighter||lock.device!==device||lock.layout!==this.easyReach2||
              !mapping.buttons(gp).some(id=>lock.move.buttons.includes(id))))lock=null;
         if(!lock&&fighter&&gp){
-          const move=mapping?.match(this,fighter,gp);
+          const move=mapping?.match(this,fighter,gp,p);
           if(move){lock={move,fighter,device,layout:this.easyReach2};pending[p]=lock;}
         }
         locks[p]=lock;
@@ -489,6 +600,9 @@
       return pad;
     }
     setXboxCombat() {
+      this.rememberAccessLayout();
+      if(this.easyReach2)this.setPreset(this.defaultLayout());
+      this.setLayoutName('EZ1');
       this.pad=this.xboxCombatPad();
       save('kiu.pad',this.pad);
       this.setEasyReach2(false);
@@ -508,6 +622,8 @@
       return pad;
     }
     setXboxCombat2() {
+      this.rememberAccessLayout();
+      this.setLayoutName('EZ2');
       this.pad=this.xboxCombatPad2();
       save('kiu.pad',this.pad);
       this.sticks={left:'off',right:'move'};save('kiu.sticks',this.sticks);
@@ -522,12 +638,14 @@
       for (const name of FINISHERS) this.pad[name] = FIN_XBOX[name].slice();
       save('kiu.pad', this.pad);
     }
-    setPad(name, i) {
-      const assist=ASSISTS.includes(name);
-      if(!assist){this.presetName='Custom';save('kiu.controlPreset',this.presetName);}
-      for (const b in this.pad) if(ASSISTS.includes(b)===assist) this.pad[b] = this.pad[b].filter(c => c !== i);
-      this.pad[name] = [i];
-      save('kiu.pad', this.pad);
+    padFor(side=0) { return side===1?(this.pad2??this.pad):this.pad; }
+    setPad(name,i,side=0) {
+      const assist=ASSISTS.includes(name),pad=this.padFor(side);
+      if(side===0&&!assist){this.presetName='Custom';save('kiu.controlPreset',this.presetName);}
+      for(const binding in pad)if(ASSISTS.includes(binding)===assist)pad[binding]=pad[binding].filter(code=>code!==i);
+      pad[name]=[i];
+      this.combatChords?.clear();
+      save(side===1?'kiu.pad2':'kiu.pad',pad);
     }
     resetDefaults() { this.resetKeyboard(); this.resetController(); }
     resetKeyboard() {
@@ -544,12 +662,53 @@
     }
     // Guided Setup writes a whole map at once (cancelling puts the old one back)
     padSnapshot() { return { pad: JSON.parse(JSON.stringify(this.pad)), sticks: Object.assign({}, this.sticks), thresholds: stickThresholds(this.stickThresholds), axes:normalizeStickAxes(this.stickAxes), preset: this.presetName }; }
+    savedAccessLayout(name) {
+      try{const data=JSON.parse(localStorage.getItem('kiu.accessLayout.'+name));return data?.pad&&data.sticks?data:null;}catch{return null;}
+    }
+    rememberAccessLayout(){
+      const name=this.currentLayout();
+      if(['Custom','EZ1','EZ2'].includes(name))save('kiu.accessLayout.'+name,{...this.padSnapshot(),preset:name});
+    }
+    switchAccessLayout(name){
+      if(name===this.currentLayout())return;
+      const saved=this.savedAccessLayout(name);
+      if(saved){this.rememberAccessLayout();this.restorePad(saved);this.setEasyReach2(name==='EZ2');}
+      else if(name==='EZ1')this.setXboxCombat();
+      else if(name==='EZ2')this.setXboxCombat2();
+      else if(name==='SNES'||name==='Modern'){
+        const fromEasy=['EZ1','EZ2'].includes(this.currentLayout());
+        this.setPreset(name);
+        if(fromEasy){
+          for(const action of ['SimpleTapCombo','SimplePunchSpecial','SimpleKickSpecial','SimpleBlock','SimpleStrength'])this.pad[action]=[];
+          save('kiu.pad',this.pad);
+        }
+      }
+    }
     restorePad(s) { this.pad = JSON.parse(JSON.stringify(s.pad)); this.sticks = Object.assign({}, s.sticks); this.presetName = s.preset;
       if(s.axes){this.stickAxes=normalizeStickAxes(s.axes);save('kiu.stickAxes',this.stickAxes);}
       if(s.thresholds){this.stickThresholds=stickThresholds(s.thresholds);save('kiu.stickThresholds',this.stickThresholds);}
       save('kiu.pad', this.pad); save('kiu.sticks', this.sticks); save('kiu.controlPreset', this.presetName); }
     setPadList(name, codes) { this.pad[name] = codes.slice(); this.presetName = 'Custom'; save('kiu.controlPreset', this.presetName); save('kiu.pad', this.pad); }
-    setPreset(name){const assists=Object.fromEntries(ASSISTS.map(action=>[action,this.pad[action]||[]]));this.pad=Object.assign(JSON.parse(JSON.stringify(DEFAULT_PAD)),assists);if(name==='Modern')Object.assign(this.pad,{R:[2],Y:[3],X:[5],L:[0],B:[1],A:[7]});this.presetName=name==='Modern'?'Modern':'SNES';this.fillFinishers(true);save('kiu.pad',this.pad);try{localStorage.setItem('kiu.controlPreset',this.presetName);}catch{}}
+    setLayoutName(name) { this.presetName=name; save('kiu.controlPreset',name); }
+    currentLayout() {
+      if (this.easyReach2) return 'EZ2';
+      if (this.presetName === 'EZ1') return 'EZ1';
+      if (this.presetName === 'Custom') return 'Custom';
+      // Older installs saved EZ1 bindings without recording the active preset name.
+      const matches=(action,button)=>this.pad[action]?.length===1&&this.pad[action][0]===button;
+      if (matches('SimpleTapCombo',2)&&matches('SimplePunchSpecial',3)&&matches('SimpleKickSpecial',1)&&matches('Ultra',5)) return 'EZ1';
+      return ['SNES','Modern','Custom'].includes(this.presetName) ? this.presetName : 'Custom';
+    }
+    defaultLayout() {
+      if (this.presetName === 'SNES' || this.presetName === 'Modern') return this.presetName;
+      try { return localStorage.getItem('kiu.defaultLayout') === 'Modern' ? 'Modern' : 'SNES'; }
+      catch { return 'SNES'; }
+    }
+    setPreset(name){
+      this.rememberAccessLayout();
+      if(this.easyReach2&&this.sticks.left==='off'&&this.sticks.right==='move'){this.sticks={...DEFAULT_STICKS};save('kiu.sticks',this.sticks);}
+      this.setEasyReach2(false);
+      const assists=Object.fromEntries(ASSISTS.map(action=>[action,this.pad[action]||[]]));this.pad=Object.assign(JSON.parse(JSON.stringify(DEFAULT_PAD)),assists);if(name==='Modern')Object.assign(this.pad,{R:[2],Y:[3],X:[5],L:[0],B:[1],A:[7]});this.presetName=name==='Modern'?'Modern':'SNES';this.fillFinishers(true);save('kiu.pad',this.pad);try{localStorage.setItem('kiu.controlPreset',this.presetName);localStorage.setItem('kiu.defaultLayout',this.presetName);}catch{}}
   }
   Input.STICK_THRESHOLDS=STICK_THRESHOLDS; Input.stickMovement=stickMovement; Input.stickPosition=stickPosition; Input.defaultStickAxes=defaultStickAxes;
   Input.BTN = BTN; Input.ORDER = ORDER; Input.FINISHERS = FINISHERS; Input.PUNCH_CHORDS=BTN.ExtraPunch1|BTN.ExtraPunch2|BTN.ExtraPunch3; Input.KICK_CHORDS=BTN.ExtraKick1|BTN.ExtraKick2|BTN.ExtraKick3;
@@ -564,7 +723,7 @@
   Input.layerFinisher=pressed=>pressed&BTN.SimplePunchSpecial?'humil':pressed&BTN.SimpleTapCombo?'fin1':pressed&BTN.SimpleBlock?'fin2':pressed&BTN.SimpleKickSpecial?'fin3':null;
   Input.easyMove=pressed=>Object.entries(EASY_MOVES).find(([name])=>pressed&BTN[name])?.[1]||null;
   Input.BUTTON_STYLES = BUTTON_STYLES;
-  Input.padFamily = padFamily;
+  Input.padFamily = padFamily; Input.fightStick = fightStick;
   Input.padLabel = (index, style = 'xbox') => {
     const name = ['a','b','x','y','lb','rb','lt','rt','select','start'][index];
     return PAD_LABELS[style]?.[name] || ['Left stick click','Right stick click','D-pad ↑','D-pad ↓','D-pad ←','D-pad →'][index-10] || 'Button '+index;
