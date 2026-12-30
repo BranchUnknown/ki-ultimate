@@ -3,30 +3,30 @@
   "schema": 1,
   "product": "ki-ultimate",
   "channel": "beta",
-  "version": "1.0.4-beta",
-  "build": "20261219.f0c12876",
-  "releaseDate": "2026-12-19",
-  "expires": "2027-12-19",
+  "version": "1.0.5-beta",
+  "build": "20261230.ddac3a4f",
+  "releaseDate": "2026-12-30",
+  "expires": "2027-12-30",
   "minUpdaterVersion": "1.0.0",
   "minDirectUpgradeFrom": "0.0.0",
   "online": {
    "protocol": 1,
    "minProtocol": 1,
-   "gameplayHash": "f0c128766bdded04"
+   "gameplayHash": "ddac3a4f83be9a8f"
   },
   "modApi": 1,
   "changelog": {
-   "en": "KI Ultimate 1.0.4 is out: Rift Invasions, leaderboards and three new ways to climb the Ultimate Ladder. Already have\r\nan earlier version installed? It updates itself from Options › Updates. New players can grab the installer below.\r\n\r\n### New\r\n- **Rift Invasions** (Ultimate Ladder): while you play a ladder run, the rift between the two worlds stays open, and\r\n  another player can step through and fight you at your next VS screen. The challenger card names them and you\r\n  can't decline. Never on rival or boss fights. When no player comes through, a CPU shadow sometimes does: a KI1 or\r\n  KI2 fighter in the black Shadow costume, a step harder than the rung, in the Rift Sanctuary's storm.\r\n  - Invade others from Online Matches › Rift Invasion: rifts with the most shards at risk come first, and a banner on\r\n    your fighter select says whose rift you are stepping into.\r\n  - Turn it off in Online Settings › Rift Invasions (you need it on to invade, and an invasion keeps it on for your\r\n    next 3 ladder fights).\r\n- **Rift Shards**, a currency you earn by winning: every Ultimate Ladder win earns shards on any difficulty (1 on Very\r\n  Easy up to 6 on Extreme, more above). They stay at risk until you clear the ladder, which banks them; a game over or\r\n  quitting loses them.\r\n  - Invading costs a stake of 10 banked shards. Win it and you get the stake back, +15, and a quarter of the\r\n    defender's shards at risk. Defend your rift and you gain 25 shards at risk.\r\n  - The shard is a violet crystal that brightens as it grows, shown above the ladder title and on the challenger card.\r\n- **Leaderboards** (Online Matches › Leaderboards), kept on kiultimate.com: Shards Captured, Defenses, Most Shards\r\n  Banked, Fastest Clear, Flawless Clears and Most Wins, with This Season / All Time and a difficulty filter. Rift\r\n  results are checked by both players before they count. Online Settings › Post Scores to Leaderboards turns posting\r\n  off; only your online name, fighter, score and date are shown.\r\n- **Public Lobby** (Online Matches): find a public Ultimate match or host one anyone can join.\r\n- **Direct Connection (Beta)** (Online Settings): online rooms try to connect the two PCs directly for lower lag, and\r\n  fall back to the shared server when they can't.\r\n- **Ultimate Ladder: four levels past Extreme**, each opened by clearing the one before: **Extreme+** (CPU hits grow up\r\n  to 3x by the last fight), **Extreme++** (your hits also get weaker), **Insanity** (the CPU's meter is always full)\r\n  and **Insanity+** (every CPU drains your health like the shadow rival).\r\n- **Rift Collapse**, a fourth Ultimate Ladder mode (idea by mooch-kun): every opponent comes from the other game in\r\n  its Shadow skin, then the rival and the other game's boss. The rift's instability rises as you fight; combos, Combo\r\n  Breakers, wins and finishers pull it back, and if it fills, the run is over. Free continues.\r\n- **Survival gets a VS screen**: a row of portraits that slides along with your streak, your last few beaten\r\n  opponents crossed out.\r\n- **Ultimate Ladder Challenge: Ultra or Ultimate Only** (#8): every opponent must be finished with an Ultra or an\r\n  Ultimate; any other win counts as a loss.\r\n- **Easy Reach** for the KI1 and KI2 arcades too, and **Easy Reach 2**, a new Xbox layout built around combos:\r\n  X starts and advances combos (mashing X alone plays a full combo), Y adds a linker, B goes for a heavy ender, A\r\n  blocks for you, RB picks the strength and RT throws the Ultra (with a direction, the Ultimate). All four face\r\n  buttons break combos and shake off dizzies. In the command list, Select maps your own shortcuts per fighter.\r\n- **Game Speed**: slow offline fights and Training (round timer included) from 100% down to 50%.\r\n- **KI1 Arcade Ruleset: SNES Rules** (Options › Gameplay › KI1 Arcade): play the notoriously hard KI1 arcade ladder by\r\n  the gentler SNES rules: no extra CPU damage late in the ladder, and a CPU that can't read your joystick.\r\n- **Guided controller setup** (Options › Controls): walks through every action over an SNES or Xbox controller\r\n  picture. Directions take any stick axis (for N64-style pads), each stick can be Movement, Easy Finishers or Off,\r\n  and controller and keyboard reset separately.\r\n- **Color wheel for Fighter Silhouettes** (Options › Accessibility): besides the ready-made colors, press A on Player 1\r\n  or Player 2 Silhouette to pick any color on a color wheel (hue, saturation and brightness, with a large preview on\r\n  black), so players with low vision can choose the color they see best. Works with a controller, the keyboard, the\r\n  mouse and the screen reader, which names the color.\r\n- **Palette Studio** (Ultratech Labs › Character Customization): a hue wheel beside each swap's hue sliders (click or\r\n  drag to set From, To or Tint hue; the From wheel shows the range of hues the swap takes), and Pause Animation with\r\n  Previous / Next Frame, so the fighter holds still while you aim the dropper.\r\n- **Scanline thickness, spacing and darkness** (Options › Display, #13), for Scanlines and the CRT mask.\r\n- **Start in Fullscreen** (Options › Display, #6).\r\n- **Default outfit per fighter**: on character select, LB + RB on the colour list saves a fighter's default outfit;\r\n  CPU opponents wear it too.\r\n- **Vault unlock counts**: every unlock menu shows how much you have unlocked, with a bar, and Y shows a breakdown.\r\n- **Movie Speed** (Options, KI1): KI1 victory screens, endings, bios and Video Test clips now play at an estimate of the\r\n  real board's speed instead of running fast. Emulator (faster) brings the old speed back.\r\n- **Lower Resolution**: Options › Graphics › Resolution adds 0.75x Faster and 0.5x Fastest, a softer picture that is far\r\n  lighter on a weak or built-in graphics card.\r\n- **Slowdown Guard, smarter**: when the game is still slow after switching effects off, it offers to lower the\r\n  Resolution for the session (your saved setting stays). It also warns when the game is drawing on the slower of two\r\n  graphics cards, with the Windows steps to switch it (Bug Forum #122).\r\n- **Dutch** (Nederlands) joins the game's languages, and Russian fills in the menus that still showed English. Every\r\n  new screen and setting in this update is translated into all 11 languages.\r\n\r\n### Fixes and polish\r\n- **Graphics card choice** (Bug Forum #122): KI Ultimate.exe now really asks for the high-performance graphics card\r\n  (the switch it passed was misspelled, so laptops could stay on the built-in graphics). Power Saving Card, which never\r\n  did anything, is gone.\r\n- **Combos on a fighter at 0 health** now end when the hit meter fills, as on the arcade board, instead of going on\r\n  forever (seen most with KI1 fighters).\r\n- **KI1 Ultras no longer drop mid-combo**: T.J. Combo's Ultra on Riptor could end two hits early.\r\n- **KI2 Ultimates**: count again after a short combo, count as ULTIMATE on KI1 opponents, and the opponent no longer\r\n  vanishes during them. A No Mercy shows AWESOME, not ULTIMATE.\r\n- **Announcer calls** are no longer cut off by hit sounds (#16).\r\n- **Continue costs 50 cents**, as the credits say (the Defeat menu still asked for $1).\r\n- **Fighters animate through READY** instead of freezing, and the win pose starts right after a finisher instead of\r\n  four seconds later.\r\n- **Widescreen**: the pause darkening and the Danger and screen tints cover the whole 16:9 picture.\r\n- **4X art**: a 4X folder that has only some fighters now works; the others use their original art. A small badge by\r\n  each name shows which art a fighter is using.\r\n- **Win poses and finishers**: no stray ring at KI1 or KI2 Glacius's feet, no stray flame streaks in Cinder's\r\n  humiliation dance.\r\n- **Shadow Empowered**: KI1's own clips play when you switch it, and the skin's name turns red so it's easy to see.\r\n- **Forget This Controller** is remembered across sessions, so a virtual pad (vJoy) no longer takes Player 1 every\r\n  start (#13).\r\n- **Training**: recording with Ultra Setup armed starts from that setup.\r\n- Replays: saving no longer loads every old replay to tidy up.\r\n\n- **Easy Reach:** one-hand controller layouts, guided calibration and custom move mappings.\n- **Slowdown Guard:** weather can turn off during combat and returns after the match. The guard asks before turning off effects outside combat. Graphics options can restore effects immediately.\n- **Installer:** errors wrap in a scrollable dialog with Copy details and a link to Bug Reports.\r\n\r\n"
+   "en": "KI Ultimate 1.0.5 is out: Team Elimination, Time Crystals, live match watching and one-click Killer Instinct (2013)\nfighters. Already have an earlier version? It updates itself from Options › Updates. Run the new installer if you want\nthe new graphics card picker.\n\n### New\n- **Add a Fighter**: one drop box for new Ultimate fighters. Drop in a MUGEN fighter, a 3D model (GLB) or a shared\n  character pack. If you own Killer Instinct (2013) on this PC, its fighters are listed too: one click brings one in with\n  their moves, combos, shadow moves, Instinct, finishers and sounds. Nothing from KI (2013) comes with KI Ultimate.\n- **Team Elimination** (Local Versus): draft three to five fighters a side. Each has one health bar, and survivors keep the health they\n  have left. Beaten fighters fall where they are, or right off the stage.\n- **Time Crystals** (Survival): earn fragments and watch each one slot into place; five make a whole crystal. Use\n  fragments or a crystal before or after a match. A whole crystal gives you a health bar. Fragments are a gamble: they\n  might heal you or send you back a match, and the more you spend at once, the better your odds.\n- **Watch Live Matches** (Online Matches): watch public matches as they happen, or open a friend's watch link.\n  Hosts can turn it off in Online Settings › Spectators.\n- **Rift Invasions**: see every player on a ladder run and queue for one whose rift is closed. You step through at their\n  next open VS screen.\n- **Simplified Combat and Simplified Specials work online.** Both players and spectators see who is using them.\n- **Stats for Nerds**: an extra results page with combo damage, damage per second, throws, breakers, biggest lead and more.\n- **Rift Collapse has its own theme**, and the character select music now ends with a sting.\n- **Save Backup** (Options): export your progress and unlocks to a file and bring them back later.\n- **Unlock pop-ups** name what you just earned.\n- **Arcade Frame** gains Bezel + Stickers, now the default: fighter portraits, command cards and every fighter's victory\n  pose around the picture. To go back, use HUD Options › Arcade Frame and Pre-rendered Stage Sides.\n- **Separate button setups for each controller** (#20): Player 1 and Player 2 can map their pads differently.\n- **Pick your graphics card by name** (Hardware Settings). Needs the new installer.\n- **Fighter Silhouettes** work in the KI1 and KI2 arcades too.\n- **The title screen computer** has a working power button. Try it. Leave it off for 10 seconds and the game quits.\n\n### Faster\n- **Setup is quicker**, KI1 and KI2 Arcade are playable while Ultimate is still being prepared, and an interrupted setup\n  repairs its damaged or half-written files.\n- **KI1 stages in widescreen no longer stutter** as the camera moves.\n- **Fights start much sooner.** Everything now loads behind the VS screen and Blitz Code entry,\n  and loads together instead of one piece at a time. Most fights we timed started in half the time or less.\n\n### Fights\n- **KI2 enders and Ultras** no longer drop KI1 fighters out of the combo (#21).\n- **KI2 air juggles** push KI1 fighters away, so T.J. Combo no longer ends up on top of them (#7).\n- **KI1 Fulgore**: Eye Laser links even if the stick has just rolled off Down-Back (#12). KI1 Jago's Down-Back combo\n  moves get the same help.\n- **KI2 T.J. Combo**: the auto-double after the Triple Roller Coaster no longer goes missing.\n- **3D stages**: two fighters in a corner no longer lock together on one spot, and the camera no longer gets stuck\n  between two sides.\n\n### Stages and story\n- **Fighters, effects and stage pieces are layered like the arcade** (#22).\n- **KI1 knockoffs match the arcade**: the falling fighter tumbles in front of the stage and the attacker stays behind it.\n- **Kim Wu's dragon shrine** is a real 3D object that stays put on the Dojo, in Ultimate and in KI2 Arcade. Protecting it\n  now leads to her good endings; it was the wrong way round.\n- **KI2 Sky Stage**: the right edge is fixed.\n\n### Other fixes\n- **Online**: an opponent whose game freezes or goes to sleep no longer holds the match forever. It ends after 20 seconds.\n- **Online**: fixed false \"different versions\" messages after switching between copies of the game. The message now shows\n  both versions.\n- **Installing inside a OneDrive folder** works.\n- **Your character select theme is remembered** after a restart.\n- **If the graphics card stops responding**, the game says so and offers to restart, instead of showing a code error.\n- **DAMAGE on the results screen** now counts every KI2 throw.\n- **New default picture**: a CRT mask with thin, dark scanlines. If you changed your scanlines or overlay, yours stay.\n- **The on-screen Pause button** hides when the mouse isn't moving.\n- Menus for Display, Graphics, Controls and Sound are tidied up.\n\n### Heads up\n- **Online play needs both players on 1.0.5.** Several fixes change the fight itself.\n- Add a Fighter's KI (2013) import is new and reads your installed copy of the game. Some moves are estimates, so tell us\n  what feels off.\n"
   },
   "baseUrl": "https://branchunknown.github.io/ki-ultimate/updates/files/",
   "baseVersion": "1.0.0-beta",
   "files": [
    {
     "path": "Convert Custom Fighter.bat",
-    "size": 103,
-    "sha256": "43283ff30433c67b7b1f4f8662f93082994d3288d68315220b28389ba39c1ae2",
+    "size": 197,
+    "sha256": "56d00340110c339c868ba89247ade0e06e153818f5766808287356260253bf0f",
     "role": "file",
-    "url": "1.0.0-beta/Convert%20Custom%20Fighter.bat"
+    "url": "1.0.5-beta/Convert%20Custom%20Fighter.bat"
    },
    {
     "path": "Host Online Match.bat",
@@ -65,10 +65,10 @@
    },
    {
     "path": "README.md",
-    "size": 6757,
-    "sha256": "45e685d05d15ab251a23cbf7fca15523798623a79855f758fcdf9752a734c152",
+    "size": 45026,
+    "sha256": "b477db63439447669f8ce0507b3a0bc719f838ffa1abc9a901cac6d02f741a36",
     "role": "file",
-    "url": "1.0.0-beta/README.md"
+    "url": "1.0.5-beta/README.md"
    },
    {
     "path": "localhost.command",
@@ -129,16 +129,16 @@
    {
     "path": "packages/packages.json",
     "size": 1060,
-    "sha256": "7d7b92b7549547bc506f839f144c40ad06b3f6717050a19984dad9a722211972",
+    "sha256": "e242da98785f0dfea4319a0459a220eeec61bcbc3128f084ff822e69cb3268b1",
     "role": "config",
-    "url": "1.0.4-beta/packages/packages.json"
+    "url": "1.0.5-beta/packages/packages.json"
    },
    {
-    "path": "packages/patch_1.0.4-beta.kipak",
-    "size": 7323625,
-    "sha256": "154d42c7430bbf9f88e40dd9d0cb9016f165dfa521865f0a16087d6ebdb0303c",
+    "path": "packages/patch_1.0.5-beta.kipak",
+    "size": 12071621,
+    "sha256": "40e45572c51ff3c88cf9c78fd8b7bd4469874f996e23215122185b344416b946",
     "role": "patch",
-    "url": "1.0.4-beta/packages/patch_1.0.4-beta.kipak",
+    "url": "1.0.5-beta/packages/patch_1.0.5-beta.kipak",
     "requires": [
      "packages/engine.kipak",
      "packages/interface.kipak",
@@ -163,10 +163,10 @@
    },
    {
     "path": "serve.ps1",
-    "size": 48881,
-    "sha256": "0f8ebc5e6ca42e6d45035fd701f53c181037cb452861d0c54e5c978578810573",
+    "size": 57963,
+    "sha256": "19e6ab06747cff9e7e7141015fd2058934b9afa0ec5d7d0476092afe9dfc8515",
     "role": "file",
-    "url": "1.0.4-beta/serve.ps1"
+    "url": "1.0.5-beta/serve.ps1"
    },
    {
     "path": "setup.ps1",
@@ -183,11 +183,25 @@
     "url": "1.0.0-beta/test/board_fight.js"
    },
    {
-    "path": "tools/arcade/artdump.py",
-    "size": 13495,
-    "sha256": "ab96d1f02975f647b4953a499dcf4210f860edef17043c4318a969846286b285",
+    "path": "tools/add-fighter.js",
+    "size": 15468,
+    "sha256": "8ebfe774757d8b352b5095c24528d8fb42a9dc05896652209f5cd60896227283",
     "role": "file",
-    "url": "1.0.0-beta/tools/arcade/artdump.py"
+    "url": "1.0.5-beta/tools/add-fighter.js"
+   },
+   {
+    "path": "tools/add-fighter.ps1",
+    "size": 19831,
+    "sha256": "ca30109b997ad65c945d5a86a56d3b7a1933b6d80211f0de5bc1b9e87b2870d6",
+    "role": "file",
+    "url": "1.0.5-beta/tools/add-fighter.ps1"
+   },
+   {
+    "path": "tools/arcade/artdump.py",
+    "size": 18740,
+    "sha256": "1b76facfce77c92711750ba70c44d0543cdaa6f6af395c5200eba2c91beb8bb6",
+    "role": "file",
+    "url": "1.0.5-beta/tools/arcade/artdump.py"
    },
    {
     "path": "tools/arcade/assets.py",
@@ -240,10 +254,10 @@
    },
    {
     "path": "tools/arcade/dcs_index.py",
-    "size": 2919,
-    "sha256": "e744faf81004de47be01785a286d8de4447c5e2038bc15c5172aa91e09d6346b",
+    "size": 3268,
+    "sha256": "e509b96edbb4134979fb4edb5ccf4b25518b9b9aebe6dd3558a43f07ac6228dd",
     "role": "file",
-    "url": "1.0.0-beta/tools/arcade/dcs_index.py"
+    "url": "1.0.5-beta/tools/arcade/dcs_index.py"
    },
    {
     "path": "tools/arcade/emu/ki1cmp.js",
@@ -261,10 +275,10 @@
    },
    {
     "path": "tools/arcade/emu/kinst.js",
-    "size": 13723,
-    "sha256": "bbc92aef790c90156a512a674e15c44c9c90ac5ae801863344e99f019cf7a89a",
+    "size": 13901,
+    "sha256": "9db91e96bdaa59efc01e412196cec79786832f1090d9956e29ed4be6f351dffb",
     "role": "file",
-    "url": "1.0.0-beta/tools/arcade/emu/kinst.js"
+    "url": "1.0.5-beta/tools/arcade/emu/kinst.js"
    },
    {
     "path": "tools/arcade/emu/mkattract.js",
@@ -358,6 +372,20 @@
     "url": "1.0.0-beta/tools/arcade/unpack.js"
    },
    {
+    "path": "tools/bake-santa-jago-sprites.js",
+    "size": 54559,
+    "sha256": "523ffc6bc332281043321d10d3b78828630ba8d5c2ed9b250c0d1cb96d8dd386",
+    "role": "file",
+    "url": "1.0.5-beta/tools/bake-santa-jago-sprites.js"
+   },
+   {
+    "path": "tools/bake-workshop-upload.js",
+    "size": 1386,
+    "sha256": "4586663ab599b1a35d071226da5b822c442e73edea5ce295832760c58dc3673c",
+    "role": "file",
+    "url": "1.0.5-beta/tools/bake-workshop-upload.js"
+   },
+   {
     "path": "tools/build-boot-effects.py",
     "size": 3008,
     "sha256": "199d69c1bd05d82838d69d81780e72982f356fb19a462514f1aa0ce83a4bc799",
@@ -373,10 +401,10 @@
    },
    {
     "path": "tools/build-eyedol-finisher-art.py",
-    "size": 4125,
-    "sha256": "cff4591302453fe7a662f1fa0b6f4c5488609dad588a14db3de2b23d10ee28b3",
+    "size": 4485,
+    "sha256": "2f9686104b0fc0b7a105411a235869dc7a84936e1170bf8f284a868e73f32c18",
     "role": "file",
-    "url": "1.0.0-beta/tools/build-eyedol-finisher-art.py"
+    "url": "1.0.5-beta/tools/build-eyedol-finisher-art.py"
    },
    {
     "path": "tools/build-humiliation-inputs.js",
@@ -394,17 +422,17 @@
    },
    {
     "path": "tools/build-ki2-secondary-art.py",
-    "size": 2798,
-    "sha256": "48b781d52d0a75a06336e0065c6e9624bb7245edb68e25803d5e3dcf15a3f091",
+    "size": 2577,
+    "sha256": "3d5fd72c35b07f5756325335eaf4efd8f04a850865c1d37c1a161524edcee702",
     "role": "file",
-    "url": "1.0.0-beta/tools/build-ki2-secondary-art.py"
+    "url": "1.0.5-beta/tools/build-ki2-secondary-art.py"
    },
    {
     "path": "tools/build-ki2-stream-art.py",
-    "size": 3622,
-    "sha256": "d1071d8afcd8d7e9352cdf4ca63845040dd69f2560aa133677b222bcd90497f9",
+    "size": 3380,
+    "sha256": "eeedf6b16316181265fc077ea82b2d197d7527225f0f28e9ded2905766b932ab",
     "role": "file",
-    "url": "1.0.0-beta/tools/build-ki2-stream-art.py"
+    "url": "1.0.5-beta/tools/build-ki2-stream-art.py"
    },
    {
     "path": "tools/build-ki2-stream-dependencies.py",
@@ -415,10 +443,10 @@
    },
    {
     "path": "tools/build-media-frames.js",
-    "size": 3515,
-    "sha256": "92af71154677c0d746329772d713e0362d874877f502ab78e0e299d2ddd06f01",
+    "size": 6518,
+    "sha256": "6558f73e024b07beda8aa91890ce3c9358336cc8cca357a7558727ad51223630",
     "role": "file",
-    "url": "1.0.0-beta/tools/build-media-frames.js"
+    "url": "1.0.5-beta/tools/build-media-frames.js"
    },
    {
     "path": "tools/build-native-additive.js",
@@ -429,10 +457,10 @@
    },
    {
     "path": "tools/build-native-animated-skies.js",
-    "size": 2562,
-    "sha256": "8d769060cd4ff7df86c5b28b754f7ec3584d9bef929d9d3d38b704e551282771",
+    "size": 2611,
+    "sha256": "b91ac0404266ed87bb5b0f7bbb22416779f282205ebdb012001185eceb8613bc",
     "role": "file",
-    "url": "1.0.0-beta/tools/build-native-animated-skies.js"
+    "url": "1.0.5-beta/tools/build-native-animated-skies.js"
    },
    {
     "path": "tools/build-native-arcade-ai.js",
@@ -478,38 +506,38 @@
    },
    {
     "path": "tools/build-native-ship-sky.js",
-    "size": 7009,
-    "sha256": "db3f5dec4bf02a41b0ae568a0505914742ec16d93dca2a3a15fe4df2f20dc692",
+    "size": 7996,
+    "sha256": "a7efd48a28cd4e4c7f69db592e2a75ce3695b0088e2495abd9b0bb246ad1fa21",
     "role": "file",
-    "url": "1.0.0-beta/tools/build-native-ship-sky.js"
+    "url": "1.0.5-beta/tools/build-native-ship-sky.js"
    },
    {
     "path": "tools/build-native-skies.js",
-    "size": 4255,
-    "sha256": "9a409c11a7f8e05da18fc163fc590ac839b53f125fcc1a23362744caf4760c9e",
+    "size": 4348,
+    "sha256": "8e1a16f2f4b8321f93ac07ff576e47edc31178da80e62e7c12dd8f78abd5595c",
     "role": "file",
-    "url": "1.0.0-beta/tools/build-native-skies.js"
+    "url": "1.0.5-beta/tools/build-native-skies.js"
    },
    {
     "path": "tools/build-native-stage-motion.js",
-    "size": 1960,
-    "sha256": "94269be4b7ef210a09cd62a98d6fca2b9a1eb4f380ec5547717c1378ff0f0bf5",
+    "size": 2199,
+    "sha256": "e66effe7e44c569b2ae871d0b32f10c13567579c8a650bd93a16de05175a9bc5",
     "role": "file",
-    "url": "1.0.0-beta/tools/build-native-stage-motion.js"
+    "url": "1.0.5-beta/tools/build-native-stage-motion.js"
    },
    {
     "path": "tools/build-native-stages.js",
-    "size": 5447,
-    "sha256": "d8942dcd83ee8f8015e49d4e9d476ea1dee81e9bd3b013976771719272ee77d2",
+    "size": 5650,
+    "sha256": "39428e9e68929bfe8a30057a7f10157f6f11a55ea59b1b006b6f711541010398",
     "role": "file",
-    "url": "1.0.0-beta/tools/build-native-stages.js"
+    "url": "1.0.5-beta/tools/build-native-stages.js"
    },
    {
     "path": "tools/build-native-symbolic-skies.js",
-    "size": 5713,
-    "sha256": "c3b0fc29830f39faae29a4de0684672b877d1f85a3b3da91719b695a4abbdda7",
+    "size": 5806,
+    "sha256": "f8dd0b7d5f8864f0b6f87cb99253264d00bac26c7f2139c92e824f3092ad0006",
     "role": "file",
-    "url": "1.0.0-beta/tools/build-native-symbolic-skies.js"
+    "url": "1.0.5-beta/tools/build-native-symbolic-skies.js"
    },
    {
     "path": "tools/build-portraits.py",
@@ -582,11 +610,25 @@
     "url": "1.0.0-beta/tools/build-video-thumbs.py"
    },
    {
-    "path": "tools/convert-custom-fighter.ps1",
-    "size": 13920,
-    "sha256": "73856dad178f2ef6ac7d8e5696af7a7566ddf93b1dced44de4feb074f7876f1f",
+    "path": "tools/build-workshop-moves.js",
+    "size": 3316,
+    "sha256": "03eee6be05681557047a24357c6abcfc3964f8e960396da8608e9bf5243867f1",
     "role": "file",
-    "url": "1.0.0-beta/tools/convert-custom-fighter.ps1"
+    "url": "1.0.5-beta/tools/build-workshop-moves.js"
+   },
+   {
+    "path": "tools/character-packs.js",
+    "size": 3449,
+    "sha256": "77720efb5cd42d3b1771b55721a14eb748e7b319cb240be7eaca709c7d34bff7",
+    "role": "file",
+    "url": "1.0.5-beta/tools/character-packs.js"
+   },
+   {
+    "path": "tools/convert-custom-fighter.ps1",
+    "size": 16600,
+    "sha256": "470cb46f56fb81636b7511efd327872fc4d18c401948ebf414c2e5a47646975d",
+    "role": "file",
+    "url": "1.0.5-beta/tools/convert-custom-fighter.ps1"
    },
    {
     "path": "tools/convert-move-export.js",
@@ -604,17 +646,17 @@
    },
    {
     "path": "tools/custom-fighter-builders.ps1",
-    "size": 15536,
-    "sha256": "4c822db900294cd0f04fe09f9bcdaee7da032cc16cc9886a46291d9d287c2599",
+    "size": 15556,
+    "sha256": "a0030f95ba4a74a78b6dd6aea3deba145b837907102d8c0c28e3bc40573f18e3",
     "role": "file",
-    "url": "1.0.0-beta/tools/custom-fighter-builders.ps1"
+    "url": "1.0.5-beta/tools/custom-fighter-builders.ps1"
    },
    {
     "path": "tools/dev-server.js",
-    "size": 13282,
-    "sha256": "b64cd90bc71c706c4d6b307ca8ce0268343a09ef51d51aa58ba8b1231a015c39",
+    "size": 15255,
+    "sha256": "4ec8941d70ede081b7bc58a586b35b0ace21a43221ce31b27aeef2a21acea687",
     "role": "file",
-    "url": "1.0.0-beta/tools/dev-server.js"
+    "url": "1.0.5-beta/tools/dev-server.js"
    },
    {
     "path": "tools/engine-12-hit-art.js",
@@ -631,18 +673,39 @@
     "url": "1.0.0-beta/tools/engine-throw-inventory.js"
    },
    {
-    "path": "tools/import-fighter-animations.js",
-    "size": 3901,
-    "sha256": "13617e6a8e361f9b01c9fcda92374d4edb2be9f2c58a63debf8cc835e13ebede",
+    "path": "tools/i18n-tables/d8.js",
+    "size": 10003,
+    "sha256": "a8b001591c37e82864ef5284c6069356ac393e1e59ee9c713529038044de599b",
     "role": "file",
-    "url": "1.0.0-beta/tools/import-fighter-animations.js"
+    "url": "1.0.5-beta/tools/i18n-tables/d8.js"
+   },
+   {
+    "path": "tools/import-character.js",
+    "size": 21359,
+    "sha256": "bfb2e3d86b9cbde4cf043d5677ce6e58675192c7f9436132cd8131742b60d3ea",
+    "role": "file",
+    "url": "1.0.5-beta/tools/import-character.js"
+   },
+   {
+    "path": "tools/import-fighter-animations.js",
+    "size": 13367,
+    "sha256": "29375865396311fa095dd3ba3c421ec9cb0e764f9c389914ad84ff109070150c",
+    "role": "file",
+    "url": "1.0.5-beta/tools/import-fighter-animations.js"
    },
    {
     "path": "tools/import-fighter-audio.js",
-    "size": 3247,
-    "sha256": "9a55829d7ebae9ba2b3c4f587c05811a4a56007f8799ebc022adf10025477557",
+    "size": 4713,
+    "sha256": "eb1949412f7783e84b416b0716424729fe7f0b6baa6f08e19b4b5c21f4c2cd70",
     "role": "file",
-    "url": "1.0.0-beta/tools/import-fighter-audio.js"
+    "url": "1.0.5-beta/tools/import-fighter-audio.js"
+   },
+   {
+    "path": "tools/import-fighter-collision.js",
+    "size": 2030,
+    "sha256": "29c5f92ee9b34bf8ab740e50f6943f8e6ca585253b4102c0947fa16736cbf7ed",
+    "role": "file",
+    "url": "1.0.5-beta/tools/import-fighter-collision.js"
    },
    {
     "path": "tools/import-fighter-moves.js",
@@ -653,31 +716,38 @@
    },
    {
     "path": "tools/import-ki2013-fighter.js",
-    "size": 12561,
-    "sha256": "073d9052e6783150d0864c078243627f53046eb66da7aa5080b21823d5cafa69",
+    "size": 23031,
+    "sha256": "d1a17aaf7341327332bd00e22125bbb2e58e36b7e76678ada27abd410a8409db",
     "role": "file",
-    "url": "1.0.0-beta/tools/import-ki2013-fighter.js"
+    "url": "1.0.5-beta/tools/import-ki2013-fighter.js"
+   },
+   {
+    "path": "tools/import-ki2013-standalone.js",
+    "size": 104792,
+    "sha256": "1c2ee795e6540d5c401f3d9be97ddae65450eed55662230357939b30c84d2116",
+    "role": "file",
+    "url": "1.0.5-beta/tools/import-ki2013-standalone.js"
    },
    {
     "path": "tools/import-mugen-fighter.py",
-    "size": 68132,
-    "sha256": "8f3e465f8f5e408d35a6aeeac09d77d07bbe925c961c5f94e9c2ab8181157270",
+    "size": 72737,
+    "sha256": "39533f1261dd42c4a5f0b573018470d169401854cc773939870259c8bd74d411",
     "role": "file",
-    "url": "1.0.0-beta/tools/import-mugen-fighter.py"
+    "url": "1.0.5-beta/tools/import-mugen-fighter.py"
    },
    {
     "path": "tools/installer/Launcher.cs",
-    "size": 21637,
-    "sha256": "0f276766e2a096f633ee2f862bf9fa39ab1cb6ccaf195f770801828528d100f8",
+    "size": 23277,
+    "sha256": "76a605b38a6dfa793d9728603a076be0165d7d906ccc37a2c61ec9ce6771061f",
     "role": "file",
-    "url": "1.0.4-beta/tools/installer/Launcher.cs"
+    "url": "1.0.5-beta/tools/installer/Launcher.cs"
    },
    {
     "path": "tools/installer/Setup.cs",
-    "size": 59631,
-    "sha256": "44abf1f2ff505c840deb63605b2ad5dcd49a2df1675159595143c029914d75f3",
+    "size": 61636,
+    "sha256": "6efc89f3eea6c74a469de3ccf6b8af779df20325625b6568d6227fce17926ff7",
     "role": "file",
-    "url": "1.0.4-beta/tools/installer/Setup.cs"
+    "url": "1.0.5-beta/tools/installer/Setup.cs"
    },
    {
     "path": "tools/installer/app.manifest",
@@ -736,6 +806,300 @@
     "url": "1.0.0-beta/tools/ki2-select-sheets.py"
    },
    {
+    "path": "tools/ki2013/about.js",
+    "size": 4826,
+    "sha256": "c8eed81cd2755bbbccba3c2dd76c40e3f6f3787df0c22efb86565319109935dd",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/about.js"
+   },
+   {
+    "path": "tools/ki2013/auto-profile.js",
+    "size": 25585,
+    "sha256": "7ae4a484330803be8f932d47f6c7ba32f8b5a6ee95b7a8901e80435a10116791",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/auto-profile.js"
+   },
+   {
+    "path": "tools/ki2013/borrow.js",
+    "size": 4123,
+    "sha256": "a45bfaa5fa71b27b729d17ce4f285ce9e5f08cf3b6956fe95c3690eec00b2fb7",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/borrow.js"
+   },
+   {
+    "path": "tools/ki2013/build-with-props.py",
+    "size": 2203,
+    "sha256": "ca218c56221d40773943cd8adc2928e1cfc534dd1fd77b194fe6c426adcf5d28",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/build-with-props.py"
+   },
+   {
+    "path": "tools/ki2013/cancels.js",
+    "size": 7601,
+    "sha256": "8c8afd51ca3b8a654cd2e55483b91d2417e0af1c415445369d4099f659ee95e1",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/cancels.js"
+   },
+   {
+    "path": "tools/ki2013/chains.js",
+    "size": 13389,
+    "sha256": "1d25efed905e0b7a75d69c441df42e032938e0904d1d8163c9e54a00e424627e",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/chains.js"
+   },
+   {
+    "path": "tools/ki2013/conditions.js",
+    "size": 13745,
+    "sha256": "89c393e24b316c84fbe3a18392f1366430020594805d2066049f186d40184148",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/conditions.js"
+   },
+   {
+    "path": "tools/ki2013/costume-colors.py",
+    "size": 3130,
+    "sha256": "1a593da1b71d84414d909bbd8369c3e07a01b10610af330b86d0de5bb23f334e",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/costume-colors.py"
+   },
+   {
+    "path": "tools/ki2013/extract-pak.js",
+    "size": 3741,
+    "sha256": "01984ef2f0f9d10a3c29dc003bbb9693e2522fafd41112ee559b10e3e2537943",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/extract-pak.js"
+   },
+   {
+    "path": "tools/ki2013/extras.js",
+    "size": 13296,
+    "sha256": "dbb686f018a778cedc0b62de0244f37f6ac2c6fd0de872fa2aaea85a1b9e96f3",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/extras.js"
+   },
+   {
+    "path": "tools/ki2013/find-game.js",
+    "size": 4915,
+    "sha256": "6e240f2c66c653764612935e59f0e86e459d37699606b46e9247e6a5316517b1",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/find-game.js"
+   },
+   {
+    "path": "tools/ki2013/finishers.js",
+    "size": 19937,
+    "sha256": "8c02b5dd9f1cabaa39f486ab74b8bedb728b25b8d054706e9162bd09b2b96f15",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/finishers.js"
+   },
+   {
+    "path": "tools/ki2013/flac.js",
+    "size": 5794,
+    "sha256": "5c8c67863d633be8174e9849c653a69f24db2aee02174e045e2beabbb9ffb597",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/flac.js"
+   },
+   {
+    "path": "tools/ki2013/follow.js",
+    "size": 11599,
+    "sha256": "06dc4aee1b7144e0ab1cacd4eda7fd53a046d3b8c6b38e1b4d63cc10e57f4f25",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/follow.js"
+   },
+   {
+    "path": "tools/ki2013/forms.js",
+    "size": 2538,
+    "sha256": "7e5a4f8e1124e5af985c95571f112d5ae4a28152f261526deb96a9ea45bdd743",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/forms.js"
+   },
+   {
+    "path": "tools/ki2013/game-rules.js",
+    "size": 1986,
+    "sha256": "4622a6744cd84000dc31a4ba39bf80acd31435d9f904c4b92f07d46d0dbcc87a",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/game-rules.js"
+   },
+   {
+    "path": "tools/ki2013/game/accessories.py",
+    "size": 2049,
+    "sha256": "2b384dddacd2662a139f81ca6a3fca7e171fd7ab12c56d6243d6b59d0ec55985",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/game/accessories.py"
+   },
+   {
+    "path": "tools/ki2013/game/export_fighter.py",
+    "size": 4035,
+    "sha256": "5b3c3a88ead4fc272f3eae85dd0cc0d68aa1c075be30c4e214a83923016506ce",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/game/export_fighter.py"
+   },
+   {
+    "path": "tools/ki2013/game/fighter.py",
+    "size": 9916,
+    "sha256": "933a0663ee645a7861b4a36f920e33e8e17bc9530a0856f35d18d8558b38e7b9",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/game/fighter.py"
+   },
+   {
+    "path": "tools/ki2013/game/glb.py",
+    "size": 2389,
+    "sha256": "415e2125b2c07c08289ba4fcf3f881727420cbffcb5219aaf1ff72abc31387cf",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/game/glb.py"
+   },
+   {
+    "path": "tools/ki2013/game/hkx.py",
+    "size": 18096,
+    "sha256": "b9575c98257bf79166b6dd60046558524f9d91d467d7c79d59e1038ecf980f6e",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/game/hkx.py"
+   },
+   {
+    "path": "tools/ki2013/game/material.py",
+    "size": 2057,
+    "sha256": "8edcd8db5eb8aa9354c04a877c73b79b5b7f126a41d96fbb07ab88e6fb12c13b",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/game/material.py"
+   },
+   {
+    "path": "tools/ki2013/game/mesh.py",
+    "size": 7062,
+    "sha256": "523f127ab03658832246ce38d938a9b5fc7443a8b7840fb7535cc81a7c9c90a9",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/game/mesh.py"
+   },
+   {
+    "path": "tools/ki2013/game/model.py",
+    "size": 12210,
+    "sha256": "49e4d88ded2a2ee20feef20f2630a352bddf2b4948824c564212d7c51ca132a2",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/game/model.py"
+   },
+   {
+    "path": "tools/ki2013/game/movedata.py",
+    "size": 4933,
+    "sha256": "5770a5fc2900d83bdddcb9de2e41a3c17cce4891e11bbf270747b91e772ac8a3",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/game/movedata.py"
+   },
+   {
+    "path": "tools/ki2013/game/pak.py",
+    "size": 6921,
+    "sha256": "e0d1280f0ea14d825a7399d9f3ffb70e860f63822bbcbbe1f3b5377aafa908db",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/game/pak.py"
+   },
+   {
+    "path": "tools/ki2013/game/roster.py",
+    "size": 1559,
+    "sha256": "b752341d8d56d09ed4ae35a462569afe6afae7278d15c7d1a60460e1e7b50588",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/game/roster.py"
+   },
+   {
+    "path": "tools/ki2013/game/sound.py",
+    "size": 3451,
+    "sha256": "f5e5e2eebd3b3694d635ff98404d8f272d748d3886112fbae996a1aac87ab084",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/game/sound.py"
+   },
+   {
+    "path": "tools/ki2013/game/text.py",
+    "size": 1078,
+    "sha256": "e41b29f546a0843a96373e6b8285ded892fa4acb8944c4a60795c53d74c519aa",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/game/text.py"
+   },
+   {
+    "path": "tools/ki2013/game/texture.py",
+    "size": 3285,
+    "sha256": "529738ea9c2a8819fd5e9910d706917e76d033c013957e48810ca998d3872587",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/game/texture.py"
+   },
+   {
+    "path": "tools/ki2013/game/timeline.py",
+    "size": 2168,
+    "sha256": "9993dca83edcb773c1948b91f06fb7419be4f9bc550cec012517dc4d66f9a68f",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/game/timeline.py"
+   },
+   {
+    "path": "tools/ki2013/handmade.js",
+    "size": 8897,
+    "sha256": "7ecbbbd29cdb7586d9110db8db532ebadf616236cf87ebb4f3d5b9445e04ff64",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/handmade.js"
+   },
+   {
+    "path": "tools/ki2013/helpers.js",
+    "size": 4413,
+    "sha256": "fdf7f50147f7f62f542dad5424a362dd7e61975035242bfc2953648c60fd6dbf",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/helpers.js"
+   },
+   {
+    "path": "tools/ki2013/hits.js",
+    "size": 4322,
+    "sha256": "7f9ba27d6941414c22b6caf194fea85146daf15531b92563ec0b0e495edbeb20",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/hits.js"
+   },
+   {
+    "path": "tools/ki2013/impact-sounds.js",
+    "size": 7513,
+    "sha256": "68f4961a1e90c66e0567aceeea2daa087b96a62893e8661a4998781112bf12b4",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/impact-sounds.js"
+   },
+   {
+    "path": "tools/ki2013/inputs.js",
+    "size": 10015,
+    "sha256": "d4de5c86dbcc5badb8730e4f3fb2ab44c5aa0951838ac67cfd150fb424286ab6",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/inputs.js"
+   },
+   {
+    "path": "tools/ki2013/keep.js",
+    "size": 5396,
+    "sha256": "cae1fe4cb0eff6f03c1e1b743d927fb34626796ef74d0ba867452d3f6fe40937",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/keep.js"
+   },
+   {
+    "path": "tools/ki2013/leftout.js",
+    "size": 2690,
+    "sha256": "f7c55119f7b77b01d53eaa5a3c95ad432323b0d9692461596f5e4cb5644456c4",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/leftout.js"
+   },
+   {
+    "path": "tools/ki2013/levels.js",
+    "size": 20562,
+    "sha256": "b2af1ac6644b713bfd90c7a2cffd1c2167f6b7b7d0e811e9c6fdd378f5472bc7",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/levels.js"
+   },
+   {
+    "path": "tools/ki2013/listed.js",
+    "size": 41959,
+    "sha256": "916114a13c7bc2664bc3a398c8031e869e15c8cd7e19c91fae51d29fc8860106",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/listed.js"
+   },
+   {
+    "path": "tools/ki2013/modern.js",
+    "size": 7620,
+    "sha256": "3be165f5e8388bcdf75ec05a979f29319011a58085983d16626966bcbf580127",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/modern.js"
+   },
+   {
+    "path": "tools/ki2013/moves.js",
+    "size": 34105,
+    "sha256": "ca634cde41d5cd07bb1da8e2f3b99059ee30450983814d84c4ef6864041523bd",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/moves.js"
+   },
+   {
     "path": "tools/ki2013/orchid.json",
     "size": 8490,
     "sha256": "b466a03f849305a8bbfb59361ebdb0961d243eb4656ef898de388d99f444d3b1",
@@ -743,11 +1107,130 @@
     "url": "1.0.0-beta/tools/ki2013/orchid.json"
    },
    {
-    "path": "tools/kipak/KIPak.cs",
-    "size": 29383,
-    "sha256": "ac2fad0f5ef5ba36299a6429312313193d789da570fdacd22e071bed14d384b7",
+    "path": "tools/ki2013/pacing.js",
+    "size": 2899,
+    "sha256": "cf198bb8c0775b6ba25a12fc1ce44fe2401379976c75fafe76d6e311cc089eac",
     "role": "file",
-    "url": "1.0.0-beta/tools/kipak/KIPak.cs"
+    "url": "1.0.5-beta/tools/ki2013/pacing.js"
+   },
+   {
+    "path": "tools/ki2013/parity.js",
+    "size": 59235,
+    "sha256": "7688915aae584f607adfe356b2edcbc4a79362c2f8ea7aa9956da7dcd02a46f6",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/parity.js"
+   },
+   {
+    "path": "tools/ki2013/phases.js",
+    "size": 42885,
+    "sha256": "03c423f645c02829e29e83b8629b3fd4474d3cad4c45194cf0d222e7c0f053c1",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/phases.js"
+   },
+   {
+    "path": "tools/ki2013/prepare-character-pak.js",
+    "size": 1960,
+    "sha256": "22b6c3d8931689d79f4520e324eb51051a3372175cad0f91d34a420a6bbb940d",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/prepare-character-pak.js"
+   },
+   {
+    "path": "tools/ki2013/prince.js",
+    "size": 19653,
+    "sha256": "2130c7a395234bb7832302774abe07785938f70de86cc1cbe9361631ebbffa1b",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/prince.js"
+   },
+   {
+    "path": "tools/ki2013/reach.js",
+    "size": 5631,
+    "sha256": "179782fef5a6e0a684e74b992e91c82ecee70e28f681cba9fd4fbf76a599b3f2",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/reach.js"
+   },
+   {
+    "path": "tools/ki2013/rows.js",
+    "size": 16971,
+    "sha256": "d886e7a7b45d059bf233f9a3a73aa1d9b06c7d5fb5376c83c5220cfc6d3f2a4a",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/rows.js"
+   },
+   {
+    "path": "tools/ki2013/sadira-standalone.json",
+    "size": 36984,
+    "sha256": "4ae48019cd60e62c356acb7058770ad4b03809830c8a67fcc28c4eb2b411d5a1",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/sadira-standalone.json"
+   },
+   {
+    "path": "tools/ki2013/sadira.js",
+    "size": 8527,
+    "sha256": "7e9c8106643ca837897f84db688f9b609c1d3d7e915bc9a9f48424a6cd7b4e7e",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/sadira.js"
+   },
+   {
+    "path": "tools/ki2013/scenes.js",
+    "size": 10277,
+    "sha256": "85933d13e2a218c41eb8ca8fd0de0b819c9e6a707595b9f0c65316589cdccfa4",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/scenes.js"
+   },
+   {
+    "path": "tools/ki2013/shago.js",
+    "size": 13662,
+    "sha256": "4aad3d59a4d72c1cd36584e73d461721e5f83a1c37dee18b68bc0589b92541e5",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/shago.js"
+   },
+   {
+    "path": "tools/ki2013/tables.js",
+    "size": 10770,
+    "sha256": "df383e56f422dfae0a3124ed088c8b6ae0c8100c44310b0236b38b58d266d4a6",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/tables.js"
+   },
+   {
+    "path": "tools/ki2013/things.js",
+    "size": 3060,
+    "sha256": "98c4440a88fd05ec25d02434c25d7678ad3a76dbfe41b535e853d6c0fc102e8c",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/things.js"
+   },
+   {
+    "path": "tools/ki2013/traits.js",
+    "size": 6875,
+    "sha256": "a173dfe903a2a96f678a770d0f27ecfa98318b3034d29563599e02ef40b783d9",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/traits.js"
+   },
+   {
+    "path": "tools/ki2013/travel.js",
+    "size": 4713,
+    "sha256": "8286d2d6548a8b8982e8328df26da63d473b62a9edf76380a6ced7f403084405",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/travel.js"
+   },
+   {
+    "path": "tools/ki2013/unlisted.js",
+    "size": 13572,
+    "sha256": "a2bc530be7add108e54a1a3cb1a8b8e16618fcd56be1e836962d733aa5f16155",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/unlisted.js"
+   },
+   {
+    "path": "tools/ki2013/wwise-audio.js",
+    "size": 44151,
+    "sha256": "ce7025d7c6b0dd68824ac248c53bb668bf76afc706a51172cd8a30dd141e05be",
+    "role": "file",
+    "url": "1.0.5-beta/tools/ki2013/wwise-audio.js"
+   },
+   {
+    "path": "tools/kipak/KIPak.cs",
+    "size": 30557,
+    "sha256": "4924fd3e3f394a3243cbde08924456b0e2d9ffd0506db85f559c4d0dd977cfef",
+    "role": "file",
+    "url": "1.0.5-beta/tools/kipak/KIPak.cs"
    },
    {
     "path": "tools/kipak/bench-compression.js",
@@ -806,6 +1289,20 @@
     "url": "1.0.0-beta/tools/netplay-upgrade.js"
    },
    {
+    "path": "tools/pack-baked-fighter.py",
+    "size": 964,
+    "sha256": "b600977039ee841aee7513044ca8749e0c4c984b7aee200f93ca27662c5f6401",
+    "role": "file",
+    "url": "1.0.5-beta/tools/pack-baked-fighter.py"
+   },
+   {
+    "path": "tools/pack-fighter-gltf.js",
+    "size": 3009,
+    "sha256": "8e7826795a65eeabcc18671fdbd47412c65211dedbfe99c882a2caed501e23ce",
+    "role": "file",
+    "url": "1.0.5-beta/tools/pack-fighter-gltf.js"
+   },
+   {
     "path": "tools/pack-stage-actors.js",
     "size": 1188,
     "sha256": "ef7452c4b47fe62469ecd85eefa5f3284fa01ca87f9300de3e9fe56b3bb0b8be",
@@ -821,10 +1318,10 @@
    },
    {
     "path": "tools/probe-stage-sky.js",
-    "size": 3236,
-    "sha256": "6e54eda6a431aa332f7459a961eb3710c58fd2aac2644c156547db86edf629fe",
+    "size": 4778,
+    "sha256": "0a24551590f9595eb9c8ea1ebfa48db300f182983fe8d89887d7d5bcb18f851c",
     "role": "file",
-    "url": "1.0.0-beta/tools/probe-stage-sky.js"
+    "url": "1.0.5-beta/tools/probe-stage-sky.js"
    },
    {
     "path": "tools/probe-stage3d-walls.js",
@@ -835,10 +1332,10 @@
    },
    {
     "path": "tools/recomp.js",
-    "size": 15038,
-    "sha256": "66e0670a9be27ef92717124ddac5f50f344d3bb1b231f9e86b91a9c4654d527e",
+    "size": 15626,
+    "sha256": "97acbc841591e5377dc227eabc00a0373ca95f98862a11e9ff925913d66fd583",
     "role": "file",
-    "url": "1.0.0-beta/tools/recomp.js"
+    "url": "1.0.5-beta/tools/recomp.js"
    },
    {
     "path": "tools/release/README-macos.md",
@@ -849,10 +1346,10 @@
    },
    {
     "path": "tools/release/build-data.js",
-    "size": 34956,
-    "sha256": "430c59621227502e57d4053594c9edf251835ec15189469469c0155f02806022",
+    "size": 37668,
+    "sha256": "0b12ca33e2ad35313cfddc01e75d83342762e8ff0f3725627efd619ba14bfc5b",
     "role": "file",
-    "url": "1.0.2-beta/tools/release/build-data.js"
+    "url": "1.0.5-beta/tools/release/build-data.js"
    },
    {
     "path": "tools/release/build-linux-installer.py",
@@ -884,10 +1381,10 @@
    },
    {
     "path": "tools/release/distributable.json",
-    "size": 3175,
-    "sha256": "5d3d7c92f911cd7d2ae3c8125efd8d691504f37c36362ab850880c96c3f5496c",
+    "size": 3188,
+    "sha256": "92f53d0b89d62c1e476d69a5af271f919ac5d91226e1969c5baf0aaad3ac10b4",
     "role": "file",
-    "url": "1.0.4-beta/tools/release/distributable.json"
+    "url": "1.0.5-beta/tools/release/distributable.json"
    },
    {
     "path": "tools/release/install-macos.command",
@@ -905,17 +1402,17 @@
    },
    {
     "path": "tools/release/manifest.js",
-    "size": 9043,
-    "sha256": "6516cffdb379f21a1240cbb98727980dd651fa946c75f47d189a75b9a9855af9",
+    "size": 9082,
+    "sha256": "beb77ab1da6ae33608fa2547f46421eb3dee714e6ae1cffbc72f59beb83b1315",
     "role": "file",
-    "url": "1.0.1-beta/tools/release/manifest.js"
+    "url": "1.0.5-beta/tools/release/manifest.js"
    },
    {
     "path": "tools/release/manifest.json",
-    "size": 5844899,
-    "sha256": "ec49066c1e4b60c99983b7c9efddad944ab670825e7e0d3a605300ba4c1806c2",
+    "size": 5844936,
+    "sha256": "ec6974bdd45e1dfeb1cae9214b92fa41c0bd27041b2752feb662962dc3e2c886",
     "role": "file",
-    "url": "1.0.0-beta/tools/release/manifest.json"
+    "url": "1.0.5-beta/tools/release/manifest.json"
    },
    {
     "path": "tools/release/offline-preview.command",
@@ -967,11 +1464,39 @@
     "url": "1.0.0-beta/tools/render-relay/.gitignore"
    },
    {
-    "path": "tools/render-relay/server.js",
-    "size": 4936,
-    "sha256": "ded774fe753d1f041a0ddac7e5eb8f63fa74e9732b059924b1690e2dc5d95a24",
+    "path": "tools/render-relay/messages.js",
+    "size": 844,
+    "sha256": "4743b1341bad64b84a495209d33467da5f17b699380285abd93355e0322f8f3f",
     "role": "file",
-    "url": "1.0.0-beta/tools/render-relay/server.js"
+    "url": "1.0.5-beta/tools/render-relay/messages.js"
+   },
+   {
+    "path": "tools/render-relay/rift.js",
+    "size": 6836,
+    "sha256": "4a394d8603140495601e407e477a15881cd5fb6bce3217ab64065afc279853c7",
+    "role": "file",
+    "url": "1.0.5-beta/tools/render-relay/rift.js"
+   },
+   {
+    "path": "tools/render-relay/server.js",
+    "size": 5696,
+    "sha256": "163631da257ba3dc95e52bc3bd25b26b9e406699f9521a8f6b45a1f169ca6ab0",
+    "role": "file",
+    "url": "1.0.5-beta/tools/render-relay/server.js"
+   },
+   {
+    "path": "tools/render-relay/watch.mjs",
+    "size": 8963,
+    "sha256": "c284b1b0cc82d22c889699cc6941f96132cd3439c95a63c085888d40ab1fc108",
+    "role": "file",
+    "url": "1.0.5-beta/tools/render-relay/watch.mjs"
+   },
+   {
+    "path": "tools/render-relay/worker.mjs",
+    "size": 7566,
+    "sha256": "9e67cbe9121fc278fdbe959268ae08fbf29c7e6872ae3c8037b370c2786efdf6",
+    "role": "file",
+    "url": "1.0.5-beta/tools/render-relay/worker.mjs"
    },
    {
     "path": "tools/stage-actors-art.js",
@@ -1024,19 +1549,19 @@
    },
    {
     "path": "version.json",
-    "size": 263,
-    "sha256": "1ee0d3958271390b9930377eed32058e9d4e895b9b0c78b975beee7f10549618",
+    "size": 265,
+    "sha256": "6046e9923b959bf68c5f2451be258348fce030ecfdbfba5fb26ff7ee31c69d3d",
     "role": "config",
-    "url": "1.0.4-beta/version.json"
+    "url": "1.0.5-beta/version.json"
    }
   ],
-  "downloadSizeFull": 116011583
+  "downloadSizeFull": 121791861
  },
  "signatures": [
   {
    "keyid": "8f561069aa258303",
    "alg": "ed25519",
-   "sig": "ESr3naCZmG5x8qcYLcpHudqVzOQCUWIs8HPZbTvpYMFtxLteAeyfRqk5YbKEN5juy9Ri9/a4Ym6vP2NFguq7Dw=="
+   "sig": "kclcxM3i69vY8vmIJoUqudp+83WwE/xAeTGIxvx9jzFclu96EsUZlC0Zd4XJnBsgXIbpc/Dniv4MsL1I08RUDw=="
   }
  ]
 }
